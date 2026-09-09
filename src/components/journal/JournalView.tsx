@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { EntryPhoto } from "@/components/entries/EntryPhoto";
+import { NoteMarkdown } from "@/components/entries/NoteMarkdown";
 import { entryPhotoPaths, type Habit, type HabitEntry } from "@/lib/data";
 import { HabitBadge } from "@/components/habits/HabitBadge";
 import { formatLongDate, type ISODate } from "@/lib/dates";
@@ -171,9 +172,10 @@ export function JournalCard({
       )}
 
       {entry.note?.trim() && (
-        <p className="mt-3 whitespace-pre-wrap text-[15px] leading-relaxed text-ink-soft">
-          {entry.note}
-        </p>
+        <NoteMarkdown
+          text={entry.note}
+          className="mt-3 text-[15px] leading-relaxed text-ink-soft"
+        />
       )}
     </button>
   );

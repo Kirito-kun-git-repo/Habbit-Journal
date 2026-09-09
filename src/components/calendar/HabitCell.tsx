@@ -2,6 +2,7 @@
 
 import { memo } from "react";
 import { EntryPhoto } from "@/components/entries/EntryPhoto";
+import { NoteMarkdown } from "@/components/entries/NoteMarkdown";
 import { entryPhotoPaths, type HabitEntry, type Subtask } from "@/lib/data";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
@@ -182,9 +183,11 @@ function HabitCellBase({
           )}
 
           {hasNote && (
-            <span className="relative line-clamp-4 text-[13px] leading-[1.45] text-ink-soft">
-              {note}
-            </span>
+            <NoteMarkdown
+              text={note}
+              compact
+              className="relative line-clamp-4 text-[13px] leading-[1.45] text-ink-soft"
+            />
           )}
         </>
       ) : (
