@@ -12,6 +12,7 @@ import {
 } from "@/lib/data";
 import { nextColorForPosition } from "@/lib/colors";
 import type { ISODate } from "@/lib/dates";
+import { applyQuick, draftFromEntry, emptyDraft, type QuickChange } from "@/lib/quick";
 
 export type EntryMap = Record<string, Record<ISODate, HabitEntry>>;
 
@@ -41,6 +42,10 @@ export function useHabitData(onError: (message: string) => void) {
   const [loading, setLoading] = useState(true);
   const loadedAll = useRef(false);
   const loadedRanges = useRef(new Set<string>());
+  // Writes read the latest entries through this, so a callback made one render
+  // ago still builds on what is on screen, and the callbacks stay stable.
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
 
   const mergeEntries = useCallback((incoming: HabitEntry[], replaceRange?: [ISODate, ISODate]) => {
     setEntries((current) => {
@@ -107,7 +112,7 @@ export function useHabitData(onError: (message: string) => void) {
   const saveEntry = useCallback(
     async (draft: EntryDraft): Promise<boolean> => {
       const k = key(draft.habit_id, draft.date);
-      const previous = entries[k];
+      const previous = entriesRef.current[k];
       const optimistic: HabitEntry = {
         id: previous?.id ?? `pending-${k}`,
         user_id: previous?.user_id ?? "",
@@ -131,13 +136,13 @@ export function useHabitData(onError: (message: string) => void) {
         return false;
       }
     },
-    [entries, onError],
+    [onError],
   );
 
   const removeEntry = useCallback(
     async (habitId: string, date: ISODate): Promise<boolean> => {
       const k = key(habitId, date);
-      const previous = entries[k];
+      const previous = entriesRef.current[k];
       setEntries((current) => {
         const next = { ...current };
         delete next[k];
@@ -157,7 +162,7 @@ export function useHabitData(onError: (message: string) => void) {
         return false;
       }
     },
-    [entries, onError],
+    [onError],
   );
 
   const addHabit = useCallback(
@@ -351,6 +356,51 @@ export function useHabitData(onError: (message: string) => void) {
     return map;
   }, [subtasks]);
 
+  /**
+   * One tap from the Today view or the grid. It resolves against the latest
+   * entry, so quick taps build on each other, and returns the entry as it was
+   * before, for Undo.
+   */
+  const quickSave = useCallback(
+    async (
+      habit: Habit,
+      date: ISODate,
+      change: QuickChange,
+    ): Promise<{ ok: boolean; previous: HabitEntry | undefined }> => {
+      const previous = entriesRef.current[key(habit.id, date)];
+      const draft = applyQuick(habit, date, previous, subtasksByHabit[habit.id] ?? [], change);
+      if (draft) return { ok: await saveEntry(draft), previous };
+      if (!previous) return { ok: true, previous };
+      // applyQuick only empties an entry that holds no photos, so this delete
+      // never takes a photo with it.
+      return { ok: await removeEntry(habit.id, date), previous };
+    },
+    [removeEntry, saveEntry, subtasksByHabit],
+  );
+
+  /** Undo for quickSave: put the snapshot back, or remove what the tap created. */
+  const restoreEntry = useCallback(
+    async (habitId: string, date: ISODate, snapshot: HabitEntry | undefined) => {
+      if (snapshot) {
+        await saveEntry(draftFromEntry(snapshot));
+        return;
+      }
+      const current = entriesRef.current[key(habitId, date)];
+      if (!current) return;
+      // Photos added in the dialog since the tap stay. Only the tap is undone.
+      if (entryPhotoPaths(current).length > 0) {
+        await saveEntry({
+          ...emptyDraft(habitId, date),
+          photo_paths: current.photo_paths,
+          subtask_photos: current.subtask_photos,
+        });
+        return;
+      }
+      await removeEntry(habitId, date);
+    },
+    [removeEntry, saveEntry],
+  );
+
   return {
     habits,
     subtasks,
@@ -362,6 +412,8 @@ export function useHabitData(onError: (message: string) => void) {
     loadRange,
     saveEntry,
     removeEntry,
+    quickSave,
+    restoreEntry,
     addHabit,
     renameHabit,
     recolorHabit,
