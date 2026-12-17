@@ -34,6 +34,7 @@ import {
   weekStart,
   type ISODate,
 } from "@/lib/dates";
+import { haptic } from "@/lib/haptics";
 import { useHabitData } from "@/lib/hooks/useHabitData";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { describeQuick, type QuickChange } from "@/lib/quick";
@@ -87,6 +88,11 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const [weekStartISO, setWeekStartISO] = useState(() => weekStart(today()));
   // The day the Today view shows; its header arrows step one day.
   const [dayISO, setDayISO] = useState<ISODate>(() => today());
+  // One day back or forward: the header arrows, and a swipe on the Today list.
+  const stepDay = useCallback(
+    (delta: -1 | 1) => setDayISO((current) => addDays(current, delta)),
+    [],
+  );
 
   const days = useMemo(() => dateRange(range.from, range.to), [range]);
 
@@ -144,6 +150,9 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const { quickSave, restoreEntry, subtasksByHabit } = data;
   const handleQuick = useCallback(
     async (habit: Habit, date: ISODate, change: QuickChange) => {
+      // A buzz the moment a finger ticks. An amount saves after a typing pause,
+      // when a buzz would feel random, so it stays quiet.
+      if (change.kind !== "amount") haptic("tick");
       const { ok, previous } = await quickSave(habit, date, change);
       if (!ok) return;
       const message = describeQuick(habit, previous, subtasksByHabit[habit.id] ?? [], change);
@@ -176,7 +185,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
 
   const step = (delta: -1 | 1) => {
     if (isDayView) {
-      setDayISO((current) => addDays(current, delta));
+      stepDay(delta);
       return;
     }
     if (isWeekly) {
@@ -289,6 +298,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
               subtasksByHabit={data.subtasksByHabit}
               onQuick={handleQuick}
               onOpen={openCell}
+              onStepDay={stepDay}
             />
           </div>
         ) : view === "grid" ? (
