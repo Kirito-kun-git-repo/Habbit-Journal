@@ -20,9 +20,10 @@ export function InstallBanner() {
   const [steps, setSteps] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   // The card is gone after this, so focus moves to Today's first heading, not <body>.
+  // preventScroll: the card sits at the end of Today, and the page must not jump to the top.
   const dismiss = useCallback(() => {
     dismissBanner();
-    area.current?.parentElement?.querySelector<HTMLElement>("h3")?.focus();
+    area.current?.parentElement?.querySelector<HTMLElement>("h3")?.focus({ preventScroll: true });
   }, [dismissBanner]);
   const closeSteps = useCallback(() => {
     setSteps(false);

@@ -67,8 +67,10 @@ async function precache() {
   await assets.addAll(PRECACHE_ASSETS.map((path) => new Request(path, { cache: "reload" })));
   const shell = await fetch(new Request("/", { cache: "reload" }));
   // The same rule as handleNavigation: a redirect or an error page must never become "/".
-  if (!shell.ok || shell.redirected || !(shell.headers.get("content-type") || "").includes("text/html")) {
-    throw new Error("The app page did not load: HTTP " + shell.status);
+  if (!shell.ok) throw new Error("The app page did not load: HTTP " + shell.status);
+  if (shell.redirected) throw new Error("The app page redirected to " + shell.url);
+  if (!(shell.headers.get("content-type") || "").includes("text/html")) {
+    throw new Error("The app page is not HTML: " + shell.headers.get("content-type"));
   }
   const html = await shell.clone().text();
   await (await caches.open(PAGES_CACHE)).put("/", shell);
