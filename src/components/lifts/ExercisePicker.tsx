@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { CloseIcon } from "@/components/ui/icons";
 import { today } from "@/lib/dates";
@@ -21,6 +21,7 @@ export function ExercisePicker({
   onSelect: (exerciseId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
   const titleId = useId();
   const todayISO = today();
   const selected = groups.flatMap((g) => g.items).find((i) => i.exercise.id === selectedId) ?? null;
@@ -43,14 +44,14 @@ export function ExercisePicker({
         </span>
       </button>
 
-      <Modal open={open} onClose={() => setOpen(false)} labelledBy={titleId}>
+      <Modal open={open} onClose={close} labelledBy={titleId}>
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-1.5">
           <h2 id={titleId} className="text-[17px] font-semibold tracking-[-0.015em] text-ink">
             Exercises
           </h2>
           <button
             type="button"
-            onClick={() => setOpen(false)}
+            onClick={close}
             aria-label="Close exercises"
             className="-mr-3 flex h-11 w-11 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink"
           >
@@ -74,7 +75,7 @@ export function ExercisePicker({
                         aria-current={active ? "true" : undefined}
                         onClick={() => {
                           onSelect(item.exercise.id);
-                          setOpen(false);
+                          close();
                         }}
                         className={`flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2 text-left transition-colors duration-150 ${
                           active ? "bg-accent-tint" : "hover:bg-sunken"

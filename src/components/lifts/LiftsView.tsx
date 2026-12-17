@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ExercisePicker } from "@/components/lifts/ExercisePicker";
 import { LiftChart } from "@/components/lifts/LiftChart";
 import { PencilIcon } from "@/components/ui/icons";
@@ -66,6 +66,7 @@ export function LiftsView({
   const { notify } = useToast();
   const isPhone = useIsPhone();
   const todayISO = today();
+  const top = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [range, setRange] = useState<RangeKey>("3m");
   const [editing, setEditing] = useState(false);
@@ -119,6 +120,13 @@ export function LiftsView({
   const select = (id: string) => {
     setSelectedId(id);
     setEditing(false);
+  };
+
+  // On a phone the Personal bests sit far below the chart: a pick there brings
+  // the chart back into view.
+  const selectBest = (id: string) => {
+    select(id);
+    top.current?.scrollIntoView({ block: "start" });
   };
 
   const startRename = () => {
@@ -177,7 +185,10 @@ export function LiftsView({
   );
 
   return (
-    <div className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-8">
+    <div
+      ref={top}
+      className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-8"
+    >
       {isPhone ? (
         <ExercisePicker groups={groups} selectedId={selected.exercise.id} onSelect={select} />
       ) : (
@@ -349,7 +360,7 @@ export function LiftsView({
                   <li key={best.exerciseId}>
                     <button
                       type="button"
-                      onClick={() => select(best.exerciseId)}
+                      onClick={() => selectBest(best.exerciseId)}
                       aria-current={active ? "true" : undefined}
                       className={`flex min-h-11 w-full flex-col items-start justify-center px-2 py-2 text-left transition-colors duration-150 ${
                         active ? "bg-accent-tint" : "hover:bg-sunken"
