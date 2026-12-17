@@ -301,7 +301,20 @@ function SetRow({
       className="flex items-center gap-1"
       title={invalid ? "Not saved: reps must be 1–999 and weight 0–1000 kg." : undefined}
     >
-      <span className="tabular w-4 shrink-0 text-right text-[12.5px] text-muted">{n}</span>
+      {phone && record ? (
+        // A phone row has no PR column: the star stands in for the set number.
+        <span
+          role="img"
+          aria-label={`Set ${n}, personal record`}
+          title="Personal record"
+          className="flex w-4 shrink-0 justify-end"
+          style={{ color }}
+        >
+          <StarIcon className="h-[13px] w-[13px]" />
+        </span>
+      ) : (
+        <span className="tabular w-4 shrink-0 text-right text-[12.5px] text-muted">{n}</span>
+      )}
       <StepButton
         label={`Set ${n}: ${WEIGHT_STEP} kg less`}
         phone={phone}
@@ -361,27 +374,26 @@ function SetRow({
       >
         <CheckIcon className="h-[15px] w-[15px]" />
       </button>
-      <span
-        className={`flex shrink-0 items-center gap-0.5 text-[12px] font-semibold ${
-          phone ? "w-4" : "w-9"
-        }`}
-        style={{ color }}
-      >
-        {record && (
-          <>
-            <StarIcon className="h-[13px] w-[13px]" />
-            {/* A phone row has room for the star only. */}
-            <span className={phone ? "sr-only" : undefined}>PR</span>
-          </>
-        )}
-      </span>
+      {!phone && (
+        <span
+          className="flex w-9 shrink-0 items-center gap-0.5 text-[12px] font-semibold"
+          style={{ color }}
+        >
+          {record && (
+            <>
+              <StarIcon className="h-[13px] w-[13px]" />
+              PR
+            </>
+          )}
+        </span>
+      )}
       <button
         type="button"
         aria-label={`Remove set ${n}`}
         title={`Remove set ${n}`}
         onClick={onRemove}
-        className={`flex w-7 shrink-0 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-danger ${
-          phone ? "h-11" : "h-8"
+        className={`flex shrink-0 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-danger ${
+          phone ? "h-11 w-11" : "h-8 w-7"
         }`}
       >
         <CloseIcon className="h-[15px] w-[15px]" />
