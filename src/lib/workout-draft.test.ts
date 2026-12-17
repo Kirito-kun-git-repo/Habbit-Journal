@@ -139,6 +139,12 @@ describe("editing sets", () => {
     expect(stepWeight(typed("62,5", "8"), 2.5).weight).toBe("65");
   });
 
+  it("leaves a bodyweight row alone when − is pressed, and + still starts at 2.5", () => {
+    expect(stepWeight(hinted(s(null, 15)), -2.5)).toEqual(hinted(s(null, 15)));
+    expect(stepWeight(typed("", "15"), -2.5)).toEqual(typed("", "15"));
+    expect(stepWeight(hinted(s(null, 15)), 2.5)).toEqual(typed("2.5", "15"));
+  });
+
   it("adds a row hinting the row above", () => {
     const logged: DraftBlock = { key: "k1", subtaskId: "chest", exerciseId: "bench", sets: [typed("65", "8")] };
     expect(addSet(logged).sets).toEqual([typed("65", "8"), hinted(s(65, 8))]);

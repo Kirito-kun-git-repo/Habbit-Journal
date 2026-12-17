@@ -238,9 +238,15 @@ export function editSet(set: DraftSet, field: "weight" | "reps", value: string):
     : { ...filled, reps: value, hint: null };
 }
 
-/** − / + beside the weight: step from what the row shows (typed, else hinted, else 0), within 0–1000 kg. */
+/**
+ * − / + beside the weight: step from what the row shows (typed, else hinted,
+ * else 0), within 0–1000 kg. − on a bodyweight row does nothing: a blank weight
+ * is not 0 kg, and stepping down must not turn it into a weighted set.
+ */
 export function stepWeight(set: DraftSet, delta: number): DraftSet {
-  const shown = toNumber(confirmSet(set).weight || "0");
+  const weight = confirmSet(set).weight;
+  if (weight.trim() === "" && delta < 0) return set;
+  const shown = toNumber(weight || "0");
   const base = Number.isFinite(shown) ? shown : 0;
   const next = Math.min(MAX_WEIGHT, Math.max(0, Math.round((base + delta) * 100) / 100));
   return editSet(set, "weight", String(next));
