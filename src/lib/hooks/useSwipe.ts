@@ -5,9 +5,11 @@ import { classifySwipe } from "@/lib/gestures";
 
 /**
  * Where a swipe may not start: text fields, where a sideways drag selects
- * text. Buttons and chips are fine: once a finger travels 60px the browser
- * drops the tap, so a swipe that starts on one never presses it. Mark any
- * other area, such as a sideways-scrolling row, with `data-no-swipe`.
+ * text, and anything marked `data-no-swipe`. A lone button is fine: once a
+ * finger travels 60px the browser drops the tap, so a swipe that starts on one
+ * never presses it. But callers mark every row of chips, a sideways-scrolling
+ * row or an amount stepper with `data-no-swipe` (spec §3), so a finger there
+ * scrolls or taps and never turns the day.
  */
 export const SWIPE_IGNORE = "input, textarea, select, [contenteditable], [data-no-swipe]";
 

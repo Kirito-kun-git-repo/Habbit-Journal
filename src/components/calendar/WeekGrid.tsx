@@ -26,11 +26,6 @@ const CHART_HEIGHT = 120;
 /** A 100% day puts the line's point on the chart's top edge; this keeps its dot and stroke whole. */
 const CHART_TOP_PAD = 5;
 
-// The cells are buttons and fill the page, so a week swipe may start on one.
-// A drag never ticks a cell: the browser sends no click once a finger moves,
-// and HabitCell drops its long-press timer.
-const SWIPE_FROM_CELLS = "input, textarea, select, [data-no-swipe]";
-
 /**
  * The phone's Grid: one Monday–Sunday week that fills the screen. Swipe, or
  * use the header arrows, for another week. A tap ticks a plain habit or opens
@@ -61,11 +56,10 @@ export function WeekGrid({
   const [quick, setQuick] = useState<{ habitId: string; date: ISODate } | null>(null);
   const closeQuick = useCallback(() => setQuick(null), []);
   // Left shows the next week, as on the Today list. Off while the sheet is up.
-  const swipe = useSwipe(
-    (direction) => onStepWeek(direction === "left" ? 1 : -1),
-    quick === null,
-    SWIPE_FROM_CELLS,
-  );
+  // The cells are buttons and fill the page, so a swipe may start on one. A
+  // drag never ticks a cell: the browser sends no click once a finger moves,
+  // and HabitCell drops its long-press timer.
+  const swipe = useSwipe((direction) => onStepWeek(direction === "left" ? 1 : -1), quick === null);
 
   // A plain tick habit toggles in place; anything with more to say opens the sheet.
   const onActivate = useCallback(
