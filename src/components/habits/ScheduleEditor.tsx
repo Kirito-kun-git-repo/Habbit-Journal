@@ -90,7 +90,8 @@ export function ScheduleEditor({
     <fieldset className="space-y-2.5">
       <legend className="sr-only">{label}</legend>
 
-      <div className="flex flex-wrap items-center gap-2">
+      {/* On a phone each control takes its own row. */}
+      <div className="flex flex-col items-start gap-2 md:flex-row md:flex-wrap md:items-center">
         <Segmented
           label={`${label}: when`}
           options={SCHEDULES}
@@ -115,7 +116,7 @@ export function ScheduleEditor({
                 type="button"
                 aria-pressed={on}
                 onClick={() => toggleDay(day)}
-                className={`h-8 min-w-[44px] rounded-sm border px-2 text-[13px] font-medium transition-colors duration-150 ${
+                className={`h-11 min-w-[44px] rounded-sm border px-2 text-[13px] font-medium transition-colors duration-150 md:h-8 ${
                   on
                     ? "border-accent bg-accent-tint text-accent-strong"
                     : "border-line-strong bg-surface text-muted hover:text-ink"
@@ -200,7 +201,7 @@ function Segmented<K extends string>({
             aria-checked={active}
             title={option.hint}
             onClick={() => onChange(option.key)}
-            className={`rounded-xs px-2.5 py-1 text-[13.5px] font-medium transition-colors duration-150 ${
+            className={`h-11 rounded-xs px-3 text-[13.5px] font-medium transition-colors duration-150 md:h-auto md:px-2.5 md:py-1 ${
               active
                 ? "bg-surface text-ink shadow-[0_1px_2px_rgba(38,35,31,0.08)]"
                 : "text-muted hover:text-ink"

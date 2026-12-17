@@ -245,6 +245,51 @@ A tap on a past or today cell ticks it in place (see *Quick ticks*). The ⤢
 corner button opens the entry drawer: completion toggle, amount, workout log,
 photos, notes, save, delete. `Cmd/Ctrl + Enter` saves.
 
+## Phone
+
+Below 768 px the app switches to a phone layout. One hook, `useIsPhone()`,
+decides it in JS, and CSS uses Tailwind's `md:` breakpoint at the same width,
+so the two agree. At 768 px and wider nothing changes.
+
+- **Bottom tabs** — Today · Grid · Lifts · Journal · More. While no habit
+  tracks workouts, the Lifts slot shows Weekly. More holds Weekly,
+  Consistency, Manage habits, the Look settings, the phone switches and Sign
+  out. The header is one row: ‹ period › and Today.
+- **Week pages** — the Grid shows one Monday–Sunday week, seven columns across
+  the screen. Swipe or ‹ › for another week. One tap ticks a plain habit; a
+  habit with splits or an amount opens a small sheet; a 500 ms long-press opens
+  the entry. The Detailed grid is desktop only.
+- **Swipe** — on Today a sideways swipe moves one day: left is the next day,
+  right the previous one. A swipe counts when the finger moves at least 60 px,
+  at least 1.5 times as far sideways as up or down, within 600 ms. Anything
+  else is a scroll. A swipe that starts in a text field, or on a row of chips
+  or an amount control, is ignored; one that starts on a card or a cell
+  counts, and never presses it.
+- **Entry sheet** — the entry opens full height. The header and the Save row
+  stay put while the body scrolls. Set rows have 44 px − / + and ✓ buttons,
+  and the weight and reps fields open number keypads.
+- **Haptics** — a short buzz on a quick tick, a split chip and a logged set,
+  and a long one when a rest ends. The Vibration switch in More turns them
+  off. iPhone browsers have no vibration API, so they stay silent.
+- **Rest timer** — ✓ on a set starts a 90 s rest. A pill above the tab bar
+  shows the count, +30 s and Stop. Tap the time to pick 1:00, 1:30, 2:00 or
+  3:00; the pick restarts the rest and is kept for the next set. The store
+  keeps the end time, not a counter, so a reload or a phone that slept shows
+  the right time. At 0 it buzzes and reads "Rest done" for 5 seconds. The Rest
+  timer switch is in More, and on a desktop in the Look menu, where the pill
+  sits bottom-left.
+- **Toasts** — they sit just above the tab bar, and above the rest-timer pill
+  while it shows. While a sheet or the keyboard is up they move to the top, so
+  they never cover a sheet's controls.
+- **Known limit** — while the screen is locked or the browser is in the
+  background, the page cannot buzz at 0. It shows the right time when you come
+  back. A locked-screen alert needs notifications, which come in a later piece.
+
+Inputs are 16 px on phones, so iOS does not zoom in on focus. The layout keeps
+clear of the notch and the gesture bar (`viewport-fit=cover` and
+`env(safe-area-inset-*)`), and the browser bar takes the theme's page colour
+through `<meta name="theme-color">`.
+
 ## Running it
 
 ```bash
@@ -269,10 +314,11 @@ An empty variable in the shell wins over the files.
 `npm test` runs Vitest over the `*.test.ts` files that sit next to the code in
 `src/lib`. They cover the pure logic: schedule scoring and streaks, week
 boundaries across months and years, the quick-tick merge and the untick rule,
-last session, PRs, volume and lift points, and the normalizers that read old
-rows. The suite needs Node ^20.19 or >=22.12, because Vite 7, which Vitest runs
-on, needs it. The UI has no automated tests. Check it in demo mode in a
-browser, at desktop and phone width.
+last session, PRs, volume and lift points, the normalizers that read old rows,
+the swipe rule, week pages, the rest-timer maths and store, and haptics. The
+suite needs Node ^20.19 or >=22.12, because Vite 7, which Vitest runs on, needs
+it. The UI has no automated tests. Check it in demo mode in a browser, at
+desktop and phone width.
 
 ## Connecting Supabase
 
@@ -313,16 +359,17 @@ src/
   app/                     layout, globals, single entry point
   components/
     calendar/              CalendarGrid, CalendarHeader, HabitCell, DayTotalChart,
-                           QuickPopover, MonthSelector
+                           QuickPopover, MonthSelector, WeekGrid, QuickSheet
     entries/               EntryDialog, AmountInput, QuickControls, WorkoutLog,
-                           PhotoUploader, NotesEditor, EntryPhoto
+                           PhotoUploader, NotesEditor, EntryPhoto, RestTimerPill
     habits/                HabitManager, ScheduleEditor, EmptyState
     today/                 TodayView
-    lifts/                 LiftsView, LiftChart
+    lifts/                 LiftsView, LiftChart, ExercisePicker
     journal/  weekly/  consistency/
-    ui/                    Button, Modal, Toast, Skeleton, ViewSwitcher, icons
+    ui/                    Button, Modal, Toast, Skeleton, ViewSwitcher, icons,
+                           BottomTabBar, MoreSheet, RestTimerSetting
   lib/
-    dates.ts               calendar-day helpers (ISO strings, never timestamps)
+    dates.ts               calendar-day helpers (ISO strings, never timestamps), week pages
     progress.ts            one day's fraction for a habit and its subtasks
     schedule.ts            due days, week progress, schedule-aware % and streaks
     quick.ts               one-tap merge and the untick rule
@@ -330,9 +377,16 @@ src/
     debounce.ts            the 600 ms save delay of quick amounts, with a flush
     workout.ts             last session, PRs, volume, lift points
     stats.ts               completion percentage, current streak, best streak
+    gestures.ts            the swipe rule: 60 px, mostly sideways, within 600 ms
+    haptics.ts             vibration patterns; silent when the setting is off
+    restTimer.ts           rest-timer maths: time left, done, clock text, +30 s
+    phoneChrome.ts         the phone's bottom and top offsets for toasts and the rest pill
     *.test.ts              Vitest unit tests, next to the code they cover
     data/                  HabitStore interface + Supabase and browser-local impls
     hooks/useHabitData.ts  habits, entries, exercises; optimistic writes, in-memory lookup
+    hooks/useIsPhone.ts    true below 768 px, false on the first render
+    hooks/useSwipe.ts      touch handlers that feed the swipe rule
+    store/                 persisted zustand stores: settings, rest timer
     supabase/client.ts
 supabase/migrations/       schema, indexes, RLS, storage policies
 ```

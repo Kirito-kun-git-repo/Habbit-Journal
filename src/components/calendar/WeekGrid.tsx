@@ -23,6 +23,8 @@ import { QuickSheet } from "./QuickSheet";
 /** A narrow habit column, then seven day columns sharing the rest of the screen. */
 const COLUMNS = "100px repeat(7, minmax(0, 1fr))";
 const CHART_HEIGHT = 120;
+/** A 100% day puts the line's point on the chart's top edge; this keeps its dot and stroke whole. */
+const CHART_TOP_PAD = 5;
 
 // The cells are buttons and fill the page, so a week swipe may start on one.
 // A drag never ticks a cell: the browser sends no click once a finger moves,
@@ -183,13 +185,16 @@ export function WeekGrid({
           {/* daily total for the seven days, at a fixed height */}
           <div
             className="flex items-end border-r border-line bg-surface px-2 pb-2.5"
-            style={{ height: CHART_HEIGHT }}
+            style={{ height: CHART_HEIGHT + CHART_TOP_PAD }}
           >
             <p className="text-[11px] font-semibold uppercase leading-tight tracking-[0.08em] text-muted">
               Day total
             </p>
           </div>
-          <div className="overflow-hidden bg-surface" style={{ gridColumn: "span 7" }}>
+          <div
+            className="overflow-hidden bg-surface"
+            style={{ gridColumn: "span 7", paddingTop: CHART_TOP_PAD }}
+          >
             <DayTotalChart days={days} totals={totals} todayISO={todayISO} height={CHART_HEIGHT} />
           </div>
         </div>

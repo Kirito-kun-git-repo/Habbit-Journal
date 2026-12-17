@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { ArrowDownIcon, ArrowUpIcon, CloseIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { DEFAULT_SETTINGS, type Habit, type HabitSettings, type Subtask } from "@/lib/data";
 import { habitColor, nextColorForPosition } from "@/lib/colors";
+import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { cleanSettings, formatAmount, settingsProblem, weekdaysLabel } from "@/lib/schedule";
 import { ColorPicker } from "./ColorPicker";
 import { ImagePicker } from "./ImagePicker";
@@ -48,6 +49,7 @@ export function HabitManager({
   onDeleteSubtask: (id: string) => void;
 }) {
   const titleId = useId();
+  const isPhone = useIsPhone();
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<string>(nextColorForPosition(habits.length));
   const [newImage, setNewImage] = useState<string | null>(null);
@@ -79,9 +81,15 @@ export function HabitManager({
   };
 
   return (
-    <Modal open onClose={onClose} labelledBy={titleId}>
-      <div className="flex min-h-full flex-col">
-        <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+    <Modal open onClose={onClose} labelledBy={titleId} variant={isPhone ? "full" : "drawer"}>
+      <div
+        className={isPhone ? "flex min-h-0 flex-1 flex-col pt-safe pb-safe" : "flex min-h-full flex-col"}
+      >
+        <div
+          className={`flex shrink-0 items-start justify-between gap-3 border-b border-line py-4 ${
+            isPhone ? "px-4" : "px-5"
+          }`}
+        >
           <div>
             <h2 id={titleId} className="text-[17px] font-semibold tracking-[-0.015em] text-ink">
               Manage habits
@@ -92,13 +100,21 @@ export function HabitManager({
             type="button"
             onClick={onClose}
             aria-label="Close habit manager"
-            className="-mr-1.5 flex h-8 w-8 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink"
+            className={`flex items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink ${
+              isPhone ? "-mr-3 h-11 w-11" : "-mr-1.5 h-8 w-8"
+            }`}
           >
             <CloseIcon className="h-[18px] w-[18px]" />
           </button>
         </div>
 
-        <div className="flex-1 px-5 py-5">
+        <div
+          className={
+            isPhone
+              ? "quiet-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5"
+              : "flex-1 px-5 py-5"
+          }
+        >
           <form
             className="space-y-2.5"
             onSubmit={(event) => {
@@ -290,8 +306,14 @@ export function HabitManager({
           )}
         </div>
 
-        <div className="sticky bottom-0 border-t border-line bg-surface px-5 py-3.5">
-          <Button variant="secondary" onClick={onClose}>
+        <div
+          className={
+            isPhone
+              ? "flex h-14 shrink-0 items-center border-t border-line bg-surface px-4"
+              : "sticky bottom-0 border-t border-line bg-surface px-5 py-3.5"
+          }
+        >
+          <Button variant="secondary" size={isPhone ? "lg" : "md"} onClick={onClose}>
             Done
           </Button>
         </div>
@@ -524,7 +546,7 @@ function IconButton({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-sm transition-colors duration-150 disabled:opacity-30 ${
+      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-sm transition-colors duration-150 disabled:opacity-30 md:h-8 md:w-8 ${
         danger
           ? "text-muted hover:bg-[#f7ebe8] hover:text-danger"
           : "text-muted hover:bg-sunken hover:text-ink"
