@@ -23,7 +23,8 @@ import { AmountInput } from "./AmountInput";
 import { NotesEditor } from "./NotesEditor";
 import { PhotoGallery, validateImage } from "./PhotoUploader";
 
-export type EntryTarget = { habit: Habit; date: ISODate };
+/** `focus` names a workout block to scroll to: a subtask id, or "day". */
+export type EntryTarget = { habit: Habit; date: ISODate; focus?: string };
 
 /**
  * Mount one dialog per habit/day — the caller keys it on the target, so every

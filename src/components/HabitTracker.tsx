@@ -11,8 +11,9 @@ import { JournalView } from "@/components/journal/JournalView";
 import { GridSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { VIEWS, type ViewKey } from "@/components/ui/ViewSwitcher";
+import { TodayView } from "@/components/today/TodayView";
 import { WeeklyView } from "@/components/weekly/WeeklyView";
-import { isDemoBackend, store, type SessionUser } from "@/lib/data";
+import { isDemoBackend, store, type Habit, type SessionUser } from "@/lib/data";
 import {
   addDays,
   addMonths,
@@ -20,6 +21,7 @@ import {
   daysBetween,
   formatLongDate,
   formatMonth,
+  formatShortDate,
   formatWeekRange,
   monthDays,
   monthStart,
@@ -29,6 +31,7 @@ import {
   type ISODate,
 } from "@/lib/dates";
 import { useHabitData } from "@/lib/hooks/useHabitData";
+import { describeQuick, type QuickChange } from "@/lib/quick";
 import { useSettings } from "@/lib/store/settings";
 
 // The grid is one continuous stream of days. It opens on a window around today
@@ -41,7 +44,7 @@ const MAX_DAYS = 900;
 
 // Tabs not on offer yet. A saved tab that is hidden, or no longer exists,
 // falls back to the first tab that is on offer.
-const HIDDEN_VIEWS: readonly ViewKey[] = ["today", "lifts"];
+const HIDDEN_VIEWS: readonly ViewKey[] = ["lifts"];
 
 function visibleView(saved: ViewKey, hidden: readonly ViewKey[]): ViewKey {
   if (VIEWS.includes(saved) && !hidden.includes(saved)) return saved;
@@ -108,15 +111,31 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   }, []);
 
   const openCell = useCallback(
-    (habitId: string, date: string) => {
+    (habitId: string, date: ISODate, focus?: string) => {
       const habit = data.habits.find((h) => h.id === habitId);
       if (!habit) {
         notify("That habit no longer exists.", "error");
         return;
       }
-      setTarget({ habit, date });
+      setTarget({ habit, date, focus });
     },
     [data.habits, notify],
+  );
+
+  // Today-view and one-tap changes save at once and offer Undo for a few
+  // seconds. Undo puts back the entry exactly as it was before the tap.
+  const { quickSave, restoreEntry, subtasksByHabit } = data;
+  const handleQuick = useCallback(
+    async (habit: Habit, date: ISODate, change: QuickChange) => {
+      const { ok, previous } = await quickSave(habit, date, change);
+      if (!ok) return;
+      const message = describeQuick(habit, previous, subtasksByHabit[habit.id] ?? [], change);
+      notify(date === today() ? message : `${message} · ${formatShortDate(date)}`, "info", {
+        label: "Undo",
+        onClick: () => void restoreEntry(habit.id, date, previous),
+      });
+    },
+    [notify, quickSave, restoreEntry, subtasksByHabit],
   );
 
   const isDayView = view === "today";
@@ -224,6 +243,17 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
             <EmptyState
               onAddHabit={() => setManagerOpen(true)}
               onSeeded={() => void data.reload()}
+            />
+          </div>
+        ) : view === "today" ? (
+          <div className="h-full overflow-auto quiet-scroll">
+            <TodayView
+              habits={data.habits}
+              dateISO={dayISO}
+              entryMap={data.entryMap}
+              subtasksByHabit={data.subtasksByHabit}
+              onQuick={handleQuick}
+              onOpen={openCell}
             />
           </div>
         ) : view === "grid" ? (
