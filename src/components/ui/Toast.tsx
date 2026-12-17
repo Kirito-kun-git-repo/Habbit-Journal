@@ -7,7 +7,10 @@ export type ToastAction = { label: string; onClick: () => void };
 type Toast = { id: number; message: string; tone: ToastTone; action?: ToastAction };
 
 const ToastContext = createContext<{
-  notify: (message: string, tone?: ToastTone, action?: ToastAction) => void;
+  /** Returns the new toast's id, for `dismiss`. */
+  notify: (message: string, tone?: ToastTone, action?: ToastAction) => number;
+  /** Removes a toast early. An id that is already gone is ignored. */
+  dismiss: (id: number) => void;
 } | null>(null);
 
 export function useToast() {
@@ -36,11 +39,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       setToasts((current) => [...current, { id, message, tone, action }]);
       // An Undo needs a moment longer to reach for than a plain notice.
       window.setTimeout(() => dismiss(id), action ? 5000 : 4500);
+      return id;
     },
     [dismiss],
   );
 
-  const value = useMemo(() => ({ notify }), [notify]);
+  const value = useMemo(() => ({ notify, dismiss }), [notify, dismiss]);
 
   return (
     <ToastContext.Provider value={value}>

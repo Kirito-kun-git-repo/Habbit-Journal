@@ -52,7 +52,7 @@ function visibleView(saved: ViewKey, hidden: readonly ViewKey[]): ViewKey {
 }
 
 export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSignedOut: () => void }) {
-  const { notify } = useToast();
+  const { notify, dismiss } = useToast();
   const onError = useCallback((message: string) => notify(message, "error"), [notify]);
   const data = useHabitData(onError);
   const { gridMode, setGridMode, view: savedView, setView } = useSettings();
@@ -124,18 +124,28 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
 
   // Today-view and one-tap changes save at once and offer Undo for a few
   // seconds. Undo puts back the entry exactly as it was before the tap.
+  // Each Undo restores the entry as it was before its own tap, so an older Undo
+  // would also wipe later taps on the same day. Keep one Undo toast per day.
+  const undoToasts = useRef(new Map<string, number>());
   const { quickSave, restoreEntry, subtasksByHabit } = data;
   const handleQuick = useCallback(
     async (habit: Habit, date: ISODate, change: QuickChange) => {
       const { ok, previous } = await quickSave(habit, date, change);
       if (!ok) return;
       const message = describeQuick(habit, previous, subtasksByHabit[habit.id] ?? [], change);
-      notify(date === today() ? message : `${message} · ${formatShortDate(date)}`, "info", {
+      const slot = `${habit.id}:${date}`;
+      const older = undoToasts.current.get(slot);
+      if (older !== undefined) dismiss(older);
+      const id = notify(date === today() ? message : `${message} · ${formatShortDate(date)}`, "info", {
         label: "Undo",
-        onClick: () => void restoreEntry(habit.id, date, previous),
+        onClick: () => {
+          if (undoToasts.current.get(slot) === id) undoToasts.current.delete(slot);
+          void restoreEntry(habit.id, date, previous);
+        },
       });
+      undoToasts.current.set(slot, id);
     },
-    [notify, quickSave, restoreEntry, subtasksByHabit],
+    [dismiss, notify, quickSave, restoreEntry, subtasksByHabit],
   );
 
   const isDayView = view === "today";
