@@ -36,9 +36,14 @@ export function AmountInput({
   compact?: boolean;
 }) {
   const [text, setText] = useState(textOf(value));
-  // − / + or an Undo from outside moves `value`; typing never does, because the
-  // text it leaves behind already parses to it.
-  if (clampAmount(Number(text)) !== value) setText(textOf(value));
+  const [seen, setSeen] = useState(value);
+  // − / + or an Undo from outside moves `value`; typing never redraws, because
+  // the text it leaves behind already parses to the new value. Only a change in
+  // `value` is looked at, so a stored value with more than 2 decimals settles.
+  if (value !== seen) {
+    setSeen(value);
+    if (clampAmount(Number(text)) !== value) setText(textOf(value));
+  }
 
   const button = `flex shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-ink-soft transition-colors duration-150 hover:bg-sunken hover:text-ink disabled:opacity-35 ${
     compact ? "h-8 w-8" : "h-11 w-11"
