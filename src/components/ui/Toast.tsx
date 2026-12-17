@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
-import { TOAST_BOTTOM } from "@/lib/phoneChrome";
+import { TOAST_BOTTOM, TOAST_TOP } from "@/lib/phoneChrome";
 
 export type ToastTone = "info" | "error" | "success";
 export type ToastAction = { label: string; onClick: () => void };
@@ -52,12 +52,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       {/* Phones stack toasts just above the tab bar, in thumb reach of Undo and
           clear of the header arrows, and above the rest-timer pill while it
-          shows. From 768px they sit bottom-right. */}
+          shows. While a sheet or the keyboard is up they move to the top (see
+          globals.css). From 768px they sit bottom-right. */}
       <div
-        className="pointer-events-none fixed inset-x-0 bottom-[var(--toast-bottom)] z-[60] flex flex-col items-center gap-2 px-4 md:bottom-0 md:items-end md:p-6"
+        className="toast-stack pointer-events-none fixed inset-x-0 bottom-[var(--toast-bottom)] z-[60] flex flex-col items-center gap-2 px-4 md:bottom-0 md:items-end md:p-6"
         style={
           {
             "--toast-bottom": TOAST_BOTTOM,
+            "--toast-top": TOAST_TOP,
           } as React.CSSProperties
         }
         role="status"

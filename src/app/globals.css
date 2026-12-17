@@ -280,3 +280,15 @@ body {
     font-size: 16px;
   }
 }
+
+/* Phone toasts sit above the tab bar, which a bottom sheet covers and the
+ * keyboard hides. While either is up they move to the top, under the notch.
+ * Unlayered, so it wins over the bottom-[…] utility on the stack. The offsets
+ * come from the stack's own --toast-bottom / --toast-top (src/lib/phoneChrome.ts). */
+@media (max-width: 767px) {
+  body:has([aria-modal="true"]) .toast-stack,
+  body:has(input:focus, textarea:focus, select:focus) .toast-stack {
+    top: var(--toast-top);
+    bottom: auto;
+  }
+}

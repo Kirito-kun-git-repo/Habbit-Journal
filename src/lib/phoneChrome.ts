@@ -12,3 +12,6 @@ export const PILL_LIFT_VAR = "--rest-pill-lift";
 
 /** Where the phone toast stack starts. */
 export const TOAST_BOTTOM = `calc(${ABOVE_TAB_BAR} + var(${PILL_LIFT_VAR}, 0px))`;
+
+/** Where it starts instead while a sheet or the keyboard is up: under the top safe area. */
+export const TOAST_TOP = "calc(env(safe-area-inset-top) + 8px)";
