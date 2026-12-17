@@ -36,7 +36,7 @@ export function QuickChip({
       role="checkbox"
       aria-checked={done}
       onClick={onToggle}
-      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-[13.5px] font-medium transition-colors duration-150"
+      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-[13.5px] font-medium transition-colors duration-150 max-md:min-h-11"
       style={
         done
           ? {

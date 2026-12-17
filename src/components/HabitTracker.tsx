@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarGrid, type GridApi } from "@/components/calendar/CalendarGrid";
 import { CalendarHeader } from "@/components/calendar/CalendarHeader";
+import { WeekGrid } from "@/components/calendar/WeekGrid";
 import { ConsistencyView } from "@/components/consistency/ConsistencyView";
 import { EntryDialog, type EntryTarget } from "@/components/entries/EntryDialog";
 import { EmptyState } from "@/components/habits/EmptyState";
@@ -27,8 +28,10 @@ import {
   formatMonth,
   formatShortDate,
   formatWeekRange,
+  formatWeekShort,
   monthDays,
   monthStart,
+  shiftWeek,
   startOfMonth,
   today,
   weekStart,
@@ -91,6 +94,11 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   // One day back or forward: the header arrows, and a swipe on the Today list.
   const stepDay = useCallback(
     (delta: -1 | 1) => setDayISO((current) => addDays(current, delta)),
+    [],
+  );
+  // One week back or forward: Weekly's arrows, and the phone's week pages.
+  const stepWeek = useCallback(
+    (delta: -1 | 1) => setWeekStartISO((current) => shiftWeek(current, delta)),
     [],
   );
 
@@ -173,14 +181,16 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
 
   const isDayView = view === "today";
   const isWeekly = view === "weekly";
+  // Weekly, and the Grid's week pages on phones, step a week at a time.
+  const weekPaged = isWeekly || (isPhone && view === "grid");
   const isGridLike = view === "grid" || view === "consistency";
   const periodLabel =
     view === "journal" || view === "lifts"
       ? null
       : isDayView
         ? (isPhone ? formatDayShort : formatLongDate)(dayISO)
-        : isWeekly
-          ? formatWeekRange(weekStartISO)
+        : weekPaged
+          ? (isPhone ? formatWeekShort : formatWeekRange)(weekStartISO)
           : formatMonth(anchorYear, anchorMonth);
 
   const step = (delta: -1 | 1) => {
@@ -188,8 +198,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
       stepDay(delta);
       return;
     }
-    if (isWeekly) {
-      setWeekStartISO((current) => addDays(current, delta * 7));
+    if (weekPaged) {
+      stepWeek(delta);
       return;
     }
     const next = addMonths(anchorYear, anchorMonth, delta);
@@ -203,7 +213,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     const now = today();
     setDayISO(now);
     setWeekStartISO(weekStart(now));
-    if (view === "grid") goToDate(now, "center");
+    if (view === "grid" && !isPhone) goToDate(now, "center");
     else setAnchor(startOfMonth(now));
   };
 
@@ -223,17 +233,18 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   };
 
   // Land on today each time the grid opens with something to show. It remounts
-  // at scrollLeft 0 whenever you come back to it from another tab.
+  // at scrollLeft 0 whenever you come back to it from another tab, or from the
+  // phone's week pages when the window widens.
   const didInitialScroll = useRef(false);
   useEffect(() => {
-    if (view !== "grid") {
+    if (view !== "grid" || isPhone) {
       didInitialScroll.current = false;
       return;
     }
     if (didInitialScroll.current || data.loading || data.habits.length === 0) return;
     didInitialScroll.current = true;
     requestAnimationFrame(() => gridApi.current?.scrollToDate(today(), "auto", "center"));
-  }, [view, data.loading, data.habits.length]);
+  }, [view, isPhone, data.loading, data.habits.length]);
 
   const noHabits = !data.loading && data.habits.length === 0;
 
@@ -258,8 +269,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         onNext={() => step(1)}
         onToday={goToToday}
         todayLabel="Today"
-        prevLabel={isDayView ? "Previous day" : isWeekly ? "Previous week" : "Previous month"}
-        nextLabel={isDayView ? "Next day" : isWeekly ? "Next week" : "Next month"}
+        prevLabel={isDayView ? "Previous day" : weekPaged ? "Previous week" : "Previous month"}
+        nextLabel={isDayView ? "Next day" : weekPaged ? "Next week" : "Next month"}
         gridMode={view === "grid" ? gridMode : null}
         onGridModeChange={setGridMode}
         onManageHabits={() => setManagerOpen(true)}
@@ -301,6 +312,16 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
               onStepDay={stepDay}
             />
           </div>
+        ) : view === "grid" && isPhone ? (
+          <WeekGrid
+            habits={data.habits}
+            weekStartISO={weekStartISO}
+            entryMap={data.entryMap}
+            subtasksByHabit={data.subtasksByHabit}
+            onOpenCell={openCell}
+            onQuick={handleQuick}
+            onStepWeek={stepWeek}
+          />
         ) : view === "grid" ? (
           <CalendarGrid
             ref={gridApi}
