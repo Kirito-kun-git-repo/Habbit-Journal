@@ -147,3 +147,13 @@ export function formatWeekRange(startISO: ISODate): string {
 export function formatMonth(year: number, month: number): string {
   return `${MONTH_NAMES[month]} ${year}`;
 }
+
+/** "Dec". Fixed English, like WEEKDAY_LABELS, so a phone header never outgrows its row. */
+function monthAbbr(iso: ISODate): string {
+  return MONTH_NAMES[Number(iso.slice(5, 7)) - 1].slice(0, 3);
+}
+
+/** "Thu, Dec 17": the selected day in the phone header. */
+export function formatDayShort(iso: ISODate): string {
+  return `${weekdayShort(iso)}, ${monthAbbr(iso)} ${dayOfMonth(iso)}`;
+}

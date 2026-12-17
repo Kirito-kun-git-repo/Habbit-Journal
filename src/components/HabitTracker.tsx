@@ -9,6 +9,8 @@ import { EmptyState } from "@/components/habits/EmptyState";
 import { HabitManager } from "@/components/habits/HabitManager";
 import { JournalView } from "@/components/journal/JournalView";
 import { LiftsView } from "@/components/lifts/LiftsView";
+import { BottomTabBar, TAB_BAR_HEIGHT } from "@/components/ui/BottomTabBar";
+import { MoreSheet } from "@/components/ui/MoreSheet";
 import { GridSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { VIEWS, type ViewKey } from "@/components/ui/ViewSwitcher";
@@ -20,6 +22,7 @@ import {
   addMonths,
   dateRange,
   daysBetween,
+  formatDayShort,
   formatLongDate,
   formatMonth,
   formatShortDate,
@@ -32,6 +35,7 @@ import {
   type ISODate,
 } from "@/lib/dates";
 import { useHabitData } from "@/lib/hooks/useHabitData";
+import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { describeQuick, type QuickChange } from "@/lib/quick";
 import { useSettings } from "@/lib/store/settings";
 
@@ -66,6 +70,10 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
 
   const [target, setTarget] = useState<EntryTarget | null>(null);
   const [managerOpen, setManagerOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const closeMore = useCallback(() => setMoreOpen(false), []);
+  // Phones get the tab bar, the one-row header and (Grid) week pages.
+  const isPhone = useIsPhone();
 
   // Continuous range for the grid.
   const [range, setRange] = useState(() => ({
@@ -161,7 +169,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     view === "journal" || view === "lifts"
       ? null
       : isDayView
-        ? formatLongDate(dayISO)
+        ? (isPhone ? formatDayShort : formatLongDate)(dayISO)
         : isWeekly
           ? formatWeekRange(weekStartISO)
           : formatMonth(anchorYear, anchorMonth);
@@ -220,9 +228,15 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
 
   const noHabits = !data.loading && data.habits.length === 0;
 
+  // The tab bar is fixed over the bottom edge; every view stops above it.
+  const clearOfTabBar = isPhone
+    ? { paddingBottom: `calc(${TAB_BAR_HEIGHT}px + env(safe-area-inset-bottom))` }
+    : undefined;
+
   return (
     <div className="flex h-dvh flex-col">
       <CalendarHeader
+        phone={isPhone}
         view={view}
         onViewChange={setView}
         hiddenViews={hiddenViews}
@@ -245,13 +259,18 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
       />
 
       {isDemoBackend && (
-        <p className="shrink-0 border-b border-line bg-accent-tint px-4 py-1.5 text-center text-[13px] text-accent-strong sm:px-6">
-          Demo mode — data is stored in this browser. Set Supabase env vars to persist to a real
-          account.
+        <p
+          className={`shrink-0 border-b border-line bg-accent-tint px-4 py-1.5 text-center text-[13px] text-accent-strong sm:px-6 ${
+            isPhone ? "truncate" : ""
+          }`}
+        >
+          {isPhone
+            ? "Demo mode — data stays in this browser."
+            : "Demo mode — data is stored in this browser. Set Supabase env vars to persist to a real account."}
         </p>
       )}
 
-      <main className="flex-1 overflow-hidden">
+      <main className="flex-1 overflow-hidden" style={clearOfTabBar}>
         {data.loading ? (
           <GridSkeleton />
         ) : noHabits ? (
@@ -356,6 +375,30 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         onSetSubtaskImage={data.setSubtaskImage}
         onDeleteSubtask={data.deleteSubtask}
       />
+
+      {isPhone && (
+        <>
+          <BottomTabBar
+            view={view}
+            hasWorkouts={hasWorkouts}
+            onChange={setView}
+            onMore={() => setMoreOpen(true)}
+          />
+          <MoreSheet
+            open={moreOpen}
+            onClose={closeMore}
+            view={view}
+            onViewChange={setView}
+            hasWorkouts={hasWorkouts}
+            onManageHabits={() => {
+              setMoreOpen(false);
+              setManagerOpen(true);
+            }}
+            email={user.email}
+            onSignOut={() => void handleSignOut()}
+          />
+        </>
+      )}
     </div>
   );
 }

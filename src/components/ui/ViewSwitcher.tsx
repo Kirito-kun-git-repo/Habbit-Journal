@@ -3,7 +3,7 @@
 export const VIEWS = ["today", "grid", "journal", "weekly", "consistency", "lifts"] as const;
 export type ViewKey = (typeof VIEWS)[number];
 
-const LABELS: Record<ViewKey, string> = {
+export const VIEW_LABELS: Record<ViewKey, string> = {
   today: "Today",
   grid: "Grid",
   journal: "Journal",
@@ -43,7 +43,7 @@ export function ViewSwitcher({
                 : "text-muted hover:text-ink"
             }`}
           >
-            {LABELS[view]}
+            {VIEW_LABELS[view]}
           </button>
         );
       })}

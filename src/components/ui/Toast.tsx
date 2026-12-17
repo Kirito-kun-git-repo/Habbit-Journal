@@ -49,8 +49,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
+      {/* Phones keep toasts along the top: the bottom belongs to the tab bar,
+          the sheets and the rest timer. From 768px they sit bottom-right. */}
       <div
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 p-4 sm:items-end sm:p-6"
+        className="pointer-events-none fixed inset-x-0 top-0 z-[60] flex flex-col items-center gap-2 px-4 pb-4 pt-[calc(env(safe-area-inset-top)+12px)] sm:items-end sm:p-6 md:top-auto md:bottom-0"
         role="status"
         aria-live="polite"
       >
