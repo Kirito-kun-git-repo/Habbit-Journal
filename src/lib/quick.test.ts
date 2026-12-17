@@ -214,7 +214,23 @@ describe("applyQuick", () => {
     ).toBeNull();
   });
 
-  it("keeps a logged workout when its split is unticked", () => {
+  it("drops an unticked split's logged sets and keeps the other splits'", () => {
+    const back: WorkoutBlock = { subtask_id: "s-back", exercise_id: "x-row", sets: [{ weight: 50, reps: 10 }] };
+    const monday = entry({
+      habit_id: "h-gym",
+      date: "2026-12-14",
+      completed: true,
+      completed_subtasks: ["s-chest", "s-back"],
+      workout: [bench, back],
+    });
+    expect(
+      applyQuick(gym, "2026-12-14", monday, splits, { kind: "subtask", id: "s-chest" }),
+    ).toMatchObject({ completed: true, completed_subtasks: ["s-back"], workout: [back] });
+    // The saved entry is not touched; Undo restores it from the snapshot.
+    expect(monday.workout).toEqual([bench, back]);
+  });
+
+  it("deletes the day when the unticked split's sets were all that was left", () => {
     const monday = entry({
       habit_id: "h-gym",
       date: "2026-12-14",
@@ -224,7 +240,43 @@ describe("applyQuick", () => {
     });
     expect(
       applyQuick(gym, "2026-12-14", monday, splits, { kind: "subtask", id: "s-chest" }),
-    ).toMatchObject({ completed: false, completed_subtasks: [], workout: [bench] });
+    ).toBeNull();
+  });
+
+  it("leaves logged sets alone when another split is ticked", () => {
+    const monday = entry({
+      habit_id: "h-gym",
+      date: "2026-12-14",
+      completed: true,
+      completed_subtasks: ["s-chest"],
+      workout: [bench],
+    });
+    expect(
+      applyQuick(gym, "2026-12-14", monday, splits, { kind: "subtask", id: "s-legs" }),
+    ).toMatchObject({ completed_subtasks: ["s-chest", "s-legs"], workout: [bench] });
+  });
+
+  it("drops the sets of a workout habit without splits when it is unticked", () => {
+    const solo = habit({ id: "h-solo", name: "Home", tracking: "workout" });
+    const pushups: WorkoutBlock = { subtask_id: null, exercise_id: "x-pushup", sets: [{ weight: null, reps: 15 }] };
+    const day = entry({
+      habit_id: "h-solo",
+      date: "2026-12-14",
+      completed: true,
+      note: "Felt good",
+      workout: [pushups],
+    });
+    expect(applyQuick(solo, "2026-12-14", day, [], { kind: "toggle" })).toMatchObject({
+      completed: false,
+      note: "Felt good",
+      workout: [],
+    });
+    // Ticking it again never touches the blocks.
+    const again = entry({ habit_id: "h-solo", date: "2026-12-14", completed: false, workout: [pushups] });
+    expect(applyQuick(solo, "2026-12-14", again, [], { kind: "toggle" })).toMatchObject({
+      completed: true,
+      workout: [pushups],
+    });
   });
 
   it("needs every subtask before a daily habit counts as done", () => {
