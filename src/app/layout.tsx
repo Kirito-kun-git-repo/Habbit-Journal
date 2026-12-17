@@ -26,7 +26,9 @@ export const metadata: Metadata = {
   title: { default: "Habit Journal", template: "%s · Habit Journal" },
   description: "A habit tracker that remembers what actually happened.",
   applicationName: "Habit Journal",
-  appleWebApp: { title: "Habit Journal" },
+  // Opens without browser bars from the iPhone home screen. "Habits" fits under
+  // the icon; "Habit Journal" would be cut short.
+  appleWebApp: { capable: true, title: "Habits", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
