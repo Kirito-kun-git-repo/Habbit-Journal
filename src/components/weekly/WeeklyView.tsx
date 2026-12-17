@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import {
   JournalCard,
   hasContent,
+  showsCard,
   toJournalEntry,
   type JournalEntry,
 } from "@/components/journal/JournalView";
@@ -41,10 +42,11 @@ export function WeeklyView({
       for (const habit of habits) {
         const entry = entryMap[habit.id]?.[date];
         if (entry && hasContent(entry)) {
-          dayEntries.push({
+          const item = {
             ...toJournalEntry(entry, habit),
             workoutLines: workoutSummary(entry, subtasksByHabit[habit.id] ?? [], allEntries),
-          });
+          };
+          if (showsCard(item)) dayEntries.push(item);
         }
       }
       if (dayEntries.length > 0) rows.push({ date, entries: dayEntries });

@@ -27,6 +27,17 @@ export function hasContent(entry: HabitEntry): boolean {
   );
 }
 
+/**
+ * Whether the card has anything to show once built. `hasContent` can be true
+ * for sets filed under a split that was deleted since: they are kept, but no
+ * summary line is written for them, so the card would be a bare header.
+ */
+export function showsCard(item: JournalEntry): boolean {
+  return (
+    Boolean(item.note?.trim()) || entryPhotoPaths(item).length > 0 || item.workoutLines.length > 0
+  );
+}
+
 /** An entry as a card shows it: with its habit's name, colour, picture and unit. */
 export function toJournalEntry(entry: HabitEntry, habit: Habit): JournalEntry {
   return {
@@ -73,12 +84,14 @@ export function JournalView({
     for (const entry of relevant) {
       const habit = byId.get(entry.habit_id);
       if (!habit) continue;
-      const day = byDate.get(entry.date) ?? { written: [], alsoDone: [] };
       const item = {
         ...toJournalEntry(entry, habit),
         workoutLines: workoutSummary(entry, subtasksByHabit[entry.habit_id] ?? [], entries),
       };
-      if (hasContent(entry)) day.written.push(item);
+      // Sets of a deleted split alone make no card and no "Completed" line.
+      if (!showsCard(item) && !entry.completed) continue;
+      const day = byDate.get(entry.date) ?? { written: [], alsoDone: [] };
+      if (showsCard(item)) day.written.push(item);
       else {
         const amount = amountText(item);
         day.alsoDone.push(amount ? `${item.habitName} (${amount})` : item.habitName);
