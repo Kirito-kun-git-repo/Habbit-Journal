@@ -12,7 +12,7 @@ import type { EntryDraft, Habit, HabitEntry, HabitSettings, Subtask } from "@/li
 import { habitColor } from "@/lib/colors";
 import { WEEKDAY_LABELS, addDays, fromISODate, weekDays, weekStart, type ISODate } from "@/lib/dates";
 import { dayProgress, derivedCompleted, type DayProgress } from "@/lib/progress";
-import { bestStreak, currentStreak } from "@/lib/stats";
+import { bestStreak, currentStreak, longestRun } from "@/lib/stats";
 
 export type EntryLookup = (date: ISODate) => HabitEntry | undefined;
 
@@ -263,19 +263,6 @@ function stepScheduled(habit: Habit, date: ISODate, direction: -1 | 1): ISODate 
   let cursor = addDays(date, direction);
   while (!isDue(habit, cursor)) cursor = addDays(cursor, direction);
   return cursor;
-}
-
-/** The longest chain in `sorted` where each item is `next` of the one before it. */
-function longestRun(sorted: ISODate[], next: (date: ISODate) => ISODate): number {
-  let best = 0;
-  let run = 0;
-  let prev: ISODate | null = null;
-  for (const date of sorted) {
-    run = prev !== null && next(prev) === date ? run + 1 : 1;
-    if (run > best) best = run;
-    prev = date;
-  }
-  return best;
 }
 
 /**

@@ -24,16 +24,20 @@ export function currentStreak(completedDates: Set<ISODate>, todayISO: ISODate): 
   return streak;
 }
 
-/** Longest run of consecutive completed days anywhere in the data. */
-export function bestStreak(completedDates: Set<ISODate>): number {
-  const sorted = [...completedDates].sort(compareDates);
+/** The longest chain in `sorted` where each item is `next` of the one before it. */
+export function longestRun(sorted: ISODate[], next: (date: ISODate) => ISODate): number {
   let best = 0;
   let run = 0;
   let prev: ISODate | null = null;
   for (const date of sorted) {
-    run = prev !== null && addDays(prev, 1) === date ? run + 1 : 1;
+    run = prev !== null && next(prev) === date ? run + 1 : 1;
     if (run > best) best = run;
     prev = date;
   }
   return best;
+}
+
+/** Longest run of consecutive completed days anywhere in the data. */
+export function bestStreak(completedDates: Set<ISODate>): number {
+  return longestRun([...completedDates].sort(compareDates), (date) => addDays(date, 1));
 }
