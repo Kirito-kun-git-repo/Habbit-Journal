@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { RestTimerSetting } from "./RestTimerSetting";
 import {
   FONTS,
   FONT_LABELS,
@@ -27,7 +28,7 @@ const FONT_VAR: Record<FontKey, string> = {
 };
 
 export function SettingsMenu() {
-  const { theme, font, setTheme, setFont } = useSettings();
+  const theme = useSettings((s) => s.theme);
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -68,58 +69,74 @@ export function SettingsMenu() {
           aria-label="Appearance"
           className="anim-rise absolute right-0 z-50 mt-1.5 w-60 rounded-md border border-line bg-surface p-3 shadow-[0_6px_24px_rgba(0,0,0,0.14)]"
         >
-          <p className="pb-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
-            Theme
-          </p>
-          <div className="grid grid-cols-2 gap-1.5">
-            {THEMES.map((key) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={theme === key}
-                onClick={() => setTheme(key)}
-                className={`flex items-center gap-2 rounded-sm border px-2 py-1.5 text-[13.5px] transition-colors duration-150 ${
-                  theme === key
-                    ? "border-accent bg-accent-tint text-ink"
-                    : "border-line-strong text-ink-soft hover:bg-sunken"
-                }`}
-              >
-                <span
-                  className="h-4 w-4 shrink-0 rounded-full border border-line"
-                  style={{
-                    background: `linear-gradient(135deg, ${THEME_SWATCH[key][0]} 50%, ${THEME_SWATCH[key][1]} 50%)`,
-                  }}
-                  aria-hidden="true"
-                />
-                {THEME_LABELS[key]}
-              </button>
-            ))}
-          </div>
-
-          <p className="pb-2 pt-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
-            Typeface
-          </p>
-          <div className="space-y-1">
-            {FONTS.map((key) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={font === key}
-                onClick={() => setFont(key)}
-                style={{ fontFamily: FONT_VAR[key] }}
-                className={`flex w-full items-center justify-between rounded-sm border px-2.5 py-1.5 text-[14px] transition-colors duration-150 ${
-                  font === key
-                    ? "border-accent bg-accent-tint text-ink"
-                    : "border-transparent text-ink-soft hover:bg-sunken"
-                }`}
-              >
-                {FONT_LABELS[key]}
-                <span className="tabular text-[13px] text-muted">31</span>
-              </button>
-            ))}
-          </div>
+          <LookOptions />
+          <RestTimerSetting />
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The theme swatches and the typeface list. The Look menu shows them on
+ * desktop; the More sheet shows them on phones, where each row grows to a
+ * 44px target.
+ */
+export function LookOptions() {
+  const { theme, font, setTheme, setFont } = useSettings();
+
+  return (
+    <>
+      <p className="pb-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
+        Theme
+      </p>
+      <div className="grid grid-cols-2 gap-1.5">
+        {THEMES.map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={theme === key}
+            onClick={() => setTheme(key)}
+            className={`flex items-center gap-2 rounded-sm border px-2 py-1.5 text-[13.5px] transition-colors duration-150 max-md:min-h-11 ${
+              theme === key
+                ? "border-accent bg-accent-tint text-ink"
+                : "border-line-strong text-ink-soft hover:bg-sunken"
+            }`}
+          >
+            <span
+              className="h-4 w-4 shrink-0 rounded-full border border-line"
+              style={{
+                background: `linear-gradient(135deg, ${THEME_SWATCH[key][0]} 50%, ${THEME_SWATCH[key][1]} 50%)`,
+              }}
+              aria-hidden="true"
+            />
+            {THEME_LABELS[key]}
+          </button>
+        ))}
+      </div>
+
+      <p className="pb-2 pt-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
+        Typeface
+      </p>
+      <div className="space-y-1">
+        {FONTS.map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={font === key}
+            onClick={() => setFont(key)}
+            style={{ fontFamily: FONT_VAR[key] }}
+            className={`flex w-full items-center justify-between rounded-sm border px-2.5 py-1.5 text-[14px] transition-colors duration-150 max-md:min-h-11 ${
+              font === key
+                ? "border-accent bg-accent-tint text-ink"
+                : "border-transparent text-ink-soft hover:bg-sunken"
+            }`}
+          >
+            {FONT_LABELS[key]}
+            <span className="tabular text-[13px] text-muted">31</span>
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

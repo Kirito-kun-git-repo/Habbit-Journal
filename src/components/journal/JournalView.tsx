@@ -103,19 +103,20 @@ export function JournalView({
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
-      <div className="flex items-center justify-between gap-4 pb-5">
+      {/* On a phone the filter takes the full width, above the count. */}
+      <div className="flex flex-col-reverse gap-3 pb-5 md:flex-row md:items-center md:justify-between md:gap-4">
         <p className="text-[14px] text-muted">
           {grouped.length === 0
             ? "Nothing logged yet."
             : `${grouped.length} ${grouped.length === 1 ? "day" : "days"} logged`}
         </p>
-        <label className="flex items-center gap-2 text-[14px] text-muted">
+        <label className="flex w-full items-center gap-2 text-[14px] text-muted md:w-auto">
           <span className="sr-only sm:not-sr-only">Habit</span>
           <select
             value={habitFilter}
             onChange={(event) => setHabitFilter(event.target.value)}
             aria-label="Filter by habit"
-            className="h-8 rounded-sm border border-line-strong bg-surface px-2 text-[14px] text-ink transition-colors duration-150 hover:bg-sunken"
+            className="h-11 w-full rounded-sm border border-line-strong bg-surface px-2 text-[16px] text-ink transition-colors duration-150 hover:bg-sunken md:h-8 md:w-auto md:text-[14px]"
           >
             <option value="all">All habits</option>
             {habits.map((habit) => (

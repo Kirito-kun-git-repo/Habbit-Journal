@@ -19,6 +19,8 @@ import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { Lightbox } from "@/components/ui/Lightbox";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
+import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { SHEET_BODY_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { formatAmount, isWeekly, storedCompleted } from "@/lib/schedule";
 import { AmountInput } from "./AmountInput";
 import { NotesEditor } from "./NotesEditor";
@@ -63,6 +65,7 @@ export function EntryDialog({
   onDelete: (habitId: string, date: ISODate) => Promise<boolean>;
 }) {
   const { notify } = useToast();
+  const isPhone = useIsPhone();
   const titleId = useId();
   const notesId = useId();
 
@@ -278,9 +281,11 @@ export function EntryDialog({
   const busy = saving || uploading > 0 || busySubtask !== null;
 
   return (
-    <Modal open onClose={close} labelledBy={titleId}>
+    <Modal open onClose={close} labelledBy={titleId} variant={isPhone ? "full" : "drawer"}>
+      {/* On a phone the sheet is the screen: the header and the footer stay put
+          inside the safe areas, and only the body scrolls. */}
       <div
-        className="flex min-h-full flex-col"
+        className={isPhone ? "flex min-h-0 flex-1 flex-col pt-safe pb-safe" : "flex min-h-full flex-col"}
         onKeyDown={(event) => {
           if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !busy) {
             event.preventDefault();
@@ -288,7 +293,11 @@ export function EntryDialog({
           }
         }}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+        <div
+          className={`flex shrink-0 items-start justify-between gap-3 border-b border-line py-4 ${
+            isPhone ? "px-4" : "px-5"
+          }`}
+        >
           <div>
             <h2
               id={titleId}
@@ -313,13 +322,25 @@ export function EntryDialog({
             type="button"
             onClick={close}
             aria-label="Close entry"
-            className="-mr-1.5 flex h-8 w-8 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink"
+            className={`flex items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink ${
+              isPhone ? "-mr-3 h-11 w-11" : "-mr-1.5 h-8 w-8"
+            }`}
           >
             <CloseIcon className="h-[18px] w-[18px]" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-6 px-5 py-5">
+        {/* `relative` on a phone: the sr-only file inputs below are absolute, and
+            without it they would stretch the panel and let it scroll under the footer. */}
+        <div
+          className={
+            isPhone
+              ? "quiet-scroll relative min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 pt-5"
+              : "flex-1 space-y-6 px-5 py-5"
+          }
+          // The rest pill floats over the sheet's bottom, so the body scrolls clear of it.
+          style={isPhone ? { paddingBottom: SHEET_BODY_PAD_BOTTOM } : undefined}
+        >
           {isAmount ? (
             <section className="space-y-2.5">
               <div className="flex items-baseline justify-between">
@@ -519,21 +540,30 @@ export function EntryDialog({
           <NotesEditor id={notesId} value={note} onChange={setNote} />
         </div>
 
-        <div className="sticky bottom-0 flex items-center gap-2 border-t border-line bg-surface px-5 py-3.5">
+        {/* 56 px on a phone, so the rest-timer pill clears it. */}
+        <div
+          className={
+            isPhone
+              ? "flex h-14 shrink-0 items-center gap-2 border-t border-line bg-surface px-4"
+              : "sticky bottom-0 flex items-center gap-2 border-t border-line bg-surface px-5 py-3.5"
+          }
+        >
           <Button
             variant="primary"
+            size={isPhone ? "lg" : "md"}
             onClick={() => void handleSave()}
             disabled={busy}
             style={{ backgroundColor: color }}
           >
             {saving ? "Saving…" : "Save"}
           </Button>
-          <Button variant="secondary" onClick={close} disabled={saving}>
+          <Button variant="secondary" size={isPhone ? "lg" : "md"} onClick={close} disabled={saving}>
             Close
           </Button>
           {entry && (
             <Button
               variant="danger"
+              size={isPhone ? "lg" : "md"}
               className="ml-auto"
               onClick={() => void handleDelete()}
               disabled={busy}
@@ -621,7 +651,7 @@ function SubtaskDayPhoto({
         <button
           type="button"
           onClick={() => input.current?.click()}
-          className="flex w-full items-center justify-center gap-2 rounded-xs border border-dashed border-line-strong px-3 py-2 text-[13.5px] text-muted transition-colors duration-150 hover:border-accent hover:bg-accent-tint hover:text-accent-strong"
+          className="flex w-full items-center justify-center gap-2 rounded-xs border border-dashed border-line-strong px-3 py-2 text-[13.5px] text-muted max-md:min-h-11 transition-colors duration-150 hover:border-accent hover:bg-accent-tint hover:text-accent-strong"
         >
           <ImageIcon className="h-[15px] w-[15px]" />
           Add a photo for today

@@ -73,6 +73,17 @@ export function weekDays(startISO: ISODate): ISODate[] {
   return Array.from({ length: 7 }, (_, i) => addDays(startISO, i));
 }
 
+/** The Monday–Sunday page that holds `dateISO`: its Monday and its seven days. */
+export function weekPage(dateISO: ISODate): { start: ISODate; days: ISODate[] } {
+  const start = weekStart(dateISO);
+  return { start, days: weekDays(start) };
+}
+
+/** The Monday `delta` weeks from the week holding `startISO`. */
+export function shiftWeek(startISO: ISODate, delta: number): ISODate {
+  return addDays(weekStart(startISO), delta * 7);
+}
+
 /** Whole days from `a` to `b`; negative when `b` is earlier. */
 export function daysBetween(a: ISODate, b: ISODate): number {
   const MS = 24 * 60 * 60 * 1000;
@@ -146,4 +157,24 @@ export function formatWeekRange(startISO: ISODate): string {
 
 export function formatMonth(year: number, month: number): string {
   return `${MONTH_NAMES[month]} ${year}`;
+}
+
+/** "Dec". Fixed English, like WEEKDAY_LABELS, so a phone header never outgrows its row. */
+function monthAbbr(iso: ISODate): string {
+  return MONTH_NAMES[Number(iso.slice(5, 7)) - 1].slice(0, 3);
+}
+
+/** "Thu, Dec 17": the selected day in the phone header. */
+export function formatDayShort(iso: ISODate): string {
+  return `${weekdayShort(iso)}, ${monthAbbr(iso)} ${dayOfMonth(iso)}`;
+}
+
+/** "Dec 14 – 20", or "Dec 28 – Jan 3" when the week crosses a month. */
+export function formatWeekShort(startISO: ISODate): string {
+  const endISO = addDays(startISO, 6);
+  const end =
+    monthKey(endISO) === monthKey(startISO)
+      ? `${dayOfMonth(endISO)}`
+      : `${monthAbbr(endISO)} ${dayOfMonth(endISO)}`;
+  return `${monthAbbr(startISO)} ${dayOfMonth(startISO)} – ${end}`;
 }

@@ -117,3 +117,60 @@ export function PencilIcon({ className = "", style }: IconProps) {
     </svg>
   );
 }
+
+export function TodayIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <rect x="3" y="4.25" width="14" height="12.5" rx="1.75" {...stroke} />
+      <path d="M3 8h14M7 2.75v3M13 2.75v3" {...stroke} />
+      <circle cx="10" cy="12.25" r="1.6" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function GridIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <rect x="3.25" y="3.25" width="5.5" height="5.5" rx="1" {...stroke} />
+      <rect x="11.25" y="3.25" width="5.5" height="5.5" rx="1" {...stroke} />
+      <rect x="3.25" y="11.25" width="5.5" height="5.5" rx="1" {...stroke} />
+      <rect x="11.25" y="11.25" width="5.5" height="5.5" rx="1" {...stroke} />
+    </svg>
+  );
+}
+
+export function DumbbellIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <path d="M5.5 6v8M14.5 6v8M3 8.25v3.5M17 8.25v3.5M5.5 10h9" {...stroke} strokeWidth={2} />
+    </svg>
+  );
+}
+
+export function JournalIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <path d="M4.5 4.5a1.75 1.75 0 0 1 1.75-1.75h9v12h-9A1.75 1.75 0 0 0 4.5 16.5v-12Z" {...stroke} />
+      <path d="M4.5 16.5a1.75 1.75 0 0 0 1.75 1.75h9v-3.5M8 6.5h4" {...stroke} />
+    </svg>
+  );
+}
+
+export function WeekIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <rect x="3" y="4.25" width="14" height="12.5" rx="1.75" {...stroke} />
+      <path d="M3 8h14M7 2.75v3M13 2.75v3M6 12.25h8" {...stroke} />
+    </svg>
+  );
+}
+
+export function MoreIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <circle cx="4.75" cy="10" r="1.5" fill="currentColor" />
+      <circle cx="10" cy="10" r="1.5" fill="currentColor" />
+      <circle cx="15.25" cy="10" r="1.5" fill="currentColor" />
+    </svg>
+  );
+}

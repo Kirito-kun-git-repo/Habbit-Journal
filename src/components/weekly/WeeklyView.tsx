@@ -13,9 +13,18 @@ import type { Habit, Subtask } from "@/lib/data";
 import { HabitBadge } from "@/components/habits/HabitBadge";
 import { habitColor } from "@/lib/colors";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
+import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { formatLongDate, today, weekDays, weekdayShort, dayOfMonth, type ISODate } from "@/lib/dates";
 import { workoutSummary } from "@/lib/workout";
 import { cellState, formatAmount, isOffDay, isWeekly, weekProgress } from "@/lib/schedule";
+
+// A 390 px phone: a 96 px habit column, seven day columns of about 32 px,
+// and a 42 px week column. Nothing scrolls sideways.
+const PHONE_COLUMNS = "96px repeat(7, minmax(0, 1fr)) 42px";
+
+/** One line holds "15/15" in the 42 px week column; anything longer stacks. */
+const stackWeek = (week: { done: number; total: number }) =>
+  `${formatAmount(week.done)}/${formatAmount(week.total)}`.length > 5;
 
 export function WeeklyView({
   habits,
@@ -32,6 +41,7 @@ export function WeeklyView({
 }) {
   const days = useMemo(() => weekDays(weekStartISO), [weekStartISO]);
   const todayISO = today();
+  const isPhone = useIsPhone();
 
   const highlights = useMemo(() => {
     // Records compare against every loaded entry, not just this week's.
@@ -55,15 +65,23 @@ export function WeeklyView({
   }, [days, entryMap, habits, subtasksByHabit]);
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+    <div className="mx-auto w-full max-w-5xl px-3 py-6 sm:px-6 sm:py-8">
       <div className="overflow-x-auto quiet-scroll">
         <div
-          className="grid min-w-[660px] overflow-hidden rounded-sm border border-line bg-surface"
+          className={`grid overflow-hidden rounded-sm border border-line bg-surface ${
+            isPhone ? "" : "min-w-[660px]"
+          }`}
           style={{
-            gridTemplateColumns: "minmax(172px, 1.3fr) repeat(7, minmax(54px, 1fr)) minmax(64px, 0.9fr)",
+            gridTemplateColumns: isPhone
+              ? PHONE_COLUMNS
+              : "minmax(172px, 1.3fr) repeat(7, minmax(54px, 1fr)) minmax(64px, 0.9fr)",
           }}
         >
-          <div className="border-b border-r border-line px-4 py-2.5 text-[12.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+          <div
+            className={`border-b border-r border-line py-2.5 text-[12.5px] font-semibold uppercase tracking-[0.08em] text-muted ${
+              isPhone ? "px-2" : "px-4"
+            }`}
+          >
             Habit
           </div>
           {days.map((date) => (
@@ -101,9 +119,17 @@ export function WeeklyView({
 
             return (
               <div key={habit.id} className="contents">
-                <div className="flex items-center gap-2 border-b border-r border-line px-4 py-2">
+                <div
+                  className={`flex items-center border-b border-r border-line py-2 ${
+                    isPhone ? "gap-1.5 px-2" : "gap-2 px-4"
+                  }`}
+                >
                   <HabitBadge imagePath={habit.image_path} color={habit.color} size={20} />
-                  <span className="truncate text-[14.5px] font-medium text-ink">{habit.name}</span>
+                  <span
+                    className={`truncate font-medium text-ink ${isPhone ? "text-[13px]" : "text-[14.5px]"}`}
+                  >
+                    {habit.name}
+                  </span>
                 </div>
                 {days.map((date) => {
                   const entry = entryMap[habit.id]?.[date];
@@ -148,7 +174,17 @@ export function WeeklyView({
                       {cell.kind === "check" ? (
                         <CheckIcon className="h-[18px] w-[18px]" style={{ color }} />
                       ) : cell.kind === "label" ? (
-                        <span className="tabular text-[12.5px] font-semibold" style={{ color }}>
+                        <span
+                          className={`tabular font-semibold ${
+                            // A 32 px column holds four digits at 11 px; five need a smaller step.
+                            !isPhone
+                              ? "text-[12.5px]"
+                              : (cell.label?.length ?? 0) > 4
+                                ? "text-[9.5px] tracking-tight"
+                                : "text-[11px]"
+                          }`}
+                          style={{ color }}
+                        >
                           {cell.label}
                         </span>
                       ) : cell.kind === "empty" && (weekly || off) ? null : (
@@ -161,7 +197,9 @@ export function WeeklyView({
                   );
                 })}
                 <div
-                  className="flex h-12 items-center justify-center gap-1 border-b border-line px-2"
+                  className={`flex h-12 items-center justify-center gap-1 border-b border-line ${
+                    isPhone ? "px-0.5" : "px-2"
+                  }`}
                   title={
                     week
                       ? week.complete
@@ -172,10 +210,25 @@ export function WeeklyView({
                 >
                   {week && (
                     <>
-                      <span className="tabular text-[13px] font-semibold" style={{ color }}>
-                        {formatAmount(week.done)}/{formatAmount(week.total)}
-                      </span>
-                      {week.complete && (
+                      {isPhone && stackWeek(week) ? (
+                        // "120/300" is wider than the 42 px column: done over total, like a fraction.
+                        <span
+                          className="tabular flex flex-col items-center text-[11px] font-semibold leading-[1.15]"
+                          style={{ color }}
+                        >
+                          <span>{formatAmount(week.done)}</span>
+                          <span className="border-t border-current">{formatAmount(week.total)}</span>
+                        </span>
+                      ) : (
+                        <span
+                          className={`tabular font-semibold ${isPhone ? "text-[12px]" : "text-[13px]"}`}
+                          style={{ color }}
+                        >
+                          {formatAmount(week.done)}/{formatAmount(week.total)}
+                        </span>
+                      )}
+                      {/* 42 px holds "15/15" but not the tick beside it; done ≥ total says it. */}
+                      {week.complete && !isPhone && (
                         <CheckIcon className="h-[15px] w-[15px]" style={{ color }} />
                       )}
                     </>

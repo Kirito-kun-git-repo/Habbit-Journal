@@ -15,7 +15,7 @@ import type {
   WorkoutBlock,
   WorkoutSet,
 } from "@/lib/data/types";
-import type { ISODate } from "@/lib/dates";
+import { formatShortDate, type ISODate } from "@/lib/dates";
 
 /** One exercise's sets on one day, with where they were logged. */
 export type Session = { date: ISODate; habitId: string; subtaskId: string | null; sets: WorkoutSet[] };
@@ -391,6 +391,18 @@ export function personalBests(entries: HabitEntry[], exercises: Exercise[]): Per
     });
   }
   return bests;
+}
+
+/** A best as the Lifts view prints it: "102.5 kg", or "15 reps" for bodyweight. */
+export function formatBest(best: Best): string {
+  return best.weight !== null ? `${formatKg(best.weight)} kg` : `${best.bodyweightReps ?? 0} reps`;
+}
+
+/** "Dec 14", or "Dec 14, 2025" for another year. */
+export function formatSessionDate(date: ISODate, todayISO: ISODate): string {
+  return date.slice(0, 4) === todayISO.slice(0, 4)
+    ? formatShortDate(date)
+    : `${formatShortDate(date)}, ${date.slice(0, 4)}`;
 }
 
 /** What the Lifts view calls a split: its own name, else its habit's. */

@@ -6,6 +6,8 @@ import { Modal } from "@/components/ui/Modal";
 import { ArrowDownIcon, ArrowUpIcon, CloseIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { DEFAULT_SETTINGS, type Habit, type HabitSettings, type Subtask } from "@/lib/data";
 import { habitColor, nextColorForPosition } from "@/lib/colors";
+import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { SHEET_BODY_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { cleanSettings, formatAmount, settingsProblem, weekdaysLabel } from "@/lib/schedule";
 import { ColorPicker } from "./ColorPicker";
 import { ImagePicker } from "./ImagePicker";
@@ -48,6 +50,7 @@ export function HabitManager({
   onDeleteSubtask: (id: string) => void;
 }) {
   const titleId = useId();
+  const isPhone = useIsPhone();
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<string>(nextColorForPosition(habits.length));
   const [newImage, setNewImage] = useState<string | null>(null);
@@ -79,9 +82,15 @@ export function HabitManager({
   };
 
   return (
-    <Modal open onClose={onClose} labelledBy={titleId}>
-      <div className="flex min-h-full flex-col">
-        <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+    <Modal open onClose={onClose} labelledBy={titleId} variant={isPhone ? "full" : "drawer"}>
+      <div
+        className={isPhone ? "flex min-h-0 flex-1 flex-col pt-safe pb-safe" : "flex min-h-full flex-col"}
+      >
+        <div
+          className={`flex shrink-0 items-start justify-between gap-3 border-b border-line py-4 ${
+            isPhone ? "px-4" : "px-5"
+          }`}
+        >
           <div>
             <h2 id={titleId} className="text-[17px] font-semibold tracking-[-0.015em] text-ink">
               Manage habits
@@ -92,13 +101,22 @@ export function HabitManager({
             type="button"
             onClick={onClose}
             aria-label="Close habit manager"
-            className="-mr-1.5 flex h-8 w-8 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink"
+            className={`flex items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink ${
+              isPhone ? "-mr-3 h-11 w-11" : "-mr-1.5 h-8 w-8"
+            }`}
           >
             <CloseIcon className="h-[18px] w-[18px]" />
           </button>
         </div>
 
-        <div className="flex-1 px-5 py-5">
+        <div
+          className={
+            isPhone
+              ? "quiet-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-5"
+              : "flex-1 px-5 py-5"
+          }
+          style={isPhone ? { paddingBottom: SHEET_BODY_PAD_BOTTOM } : undefined}
+        >
           <form
             className="space-y-2.5"
             onSubmit={(event) => {
@@ -125,6 +143,7 @@ export function HabitManager({
               />
               <Button
                 variant="primary"
+                size={isPhone ? "lg" : "md"}
                 type="submit"
                 disabled={!newName.trim() || newProblem !== null}
               >
@@ -180,7 +199,9 @@ export function HabitManager({
                     ) : (
                       <button
                         type="button"
-                        className="flex-1 truncate rounded-sm px-1 py-1 text-left text-[15px] text-ink transition-colors duration-150 hover:bg-sunken"
+                        className={`flex-1 truncate rounded-sm px-1 py-1 text-left text-[15px] text-ink transition-colors duration-150 hover:bg-sunken ${
+                          isPhone ? "min-h-11" : ""
+                        }`}
                         onClick={() => {
                           setEditingId(habit.id);
                           setDraftName(habit.name);
@@ -220,7 +241,7 @@ export function HabitManager({
                     type="button"
                     aria-expanded={expanded}
                     onClick={() => setExpandedId(expanded ? null : habit.id)}
-                    className="mt-1 ml-5 text-[13.5px] text-muted underline-offset-2 transition-colors duration-150 hover:text-ink hover:underline"
+                    className="mt-1 ml-5 text-[13.5px] text-muted underline-offset-2 transition-colors duration-150 hover:text-ink hover:underline max-md:flex max-md:min-h-11 max-md:items-center"
                   >
                     {settingsSummary(habit, subtasks.length)}
                   </button>
@@ -273,7 +294,7 @@ export function HabitManager({
               <div className="mt-3 flex gap-2">
                 <Button
                   variant="primary"
-                  size="sm"
+                  size={isPhone ? "lg" : "sm"}
                   className="bg-danger hover:bg-[#82302a]"
                   onClick={() => {
                     onDelete(confirmingId);
@@ -282,7 +303,11 @@ export function HabitManager({
                 >
                   Delete habit
                 </Button>
-                <Button variant="secondary" size="sm" onClick={() => setConfirmingId(null)}>
+                <Button
+                  variant="secondary"
+                  size={isPhone ? "lg" : "sm"}
+                  onClick={() => setConfirmingId(null)}
+                >
                   Cancel
                 </Button>
               </div>
@@ -290,8 +315,14 @@ export function HabitManager({
           )}
         </div>
 
-        <div className="sticky bottom-0 border-t border-line bg-surface px-5 py-3.5">
-          <Button variant="secondary" onClick={onClose}>
+        <div
+          className={
+            isPhone
+              ? "flex h-14 shrink-0 items-center border-t border-line bg-surface px-4"
+              : "sticky bottom-0 border-t border-line bg-surface px-5 py-3.5"
+          }
+        >
+          <Button variant="secondary" size={isPhone ? "lg" : "md"} onClick={onClose}>
             Done
           </Button>
         </div>
@@ -320,6 +351,7 @@ function SubtaskEditor({
   onSetImage: (id: string, path: string | null) => void;
   onDelete: (id: string) => void;
 }) {
+  const isPhone = useIsPhone();
   const [name, setName] = useState("");
   const [image, setImage] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -371,7 +403,9 @@ function SubtaskEditor({
                     setDraft(subtask.name);
                   }}
                   aria-label={`Rename ${subtask.name}`}
-                  className="flex-1 truncate rounded-sm px-1 py-1 text-left text-[14.5px] text-ink-soft transition-colors duration-150 hover:bg-sunken hover:text-ink"
+                  className={`flex-1 truncate rounded-sm px-1 py-1 text-left text-[14.5px] text-ink-soft transition-colors duration-150 hover:bg-sunken hover:text-ink ${
+                    isPhone ? "min-h-11" : ""
+                  }`}
                 >
                   {subtask.name}
                 </button>
@@ -411,7 +445,12 @@ function SubtaskEditor({
           aria-label={`New subtask for ${habit.name}`}
           onChange={(event) => setName(event.target.value)}
         />
-        <Button variant="secondary" size="sm" type="submit" disabled={!name.trim()}>
+        <Button
+          variant="secondary"
+          size={isPhone ? "lg" : "sm"}
+          type="submit"
+          disabled={!name.trim()}
+        >
           Add
         </Button>
       </form>
@@ -443,6 +482,7 @@ function HabitSettingsPanel({
   hasSubtasks: boolean;
   onSave: (settings: HabitSettings) => void;
 }) {
+  const isPhone = useIsPhone();
   const saved = settingsOf(habit);
   const [draft, setDraft] = useState<HabitSettings>(saved);
   const next = cleanSettings(draft, hasSubtasks);
@@ -462,7 +502,7 @@ function HabitSettingsPanel({
       />
       <Button
         variant="secondary"
-        size="sm"
+        size={isPhone ? "lg" : "sm"}
         disabled={!changed || problem !== null}
         onClick={() => onSave(next)}
       >
@@ -524,7 +564,7 @@ function IconButton({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-sm transition-colors duration-150 disabled:opacity-30 ${
+      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-sm transition-colors duration-150 disabled:opacity-30 md:h-8 md:w-8 ${
         danger
           ? "text-muted hover:bg-[#f7ebe8] hover:text-danger"
           : "text-muted hover:bg-sunken hover:text-ink"

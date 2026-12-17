@@ -12,6 +12,10 @@ import {
   type WorkoutSet,
 } from "@/lib/data";
 import { formatShortDate, type ISODate } from "@/lib/dates";
+import { haptic } from "@/lib/haptics";
+import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { useRestTimer } from "@/lib/store/restTimer";
+import { useSettings } from "@/lib/store/settings";
 import {
   addSet,
   confirmSet,
@@ -36,6 +40,10 @@ const inputClass =
 
 const fieldClass =
   "tabular h-8 min-w-0 shrink-0 rounded-xs border bg-surface px-1 text-center text-[14.5px] text-ink placeholder:text-muted/60 transition-colors duration-150 focus:border-accent";
+
+/** Phone set fields: 44 px tall, 16 px text, sharing the row's spare width. */
+const phoneFieldClass =
+  "tabular h-11 min-w-0 rounded-xs border bg-surface px-1 text-center text-[16px] text-ink placeholder:text-muted/60 transition-colors duration-150 focus:border-accent";
 
 /**
  * The exercise log inside the entry dialog: one group per ticked split (or one
@@ -69,6 +77,7 @@ export function WorkoutLog({
   onCreateExercise: (name: string) => Promise<Exercise | null>;
   color: string;
 }) {
+  const phone = useIsPhone();
   const names = useMemo(() => new Map(exercises.map((e) => [e.id, e.name])), [exercises]);
 
   // When each exercise was last logged, so suggestions lead with recent ones.
@@ -147,6 +156,7 @@ export function WorkoutLog({
                 date={date}
                 history={history}
                 color={color}
+                phone={phone}
                 onChange={(next) => replaceBlock(block.key, next)}
               />
             ))}
@@ -175,6 +185,7 @@ function ExerciseCard({
   date,
   history,
   color,
+  phone,
   onChange,
 }: {
   block: DraftBlock;
@@ -182,6 +193,7 @@ function ExerciseCard({
   date: ISODate;
   history: HabitEntry[];
   color: string;
+  phone: boolean;
   /** null removes the exercise. */
   onChange: (next: DraftBlock | null) => void;
 }) {
@@ -240,6 +252,7 @@ function ExerciseCard({
             set={set}
             record={records[index]}
             color={color}
+            phone={phone}
             onChange={(next) => updateSet(index, next)}
             onRemove={() => removeSet(index)}
           />
@@ -248,7 +261,7 @@ function ExerciseCard({
 
       <Button
         variant="ghost"
-        size="sm"
+        size={phone ? "lg" : "sm"}
         className="mt-1.5 -ml-1"
         onClick={() => onChange(addSet(block))}
       >
@@ -264,6 +277,7 @@ function SetRow({
   set,
   record,
   color,
+  phone,
   onChange,
   onRemove,
 }: {
@@ -271,6 +285,8 @@ function SetRow({
   set: DraftSet;
   record: boolean;
   color: string;
+  /** 44 px controls and fields that share the spare width, so a row fits 390 px. */
+  phone: boolean;
   onChange: (next: DraftSet) => void;
   onRemove: () => void;
 }) {
@@ -285,9 +301,23 @@ function SetRow({
       className="flex items-center gap-1"
       title={invalid ? "Not saved: reps must be 1–999 and weight 0–1000 kg." : undefined}
     >
-      <span className="tabular w-4 shrink-0 text-right text-[12.5px] text-muted">{n}</span>
+      {phone && record ? (
+        // A phone row has no PR column: the star stands in for the set number.
+        <span
+          role="img"
+          aria-label={`Set ${n}, personal record`}
+          title="Personal record"
+          className="flex w-4 shrink-0 justify-end"
+          style={{ color }}
+        >
+          <StarIcon className="h-[13px] w-[13px]" />
+        </span>
+      ) : (
+        <span className="tabular w-4 shrink-0 text-right text-[12.5px] text-muted">{n}</span>
+      )}
       <StepButton
         label={`Set ${n}: ${WEIGHT_STEP} kg less`}
+        phone={phone}
         onClick={() => onChange(stepWeight(set, -WEIGHT_STEP))}
       >
         <MinusIcon className="h-[14px] w-[14px]" />
@@ -298,10 +328,11 @@ function SetRow({
         placeholder={weightHint}
         aria-label={`Set ${n} weight in kg`}
         onChange={(event) => onChange(editSet(set, "weight", event.target.value))}
-        className={`${fieldClass} ${border} w-14`}
+        className={phone ? `${phoneFieldClass} ${border} flex-[3]` : `${fieldClass} ${border} w-14`}
       />
       <StepButton
         label={`Set ${n}: ${WEIGHT_STEP} kg more`}
+        phone={phone}
         onClick={() => onChange(stepWeight(set, WEIGHT_STEP))}
       >
         <PlusIcon className="h-[14px] w-[14px]" />
@@ -315,15 +346,26 @@ function SetRow({
         placeholder={set.hint ? String(set.hint.reps) : "reps"}
         aria-label={`Set ${n} reps`}
         onChange={(event) => onChange(editSet(set, "reps", event.target.value))}
-        className={`${fieldClass} ${border} w-12`}
+        className={phone ? `${phoneFieldClass} ${border} flex-[2]` : `${fieldClass} ${border} w-12`}
       />
       <button
         type="button"
         aria-pressed={set.confirmed}
         aria-label={set.confirmed ? `Set ${n} logged` : `Log set ${n}`}
         title={set.confirmed ? "Logged. Tap to leave it out." : "Log this set"}
-        onClick={() => onChange(set.confirmed ? { ...set, confirmed: false } : confirmSet(set))}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xs border transition-colors duration-150"
+        onClick={() => {
+          if (set.confirmed) {
+            // Leaving a set out never stops a rest that is running.
+            onChange({ ...set, confirmed: false });
+            return;
+          }
+          onChange(confirmSet(set));
+          haptic("set");
+          if (useSettings.getState().restTimer) useRestTimer.getState().start();
+        }}
+        className={`flex shrink-0 items-center justify-center rounded-xs border transition-colors duration-150 ${
+          phone ? "h-11 w-11" : "h-8 w-8"
+        }`}
         style={
           set.confirmed
             ? { borderColor: color, backgroundColor: color, color: "#fff" }
@@ -332,23 +374,27 @@ function SetRow({
       >
         <CheckIcon className="h-[15px] w-[15px]" />
       </button>
-      <span
-        className="flex w-9 shrink-0 items-center gap-0.5 text-[12px] font-semibold"
-        style={{ color }}
-      >
-        {record && (
-          <>
-            <StarIcon className="h-[13px] w-[13px]" />
-            PR
-          </>
-        )}
-      </span>
+      {!phone && (
+        <span
+          className="flex w-9 shrink-0 items-center gap-0.5 text-[12px] font-semibold"
+          style={{ color }}
+        >
+          {record && (
+            <>
+              <StarIcon className="h-[13px] w-[13px]" />
+              PR
+            </>
+          )}
+        </span>
+      )}
       <button
         type="button"
         aria-label={`Remove set ${n}`}
         title={`Remove set ${n}`}
         onClick={onRemove}
-        className="flex h-8 w-7 shrink-0 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-danger"
+        className={`flex shrink-0 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-danger ${
+          phone ? "h-11 w-11" : "h-8 w-7"
+        }`}
       >
         <CloseIcon className="h-[15px] w-[15px]" />
       </button>
@@ -358,10 +404,12 @@ function SetRow({
 
 function StepButton({
   label,
+  phone,
   onClick,
   children,
 }: {
   label: string;
+  phone: boolean;
   onClick: () => void;
   children: React.ReactNode;
 }) {
@@ -371,7 +419,9 @@ function StepButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="flex h-8 w-7 shrink-0 items-center justify-center rounded-xs border border-line-strong text-ink-soft transition-colors duration-150 hover:bg-sunken hover:text-ink"
+      className={`flex shrink-0 items-center justify-center rounded-xs border border-line-strong text-ink-soft transition-colors duration-150 hover:bg-sunken hover:text-ink ${
+        phone ? "h-11 w-11" : "h-8 w-7"
+      }`}
     >
       {children}
     </button>
@@ -477,7 +527,12 @@ function AddExercise({
             }
           }}
         />
-        <Button variant="secondary" onClick={() => void submit()} disabled={busy || !typed}>
+        <Button
+          variant="secondary"
+          className="max-md:h-11 max-md:px-4"
+          onClick={() => void submit()}
+          disabled={busy || !typed}
+        >
           {busy ? "Adding…" : "Add"}
         </Button>
       </div>

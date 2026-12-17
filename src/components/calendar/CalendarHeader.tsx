@@ -8,7 +8,11 @@ import { GridModeSwitcher } from "./GridModeSwitcher";
 import type { GridMode } from "./HabitCell";
 import { MonthSelector } from "./MonthSelector";
 
+const PHONE_ARROW =
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-ink-soft transition-colors duration-150 hover:bg-sunken hover:text-ink";
+
 export function CalendarHeader({
+  phone,
   view,
   onViewChange,
   hiddenViews,
@@ -29,6 +33,8 @@ export function CalendarHeader({
   email,
   onSignOut,
 }: {
+  /** One compact row: ‹ period › and Today. The tab bar and the More sheet hold the rest. */
+  phone: boolean;
   view: ViewKey;
   onViewChange: (view: ViewKey) => void;
   hiddenViews?: readonly ViewKey[];
@@ -49,6 +55,39 @@ export function CalendarHeader({
   email: string | null;
   onSignOut: () => void;
 }) {
+  if (phone) {
+    return (
+      <header className="shrink-0 border-b border-line bg-page pt-safe">
+        <div className="flex h-14 items-center gap-1 px-2">
+          {periodLabel === null ? (
+            <h2 className="min-w-0 flex-1 truncate px-2 text-[17px] font-semibold tracking-[-0.015em] text-ink">
+              {view === "lifts" ? "Lifts" : "All entries"}
+            </h2>
+          ) : (
+            <>
+              <button type="button" onClick={onPrev} aria-label={prevLabel} className={PHONE_ARROW}>
+                <ChevronLeftIcon className="h-5 w-5" />
+              </button>
+              <h2 className="min-w-0 flex-1 truncate text-center text-[17px] font-semibold tracking-[-0.015em] text-ink">
+                {periodLabel}
+              </h2>
+              <button type="button" onClick={onNext} aria-label={nextLabel} className={PHONE_ARROW}>
+                <ChevronRightIcon className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={onToday}
+                className="ml-1 flex h-11 shrink-0 items-center rounded-sm border border-line-strong bg-surface px-3.5 text-[14.5px] font-medium text-ink transition-colors duration-150 hover:bg-sunken"
+              >
+                {todayLabel}
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+    );
+  }
+
   return (
     <header className="shrink-0 border-b border-line bg-page">
       <div className="flex items-center justify-between gap-4 px-4 pt-3 sm:px-6">

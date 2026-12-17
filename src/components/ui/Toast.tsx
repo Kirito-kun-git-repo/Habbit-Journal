@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { TOAST_BOTTOM, TOAST_TOP } from "@/lib/phoneChrome";
 
 export type ToastTone = "info" | "error" | "success";
 export type ToastAction = { label: string; onClick: () => void };
@@ -49,25 +50,38 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
+      {/* Phones stack toasts just above the tab bar, in thumb reach of Undo and
+          clear of the header arrows, and above the rest-timer pill while it
+          shows. While a sheet or the keyboard is up they move to the top (see
+          globals.css). From 768px they sit bottom-right. */}
       <div
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 p-4 sm:items-end sm:p-6"
+        className="toast-stack pointer-events-none fixed inset-x-0 bottom-[var(--toast-bottom)] z-[60] flex flex-col items-center gap-2 px-4 md:bottom-0 md:items-end md:p-6"
+        style={
+          {
+            "--toast-bottom": TOAST_BOTTOM,
+            "--toast-top": TOAST_TOP,
+          } as React.CSSProperties
+        }
         role="status"
         aria-live="polite"
       >
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`anim-rise pointer-events-auto flex max-w-sm items-center gap-3 rounded-md border px-3.5 py-2.5 text-[14px] shadow-[0_2px_10px_rgba(38,35,31,0.07)] ${toneStyles[toast.tone]}`}
+            className={`anim-rise pointer-events-auto flex w-full max-w-sm items-center gap-3 md:w-auto rounded-md border px-3.5 py-2.5 text-[14px] shadow-[0_2px_10px_rgba(38,35,31,0.07)] ${toneStyles[toast.tone]}`}
           >
             <span>{toast.message}</span>
             {toast.action && (
               <button
                 type="button"
+                // Pressing it must not pull focus off a field: on a phone the stack follows
+                // focus (globals.css), and moving mid-tap would swallow the click.
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
                   toast.action?.onClick();
                   dismiss(toast.id);
                 }}
-                className="-my-1 -mr-1.5 ml-auto shrink-0 rounded-sm px-2 py-1 text-[13.5px] font-semibold text-accent-strong transition-colors duration-150 hover:bg-sunken"
+                className="-my-1 -mr-1.5 ml-auto shrink-0 rounded-sm px-2 py-1 text-[13.5px] max-md:flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:justify-center font-semibold text-accent-strong transition-colors duration-150 hover:bg-sunken"
               >
                 {toast.action.label}
               </button>

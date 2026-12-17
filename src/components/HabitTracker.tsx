@@ -3,12 +3,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarGrid, type GridApi } from "@/components/calendar/CalendarGrid";
 import { CalendarHeader } from "@/components/calendar/CalendarHeader";
+import { WeekGrid } from "@/components/calendar/WeekGrid";
 import { ConsistencyView } from "@/components/consistency/ConsistencyView";
 import { EntryDialog, type EntryTarget } from "@/components/entries/EntryDialog";
+import { RestTimerPill } from "@/components/entries/RestTimerPill";
 import { EmptyState } from "@/components/habits/EmptyState";
 import { HabitManager } from "@/components/habits/HabitManager";
 import { JournalView } from "@/components/journal/JournalView";
 import { LiftsView } from "@/components/lifts/LiftsView";
+import { BottomTabBar } from "@/components/ui/BottomTabBar";
+import { MoreSheet } from "@/components/ui/MoreSheet";
 import { GridSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { VIEWS, type ViewKey } from "@/components/ui/ViewSwitcher";
@@ -20,18 +24,24 @@ import {
   addMonths,
   dateRange,
   daysBetween,
+  formatDayShort,
   formatLongDate,
   formatMonth,
   formatShortDate,
   formatWeekRange,
+  formatWeekShort,
   monthDays,
   monthStart,
+  shiftWeek,
   startOfMonth,
   today,
   weekStart,
   type ISODate,
 } from "@/lib/dates";
+import { haptic } from "@/lib/haptics";
 import { useHabitData } from "@/lib/hooks/useHabitData";
+import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { MAIN_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { describeQuick, type QuickChange } from "@/lib/quick";
 import { useSettings } from "@/lib/store/settings";
 
@@ -66,6 +76,10 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
 
   const [target, setTarget] = useState<EntryTarget | null>(null);
   const [managerOpen, setManagerOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const closeMore = useCallback(() => setMoreOpen(false), []);
+  // Phones get the tab bar, the one-row header and (Grid) week pages.
+  const isPhone = useIsPhone();
 
   // Continuous range for the grid.
   const [range, setRange] = useState(() => ({
@@ -79,6 +93,16 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const [weekStartISO, setWeekStartISO] = useState(() => weekStart(today()));
   // The day the Today view shows; its header arrows step one day.
   const [dayISO, setDayISO] = useState<ISODate>(() => today());
+  // One day back or forward: the header arrows, and a swipe on the Today list.
+  const stepDay = useCallback(
+    (delta: -1 | 1) => setDayISO((current) => addDays(current, delta)),
+    [],
+  );
+  // One week back or forward: Weekly's arrows, and the phone's week pages.
+  const stepWeek = useCallback(
+    (delta: -1 | 1) => setWeekStartISO((current) => shiftWeek(current, delta)),
+    [],
+  );
 
   const days = useMemo(() => dateRange(range.from, range.to), [range]);
 
@@ -136,6 +160,9 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const { quickSave, restoreEntry, subtasksByHabit } = data;
   const handleQuick = useCallback(
     async (habit: Habit, date: ISODate, change: QuickChange) => {
+      // A buzz the moment a finger ticks. An amount saves after a typing pause,
+      // when a buzz would feel random, so it stays quiet.
+      if (change.kind !== "amount") haptic("tick");
       const { ok, previous } = await quickSave(habit, date, change);
       if (!ok) return;
       const message = describeQuick(habit, previous, subtasksByHabit[habit.id] ?? [], change);
@@ -156,23 +183,25 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
 
   const isDayView = view === "today";
   const isWeekly = view === "weekly";
+  // Weekly, and the Grid's week pages on phones, step a week at a time.
+  const weekPaged = isWeekly || (isPhone && view === "grid");
   const isGridLike = view === "grid" || view === "consistency";
   const periodLabel =
     view === "journal" || view === "lifts"
       ? null
       : isDayView
-        ? formatLongDate(dayISO)
-        : isWeekly
-          ? formatWeekRange(weekStartISO)
+        ? (isPhone ? formatDayShort : formatLongDate)(dayISO)
+        : weekPaged
+          ? (isPhone ? formatWeekShort : formatWeekRange)(weekStartISO)
           : formatMonth(anchorYear, anchorMonth);
 
   const step = (delta: -1 | 1) => {
     if (isDayView) {
-      setDayISO((current) => addDays(current, delta));
+      stepDay(delta);
       return;
     }
-    if (isWeekly) {
-      setWeekStartISO((current) => addDays(current, delta * 7));
+    if (weekPaged) {
+      stepWeek(delta);
       return;
     }
     const next = addMonths(anchorYear, anchorMonth, delta);
@@ -186,7 +215,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     const now = today();
     setDayISO(now);
     setWeekStartISO(weekStart(now));
-    if (view === "grid") goToDate(now, "center");
+    if (view === "grid" && !isPhone) goToDate(now, "center");
     else setAnchor(startOfMonth(now));
   };
 
@@ -206,23 +235,29 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   };
 
   // Land on today each time the grid opens with something to show. It remounts
-  // at scrollLeft 0 whenever you come back to it from another tab.
+  // at scrollLeft 0 whenever you come back to it from another tab, or from the
+  // phone's week pages when the window widens.
   const didInitialScroll = useRef(false);
   useEffect(() => {
-    if (view !== "grid") {
+    if (view !== "grid" || isPhone) {
       didInitialScroll.current = false;
       return;
     }
     if (didInitialScroll.current || data.loading || data.habits.length === 0) return;
     didInitialScroll.current = true;
     requestAnimationFrame(() => gridApi.current?.scrollToDate(today(), "auto", "center"));
-  }, [view, data.loading, data.habits.length]);
+  }, [view, isPhone, data.loading, data.habits.length]);
 
   const noHabits = !data.loading && data.habits.length === 0;
+
+  // The tab bar is fixed over the bottom edge, and the rest pill floats above it;
+  // every view stops above both.
+  const clearOfTabBar = isPhone ? { paddingBottom: MAIN_PAD_BOTTOM } : undefined;
 
   return (
     <div className="flex h-dvh flex-col">
       <CalendarHeader
+        phone={isPhone}
         view={view}
         onViewChange={setView}
         hiddenViews={hiddenViews}
@@ -235,8 +270,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         onNext={() => step(1)}
         onToday={goToToday}
         todayLabel="Today"
-        prevLabel={isDayView ? "Previous day" : isWeekly ? "Previous week" : "Previous month"}
-        nextLabel={isDayView ? "Next day" : isWeekly ? "Next week" : "Next month"}
+        prevLabel={isDayView ? "Previous day" : weekPaged ? "Previous week" : "Previous month"}
+        nextLabel={isDayView ? "Next day" : weekPaged ? "Next week" : "Next month"}
         gridMode={view === "grid" ? gridMode : null}
         onGridModeChange={setGridMode}
         onManageHabits={() => setManagerOpen(true)}
@@ -245,13 +280,18 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
       />
 
       {isDemoBackend && (
-        <p className="shrink-0 border-b border-line bg-accent-tint px-4 py-1.5 text-center text-[13px] text-accent-strong sm:px-6">
-          Demo mode — data is stored in this browser. Set Supabase env vars to persist to a real
-          account.
+        <p
+          className={`shrink-0 border-b border-line bg-accent-tint px-4 py-1.5 text-center text-[13px] text-accent-strong sm:px-6 ${
+            isPhone ? "truncate" : ""
+          }`}
+        >
+          {isPhone
+            ? "Demo mode — data stays in this browser."
+            : "Demo mode — data is stored in this browser. Set Supabase env vars to persist to a real account."}
         </p>
       )}
 
-      <main className="flex-1 overflow-hidden">
+      <main className="flex-1 overflow-hidden" style={clearOfTabBar}>
         {data.loading ? (
           <GridSkeleton />
         ) : noHabits ? (
@@ -270,8 +310,19 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
               subtasksByHabit={data.subtasksByHabit}
               onQuick={handleQuick}
               onOpen={openCell}
+              onStepDay={stepDay}
             />
           </div>
+        ) : view === "grid" && isPhone ? (
+          <WeekGrid
+            habits={data.habits}
+            weekStartISO={weekStartISO}
+            entryMap={data.entryMap}
+            subtasksByHabit={data.subtasksByHabit}
+            onOpenCell={openCell}
+            onQuick={handleQuick}
+            onStepWeek={stepWeek}
+          />
         ) : view === "grid" ? (
           <CalendarGrid
             ref={gridApi}
@@ -324,6 +375,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         )}
       </main>
 
+      <RestTimerPill />
+
       {target && (
         <EntryDialog
           key={`${target.habit.id}|${target.date}`}
@@ -356,6 +409,30 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         onSetSubtaskImage={data.setSubtaskImage}
         onDeleteSubtask={data.deleteSubtask}
       />
+
+      {isPhone && (
+        <>
+          <BottomTabBar
+            view={view}
+            hasWorkouts={hasWorkouts}
+            onChange={setView}
+            onMore={() => setMoreOpen(true)}
+          />
+          <MoreSheet
+            open={moreOpen}
+            onClose={closeMore}
+            view={view}
+            onViewChange={setView}
+            hasWorkouts={hasWorkouts}
+            onManageHabits={() => {
+              setMoreOpen(false);
+              setManagerOpen(true);
+            }}
+            email={user.email}
+            onSignOut={() => void handleSignOut()}
+          />
+        </>
+      )}
     </div>
   );
 }

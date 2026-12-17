@@ -6,6 +6,8 @@ import { CheckIcon, ChevronRightIcon } from "@/components/ui/icons";
 import type { Habit, HabitEntry, Subtask } from "@/lib/data";
 import { habitColor } from "@/lib/colors";
 import { formatWeekRange, today, weekStart, weekdayShort, type ISODate } from "@/lib/dates";
+import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { useSwipe } from "@/lib/hooks/useSwipe";
 import type { QuickChange } from "@/lib/quick";
 import {
   dayProgressFor,
@@ -48,6 +50,7 @@ export function TodayView({
   subtasksByHabit,
   onQuick,
   onOpen,
+  onStepDay,
 }: {
   habits: Habit[];
   dateISO: ISODate;
@@ -55,9 +58,14 @@ export function TodayView({
   subtasksByHabit: Record<string, Subtask[]>;
   onQuick: QuickHandler;
   onOpen: OpenHandler;
+  /** One day back (-1) or forward (1). A sideways swipe on phones calls it. */
+  onStepDay: (delta: -1 | 1) => void;
 }) {
   const [showOff, setShowOff] = useState(false);
   const isToday = dateISO === today();
+  // On phones a quick sideways swipe on the list moves one day: left to the next.
+  const isPhone = useIsPhone();
+  const swipe = useSwipe((direction) => onStepDay(direction === "left" ? 1 : -1), isPhone);
 
   const { due, weekly, off } = useMemo(() => {
     const groups = { due: [] as Habit[], weekly: [] as Habit[], off: [] as Habit[] };
@@ -89,7 +97,10 @@ export function TodayView({
   );
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
+    <div
+      {...swipe}
+      className="mx-auto w-full max-w-2xl px-4 py-6 max-md:min-h-full max-md:[touch-action:pan-y_pinch-zoom] sm:px-6 sm:py-8"
+    >
       <section>
         <div className="flex items-baseline justify-between gap-4 pb-3">
           <h3 className={HEADING}>{isToday ? "Due today" : "Due this day"}</h3>
@@ -145,7 +156,7 @@ export function TodayView({
             type="button"
             aria-expanded={showOff}
             onClick={() => setShowOff((value) => !value)}
-            className={`flex items-center gap-1 transition-colors duration-150 hover:text-ink ${HEADING}`}
+            className={`flex items-center gap-1 transition-colors duration-150 hover:text-ink max-md:min-h-11 ${HEADING}`}
           >
             {isToday ? "Not today" : "Not this day"} ({off.length})
             <ChevronRightIcon
@@ -226,7 +237,7 @@ function DayCard({
       </div>
 
       {amount && (
-        <div className="mt-2.5 pl-14" onClick={keepTap}>
+        <div className="mt-2.5 pl-14" onClick={keepTap} data-no-swipe>
           <QuickAmount
             key={dateISO}
             habit={habit}
@@ -239,7 +250,7 @@ function DayCard({
         </div>
       )}
       {chips && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5 pl-14">
+        <div className="mt-2.5 flex flex-wrap gap-1.5 pl-14" data-no-swipe>
           {subtasks.map((subtask) => (
             <QuickChip
               key={subtask.id}
@@ -323,7 +334,7 @@ function WeekCard({
         />
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+      <div className="mt-3 flex flex-wrap items-center gap-1.5" data-no-swipe>
         {amount ? (
           <div onClick={keepTap}>
             <QuickAmount
@@ -392,13 +403,13 @@ function LogLinks({
   if (links.length === 0) return null;
 
   return (
-    <div className="mt-2 flex flex-wrap justify-end gap-x-4 gap-y-1">
+    <div className="mt-2 flex flex-wrap justify-end gap-x-4 gap-y-1" data-no-swipe>
       {links.map((link) => (
         <button
           key={link.focus}
           type="button"
           onClick={() => onOpen(link.focus)}
-          className="inline-flex items-center gap-0.5 text-[13.5px] font-medium text-accent-strong hover:underline"
+          className="inline-flex items-center gap-0.5 text-[13.5px] font-medium text-accent-strong hover:underline max-md:min-h-11 max-md:px-1"
         >
           {link.label}
           <ChevronRightIcon className="h-[14px] w-[14px]" />

@@ -126,6 +126,13 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   transition: background-color 200ms ease, color 200ms ease;
+  /* No double-tap zoom, so a quick second tap on a tick is a tap, not a zoom. */
+  touch-action: manipulation;
+  /* viewport-fit=cover also reaches a notched phone in landscape (812-932px,
+   * so the desktop layout). Keep it clear of the sensor housing; both are 0
+   * on desktops and on portrait phones. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 /* Numbers in the calendar should line up column to column. */
@@ -244,4 +251,57 @@ body {
 .is-resizing * {
   cursor: row-resize !important;
   user-select: none !important;
+}
+
+/* --- phones -------------------------------------------------------------------
+ * The page runs under the notch and the gesture bar (viewport-fit=cover).
+ * These pad one edge back out; each is 0 on a screen without that inset. */
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@utility pl-safe {
+  padding-left: env(safe-area-inset-left);
+}
+@utility pr-safe {
+  padding-right: env(safe-area-inset-right);
+}
+
+/* iOS zooms into any field under 16px when it takes focus. Unlayered, so it
+ * wins over the text-[14px] utilities (Tailwind's utilities layer) on the
+ * fields themselves. */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Phone toasts sit above the tab bar, which a bottom sheet covers and the
+ * keyboard hides. While either is up they move to the top, under the notch.
+ * Unlayered, so it wins over the bottom-[…] utility on the stack. The offsets
+ * come from the stack's own --toast-bottom / --toast-top (src/lib/phoneChrome.ts). */
+@media (max-width: 767px) {
+  body:has([aria-modal="true"]) .toast-stack,
+  body:has(input:focus, textarea:focus, select:focus) .toast-stack {
+    top: var(--toast-top);
+    bottom: auto;
+  }
+}
+
+/* A drawer sheet (a bottom sheet below 640px, a side drawer to 767px) covers or
+ * crowds the rest pill, so the pill drops from above the tab bar to the screen
+ * edge, and the sheet pads its bottom by the pill's height: no control sits
+ * under the pill. Unlayered, like the toast rule above. */
+@media (max-width: 767px) {
+  body:has([data-drawer]) .rest-pill {
+    bottom: var(--pill-bottom-sheet);
+  }
+  [data-drawer] {
+    padding-bottom: var(--rest-pill-lift, 0px);
+  }
 }
