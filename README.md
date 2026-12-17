@@ -369,7 +369,7 @@ src/
     lifts/                 LiftsView, LiftChart, ExercisePicker
     journal/  weekly/  consistency/
     ui/                    Button, Modal, Toast, Skeleton, ViewSwitcher, icons,
-                           BottomTabBar, MoreSheet, RestTimerSetting
+                           BottomTabBar, MoreSheet, RestTimerSetting, SwitchRow
   lib/
     dates.ts               calendar-day helpers (ISO strings, never timestamps), week pages
     progress.ts            one day's fraction for a habit and its subtasks
@@ -383,6 +383,7 @@ src/
     haptics.ts             vibration patterns; silent when the setting is off
     restTimer.ts           rest-timer maths: time left, done, clock text, +30 s
     phoneChrome.ts         the phone's bottom and top offsets for toasts and the rest pill
+    themeColors.ts         each theme's page colour, for the browser's theme-color bar
     *.test.ts              Vitest unit tests, next to the code they cover
     data/                  HabitStore interface + Supabase and browser-local impls
     hooks/useHabitData.ts  habits, entries, exercises; optimistic writes, in-memory lookup
