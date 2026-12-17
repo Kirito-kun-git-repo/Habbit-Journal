@@ -18,7 +18,8 @@ import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { Lightbox } from "@/components/ui/Lightbox";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
-import { derivedCompleted } from "@/lib/progress";
+import { formatAmount, isWeekly, storedCompleted } from "@/lib/schedule";
+import { AmountInput } from "./AmountInput";
 import { NotesEditor } from "./NotesEditor";
 import { PhotoGallery, validateImage } from "./PhotoUploader";
 
@@ -55,6 +56,7 @@ export function EntryDialog({
     return (entry?.completed_subtasks ?? []).filter((id) => live.has(id));
   });
   const [note, setNote] = useState(entry?.note ?? "");
+  const [amount, setAmount] = useState(entry?.amount ?? 0);
   const [photos, setPhotos] = useState<string[]>(entry?.photo_paths ?? []);
   const [subtaskPhotos, setSubtaskPhotos] = useState<SubtaskPhotos>(() => {
     const live = new Set(subtasks.map((s) => s.id));
@@ -97,6 +99,8 @@ export function EntryDialog({
   const { habit, date } = target;
   const color = habitColor(habit.color);
   const hasSubtasks = subtasks.length > 0;
+  const isAmount = habit.tracking === "amount";
+  const goal = [formatAmount(habit.target ?? 1), habit.unit].filter(Boolean).join(" ");
   const doneCount = doneSubtasks.length;
   const allDone = hasSubtasks && doneCount === subtasks.length;
   const percent = hasSubtasks ? Math.round((doneCount / subtasks.length) * 100) : 0;
@@ -166,16 +170,23 @@ export function EntryDialog({
     const keptSubtaskPhotos = Object.fromEntries(
       Object.entries(subtaskPhotos).filter(([id]) => live.has(id)),
     );
+    // An amount habit stores its number. Any other habit keeps whatever an
+    // earlier amount setting left on the entry, so switching back loses nothing.
+    const savedAmount = isAmount ? (amount > 0 ? amount : null) : (entry?.amount ?? null);
     const ok = await onSave({
       habit_id: habit.id,
       date,
-      completed: derivedCompleted(doneSubtasks, subtasks, completed),
+      completed: storedCompleted(
+        habit,
+        { completed, completed_subtasks: doneSubtasks, amount: savedAmount },
+        subtasks,
+      ),
       completed_subtasks: doneSubtasks,
       note: trimmed ? trimmed : null,
       photo_paths: photos,
       subtask_photos: keptSubtaskPhotos,
-      // Carried through untouched until the dialog can edit them.
-      amount: entry?.amount ?? null,
+      amount: savedAmount,
+      // The workout log isn't editable yet; carry it through untouched.
       workout: entry?.workout ?? [],
     });
     setSaving(false);
@@ -250,7 +261,36 @@ export function EntryDialog({
         </div>
 
         <div className="flex-1 space-y-6 px-5 py-5">
-          {hasSubtasks ? (
+          {isAmount ? (
+            <section className="space-y-2.5">
+              <div className="flex items-baseline justify-between">
+                <h3 className="text-[12.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                  Amount
+                </h3>
+                {habit.target !== null && (
+                  <p className="tabular text-[13.5px] text-muted">
+                    {isWeekly(habit) ? "Week target" : "Target"}{" "}
+                    <span className="font-semibold" style={{ color }}>
+                      {goal}
+                    </span>
+                  </p>
+                )}
+              </div>
+              <AmountInput
+                value={amount}
+                onChange={setAmount}
+                unit={habit.unit}
+                label={`${habit.name} amount`}
+              />
+              <p className="text-[13.5px] text-muted">
+                {isWeekly(habit)
+                  ? "Adds to this week's total."
+                  : habit.target !== null && amount >= habit.target
+                    ? "Target reached — this day counts as complete."
+                    : "The day counts as complete once the amount reaches the target."}
+              </p>
+            </section>
+          ) : hasSubtasks ? (
             <section className="space-y-2">
               <div className="flex items-baseline justify-between">
                 <h3 className="text-[12.5px] font-semibold uppercase tracking-[0.08em] text-muted">
@@ -357,9 +397,11 @@ export function EntryDialog({
               </ul>
 
               <p className="text-[13.5px] text-muted">
-                {allDone
-                  ? "All subtasks done — this day counts as complete."
-                  : "Each subtask is worth an equal share of the day."}
+                {isWeekly(habit)
+                  ? "Tick what you did today. The week is complete once each one has a tick."
+                  : allDone
+                    ? "All subtasks done — this day counts as complete."
+                    : "Each subtask is worth an equal share of the day."}
               </p>
             </section>
           ) : (
