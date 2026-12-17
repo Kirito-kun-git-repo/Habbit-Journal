@@ -311,6 +311,9 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
           target={target}
           entry={data.getEntry(target.habit.id, target.date)}
           subtasks={data.subtasksByHabit[target.habit.id] ?? []}
+          history={data.entryList}
+          exercises={data.exercises}
+          onCreateExercise={data.addExercise}
           onClose={() => setTarget(null)}
           onSave={data.saveEntry}
           onDelete={data.removeEntry}

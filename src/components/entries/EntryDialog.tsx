@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { CheckIcon, CloseIcon, ImageIcon } from "@/components/ui/icons";
@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/Toast";
 import {
   store,
   type EntryDraft,
+  type Exercise,
   type Habit,
   type HabitEntry,
   type Subtask,
@@ -22,6 +23,15 @@ import { formatAmount, isWeekly, storedCompleted } from "@/lib/schedule";
 import { AmountInput } from "./AmountInput";
 import { NotesEditor } from "./NotesEditor";
 import { PhotoGallery, validateImage } from "./PhotoUploader";
+import { WorkoutLog } from "./WorkoutLog";
+import {
+  draftFromBlocks,
+  isShownBlock,
+  prefillGroups,
+  workoutForSave,
+  workoutGroups,
+  type DraftBlock,
+} from "@/lib/workout";
 
 /** `focus` names a workout block to scroll to: a subtask id, or "day". */
 export type EntryTarget = { habit: Habit; date: ISODate; focus?: string };
@@ -34,6 +44,9 @@ export function EntryDialog({
   target,
   entry,
   subtasks,
+  history,
+  exercises,
+  onCreateExercise,
   onClose,
   onSave,
   onDelete,
@@ -41,6 +54,10 @@ export function EntryDialog({
   target: EntryTarget;
   entry: HabitEntry | undefined;
   subtasks: Subtask[];
+  /** Every loaded entry: last sessions, "Last time" and records read from here. */
+  history: HabitEntry[];
+  exercises: Exercise[];
+  onCreateExercise: (name: string) => Promise<Exercise | null>;
   onClose: () => void;
   onSave: (draft: EntryDraft) => Promise<boolean>;
   onDelete: (habitId: string, date: ISODate) => Promise<boolean>;
@@ -70,6 +87,34 @@ export function EntryDialog({
   const [busySubtask, setBusySubtask] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [zoom, setZoom] = useState<{ path: string; caption: string } | null>(null);
+
+  // The workout log edits a draft. Saved sets open confirmed; a ticked split
+  // with nothing saved yet starts from its last session, as placeholders.
+  const isWorkout = target.habit.tracking === "workout";
+  const [workoutStart] = useState(() => {
+    if (!isWorkout) return { draft: [] as DraftBlock[], copiedFrom: {} as Record<string, ISODate> };
+    const shown = (entry?.workout ?? []).filter((block) => isShownBlock(block, subtasks));
+    return prefillGroups(
+      draftFromBlocks(shown),
+      workoutGroups(subtasks, doneSubtasks),
+      history,
+      target.habit.id,
+      target.date,
+    );
+  });
+  const [workout, setWorkout] = useState<DraftBlock[]>(workoutStart.draft);
+  const [copiedFrom, setCopiedFrom] = useState<Record<string, ISODate>>(workoutStart.copiedFrom);
+
+  // Opened from "Log exercises ›": bring that split's block into view.
+  useEffect(() => {
+    if (!target.focus) return;
+    const frame = requestAnimationFrame(() =>
+      document
+        .getElementById(`workout-${target.focus}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [target.focus]);
 
   // Objects uploaded during this session that aren't referenced by a saved
   // entry yet — cleaned up on close, or kept and their predecessors dropped on save.
@@ -106,10 +151,19 @@ export function EntryDialog({
   const allDone = hasSubtasks && doneCount === subtasks.length;
   const percent = hasSubtasks ? Math.round((doneCount / subtasks.length) * 100) : 0;
 
-  const toggleSubtask = (id: string) =>
+  const toggleSubtask = (id: string) => {
+    const ticking = !doneSubtasks.includes(id);
     setDoneSubtasks((current) =>
       current.includes(id) ? current.filter((s) => s !== id) : [...current, id],
     );
+    // A split ticked here starts from its last session, unless the draft
+    // already holds blocks for it (ticked, unticked, ticked again).
+    if (ticking && isWorkout) {
+      const next = prefillGroups(workout, [id], history, habit.id, date);
+      setWorkout(next.draft);
+      setCopiedFrom((current) => ({ ...current, ...next.copiedFrom }));
+    }
+  };
 
   /** Uploads happen straight away so the grid fills in as each file lands. */
   const upload = async (file: File): Promise<string | null> => {
@@ -174,6 +228,11 @@ export function EntryDialog({
     // An amount habit stores its number. Any other habit keeps whatever an
     // earlier amount setting left on the entry, so switching back loses nothing.
     const savedAmount = isAmount ? (amount > 0 ? amount : null) : (entry?.amount ?? null);
+    // A habit no longer tracked as a workout keeps the blocks it has:
+    // changing settings never changes stored data.
+    const savedWorkout = isWorkout
+      ? workoutForSave(entry?.workout ?? [], workout, workoutGroups(subtasks, doneSubtasks), subtasks)
+      : (entry?.workout ?? []);
     const ok = await onSave({
       habit_id: habit.id,
       date,
@@ -187,8 +246,7 @@ export function EntryDialog({
       photo_paths: photos,
       subtask_photos: keptSubtaskPhotos,
       amount: savedAmount,
-      // The workout log isn't editable yet; carry it through untouched.
-      workout: entry?.workout ?? [],
+      workout: savedWorkout,
     });
     setSaving(false);
     if (!ok) return;
@@ -432,6 +490,22 @@ export function EntryDialog({
                 {completed ? "Completed" : "Not completed"}
               </span>
             </button>
+          )}
+
+          {isWorkout && (
+            <WorkoutLog
+              habit={habit}
+              date={date}
+              groups={workoutGroups(subtasks, doneSubtasks)}
+              subtasks={subtasks}
+              draft={workout}
+              onChange={setWorkout}
+              copiedFrom={copiedFrom}
+              history={history}
+              exercises={exercises}
+              onCreateExercise={onCreateExercise}
+              color={color}
+            />
           )}
 
           <PhotoGallery

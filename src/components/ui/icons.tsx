@@ -97,3 +97,14 @@ export function ExpandIcon({ className = "", style }: IconProps) {
     </svg>
   );
 }
+
+export function StarIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <path
+        d="m10 2.75 2.2 4.6 5.05.7-3.65 3.55.88 5L10 14.2l-4.48 2.4.88-5L2.75 8.05l5.05-.7L10 2.75Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
