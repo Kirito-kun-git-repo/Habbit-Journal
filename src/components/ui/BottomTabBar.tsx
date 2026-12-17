@@ -9,9 +9,10 @@ import {
   WeekIcon,
 } from "@/components/ui/icons";
 import { VIEW_LABELS, type ViewKey } from "@/components/ui/ViewSwitcher";
+import { TAB_BAR_HEIGHT } from "@/lib/phoneChrome";
 
-/** The bar's full height in px, its top border included. The bottom safe area is added under it. */
-export const TAB_BAR_HEIGHT = 56;
+// The height lives in phoneChrome.ts, with the offsets built from it.
+export { TAB_BAR_HEIGHT };
 
 type Slot = { view: ViewKey; Icon: typeof TodayIcon };
 

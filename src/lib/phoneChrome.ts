@@ -1,4 +1,5 @@
-import { TAB_BAR_HEIGHT } from "@/components/ui/BottomTabBar";
+/** The bottom tab bar's full height in px, its top border included. The bottom safe area is added under it. */
+export const TAB_BAR_HEIGHT = 56;
 
 /** Just above the phone's tab bar: its height, the bottom safe area and an 8 px gap. */
 export const ABOVE_TAB_BAR = `calc(${TAB_BAR_HEIGHT}px + env(safe-area-inset-bottom) + 8px)`;
