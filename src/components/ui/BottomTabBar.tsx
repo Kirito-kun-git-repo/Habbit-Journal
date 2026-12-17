@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/icons";
 import { VIEW_LABELS, type ViewKey } from "@/components/ui/ViewSwitcher";
 
-/** The bar's own height in px. The bottom safe area is added under it. */
+/** The bar's full height in px, its top border included. The bottom safe area is added under it. */
 export const TAB_BAR_HEIGHT = 56;
 
 type Slot = { view: ViewKey; Icon: typeof TodayIcon };
@@ -52,13 +52,9 @@ export function BottomTabBar({
     <nav
       aria-label="Views"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-safe"
+      style={{ height: `calc(${TAB_BAR_HEIGHT}px + env(safe-area-inset-bottom))` }}
     >
-      <div
-        role="tablist"
-        aria-label="View"
-        className="grid grid-cols-5"
-        style={{ height: TAB_BAR_HEIGHT }}
-      >
+      <div role="tablist" aria-label="View" className="grid h-full grid-cols-5">
         {slots.map(({ view: key, Icon }) => (
           <Tab key={key} label={VIEW_LABELS[key]} active={key === view} onClick={() => onChange(key)}>
             <Icon className="h-[22px] w-[22px]" />
