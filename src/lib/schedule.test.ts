@@ -133,6 +133,21 @@ describe("weekProgress", () => {
     });
   });
 
+  it("rounds a decimal weekly total so 0.6 + 0.7 + 0.7 reaches a target of 2", () => {
+    const run = makeHabit({ id: "run", schedule: "weekly", tracking: "amount", target: 2, unit: "km" });
+    const entries = [
+      makeEntry("run", "2026-12-14", { amount: 0.6 }),
+      makeEntry("run", "2026-12-16", { amount: 0.7 }),
+      makeEntry("run", "2026-12-18", { amount: 0.7 }),
+    ];
+    expect(weekProgress(run, WEEK, lookupFrom(entries), [])).toEqual({
+      fraction: 1,
+      done: 2,
+      total: 2,
+      complete: true,
+    });
+  });
+
   it("leaves the Sunday before and the Monday after out of the week", () => {
     const entries = [
       makeEntry("dsa", "2026-12-13", { amount: 7 }), // Sun, the week before

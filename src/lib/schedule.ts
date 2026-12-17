@@ -81,7 +81,8 @@ export function weekProgress(
   let total: number;
 
   if (habit.tracking === "amount") {
-    done = days.reduce((sum, date) => sum + (lookup(date)?.amount ?? 0), 0);
+    // Rounded to the 2 dp formatAmount shows, so 0.6 + 0.7 + 0.7 is 2, not 1.9999999999999998.
+    done = Math.round(days.reduce((sum, date) => sum + (lookup(date)?.amount ?? 0), 0) * 100) / 100;
     total = habit.target ?? 1;
   } else if (subtasks.length > 0) {
     // Distinct subtasks: Chest on Monday and again on Thursday is still one.
