@@ -253,8 +253,9 @@ so the two agree. At 768 px and wider nothing changes.
 
 - **Bottom tabs** — Today · Grid · Lifts · Journal · More. While no habit
   tracks workouts, the Lifts slot shows Weekly. More holds Weekly,
-  Consistency, Manage habits, the Look settings, the phone switches and Sign
-  out. The header is one row: ‹ period › and Today.
+  Consistency, Manage habits, the Look settings, the phone switches, Install
+  app (see *Phone app (PWA)*) and Sign out. The header is one row: ‹ period ›
+  and Today.
 - **Week pages** — the Grid shows one Monday–Sunday week, seven columns across
   the screen. Swipe or ‹ › for another week. One tap ticks a plain habit; a
   habit with splits or an amount opens a small sheet; a 500 ms long-press opens
@@ -292,6 +293,67 @@ clear of the notch and the gesture bar (`viewport-fit=cover` and
 `env(safe-area-inset-*)`), and the browser bar takes the theme's page colour
 through `<meta name="theme-color">`.
 
+## Phone app (PWA)
+
+Habit Journal installs as an app: its own icon on the home screen, full
+screen, no browser bar. It is the same website. A manifest and a service
+worker make it installable.
+
+- **Android (Chrome)** — More → **Install app**. From the third day you open
+  the site, Today also shows a banner with **Install**. Chrome's own menu →
+  *Install app* works too.
+- **iPhone and iPad (Safari)** — Safari has no install prompt. More →
+  **Install app** shows the three taps: Share → *Add to Home Screen* → *Add*.
+- **Desktop (Chrome, Edge)** — Look → **Install app**, or the install icon in
+  the address bar.
+
+The row and the banner show only while this browser can install the app,
+and never in the installed app. The banner shows once: ✕, or using it, puts
+it away for good. A visit counts once per day, so three reloads in a minute
+are one visit.
+
+**Offline, in this version.** The app opens with no network, because the
+service worker keeps the last page and its scripts. If the session cannot be
+checked, it shows "You're offline" with **Retry** instead of the sign-in
+page, and it retries by itself when the network returns. While the app runs
+offline, a banner says changes won't save, and saves fail with their usual
+error toast. Offline logging with sync comes in the next piece.
+
+**Updates.** Every deploy serves a new `sw.js`, stamped with its version:
+`VERCEL_GIT_COMMIT_SHA` on Vercel, else `BUILD_ID`, else the build time.
+The browser downloads the new worker in the background, and the app shows
+**New version ready** with **Reload**. That toast stays until you press
+Reload or ✕. Ignore it, and the new version starts the next time the app
+opens fresh. Nothing reloads by itself.
+
+The worker handles same-origin GET requests only:
+
+| Request | Strategy |
+|---|---|
+| `/_next/static/**` | cache first |
+| icons, the manifest | stale-while-revalidate |
+| page loads | network first with a 3 s timeout, then the cached page |
+| anything else, and Supabase | not handled |
+
+The worker registers only in production builds, so `npm run dev` never
+starts one. A worker from a production run stays in that browser for that
+origin. Unregister it in DevTools → Application → Service workers before you
+use `npm run dev` on the same port.
+
+**Icons.** `src/app/icon.svg` and `scripts/icons/maskable.svg` are the
+sources. `npm run icons` renders `public/icons/*.png` and
+`src/app/apple-icon.png` with `sharp`, which Next.js already installs. The
+PNGs are committed, so a build does not need the script.
+
+**Trying it on this machine.** Service workers need a secure origin, and
+`http://localhost` counts. Build and start in demo mode, then open
+http://localhost:3100:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_ANON_KEY= npm run build
+NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_ANON_KEY= npx next start -p 3100
+```
+
 ## Running it
 
 ```bash
@@ -317,10 +379,12 @@ An empty variable in the shell wins over the files.
 `src/lib`. They cover the pure logic: schedule scoring and streaks, week
 boundaries across months and years, the quick-tick merge and the untick rule,
 last session, PRs, volume and lift points, the normalizers that read old rows,
-the swipe rule, week pages, the rest-timer maths and store, and haptics. The
-suite needs Node ^20.19 or >=22.12, because Vite 7, which Vitest runs on, needs
-it. The UI has no automated tests. Check it in demo mode in a browser, at
-desktop and phone width.
+the swipe rule, week pages, the rest-timer maths and store, haptics, the
+service worker's version line, the offline gate, the install rules and the
+update watch. The suite needs Node ^20.19 or >=22.12, because Vite 7, which
+Vitest runs on, needs it. The UI has no automated tests. Check it in demo mode
+in a browser, at desktop and phone width. Check the service worker on a
+production build (see *Phone app (PWA)*).
 
 ## Connecting Supabase
 
@@ -358,7 +422,8 @@ save and the app fails to load.
 
 ```
 src/
-  app/                     layout, globals, single entry point
+  app/                     layout, globals, single entry point, icons,
+                           manifest.ts, sw.js/route.ts (serves the worker)
   components/
     calendar/              CalendarGrid, CalendarHeader, HabitCell, DayTotalChart,
                            QuickPopover, MonthSelector, WeekGrid, QuickSheet
@@ -370,6 +435,8 @@ src/
     journal/  weekly/  consistency/
     ui/                    Button, Modal, Toast, Skeleton, ViewSwitcher, icons,
                            BottomTabBar, MoreSheet, RestTimerSetting, SwitchRow
+    pwa/                   ServiceWorkerSetup, UpdatePrompt, OfflineScreen,
+                           InstallRow, InstallBanner, IosInstallSheet
   lib/
     dates.ts               calendar-day helpers (ISO strings, never timestamps), week pages
     progress.ts            one day's fraction for a habit and its subtasks
@@ -389,9 +456,14 @@ src/
     hooks/useHabitData.ts  habits, entries, exercises; optimistic writes, in-memory lookup
     hooks/useIsPhone.ts    true below 768 px, false on the first render
     hooks/useSwipe.ts      touch handlers that feed the swipe rule
+    hooks/useOnline.ts     online or offline, for the offline banner
+    hooks/useInstall.ts    the install prompt, iPhone steps, banner visit days
+    pwa/                   worker source, install rules, offline gate, update watch
     store/                 persisted zustand stores: settings, rest timer
     supabase/client.ts
 supabase/migrations/       schema, indexes, RLS, storage policies
+public/icons/              app icons, 192 and 512 px, plain and maskable
+scripts/                   make-icons.mjs (npm run icons), icons/maskable.svg
 ```
 
 ## Notes on dates
