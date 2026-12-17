@@ -76,14 +76,14 @@ but the day is not scheduled, so it adds nothing to %, streaks or the chart.
 Changing a habit's settings re-scores history against the new settings. No
 stored data changes. This matches how adding or removing a subtask works today.
 
-**Dry run — DSA, weekly, amount, target 15, week of Mon 15 Dec 2026**
+**Dry run — DSA, weekly, amount, target 15, week of Mon 14 Dec 2026**
 
 | Day | amount | Week sum | fraction |
 |---|---|---|---|
-| Mon 15 | 4 | 4 | 0.27 |
-| Wed 17 | 5 | 9 | 0.60 |
-| Sat 20 | 3 | 12 | 0.80 |
-| Sun 21 | 3 | 15 | 1.00 — complete |
+| Mon 14 | 4 | 4 | 0.27 |
+| Wed 16 | 5 | 9 | 0.60 |
+| Sat 19 | 3 | 12 | 0.80 |
+| Sun 20 | 3 | 15 | 1.00 — complete |
 
 **Dry run — Gym, weekly, workout, subtasks C/B/L/S**
 
@@ -121,7 +121,7 @@ Mon ticks Chest, Tue ticks Back, Thu ticks Chest again. Distinct = {C, B} → 2/
 | weekly | mean week fraction over the month's counted weeks | consecutive complete **weeks** | longest such run |
 
 - A week counts toward a month when it overlaps that month. A week across two
-  months (Mon 29 Dec – Sun 4 Jan) counts in both.
+  months (Mon 28 Dec – Sun 3 Jan) counts in both.
 - The **current** week counts toward % only once it is complete. It never breaks
   a streak until it ends. This mirrors the existing rule that an unlogged today
   does not break a daily streak.
@@ -148,7 +148,7 @@ New first tab, `today`. The app opens on the last tab used, kept in the
 settings store next to `gridMode`; a first visit opens on Today.
 
 ```
- ‹  Wed 17 Dec  ›                              Today 2/3 · 67%
+ ‹  Thu 17 Dec  ›                              Today 2/3 · 67%
  DUE TODAY
  ( ✓ )  Read                      [ − ] 20 [ + ] of 20 pages
  ( ✓ )  Meditate
