@@ -470,6 +470,10 @@ function AddExercise({
             } else if (event.key === "Enter") {
               event.preventDefault();
               void submit();
+            } else if (event.key === "Escape" && showList) {
+              // Closes the list and keeps the typed text; the dialog stays.
+              setOpen(false);
+              setActive(-1);
             }
           }}
         />
