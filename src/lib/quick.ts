@@ -57,8 +57,9 @@ export function isEmptyDraft(draft: EntryDraft, subtasks: Subtask[]): boolean {
 
 /**
  * The entry one tap leaves behind, or `null` when the tap emptied it and the
- * row should go. An untick takes the tick away, and the logged sets of that
- * split with it (Undo brings both back); the note, photos and amount stay. A row is only deleted once nothing at all is left, so no
+ * row should go. On a workout habit, an untick takes the tick away, and the
+ * logged sets of that split with it (Undo brings both back); the note, photos
+ * and amount stay. A row is only deleted once nothing at all is left, so no
  * grey "logged, not completed" dot is left behind in the grid.
  */
 export function applyQuick(
@@ -80,7 +81,10 @@ export function applyQuick(
     if (next.completed_subtasks.includes(change.id)) {
       next.completed_subtasks = next.completed_subtasks.filter((id) => id !== change.id);
       // The dialog drops an unticked split's sets on save; a quick untick agrees.
-      next.workout = next.workout.filter((block) => block.subtask_id !== change.id);
+      // A habit switched away from Workout keeps its sets, as the dialog does.
+      if (habit.tracking === "workout") {
+        next.workout = next.workout.filter((block) => block.subtask_id !== change.id);
+      }
     } else {
       next.completed_subtasks = [...next.completed_subtasks, change.id];
     }

@@ -256,6 +256,20 @@ describe("applyQuick", () => {
     ).toMatchObject({ completed_subtasks: ["s-chest", "s-legs"], workout: [bench] });
   });
 
+  it("keeps logged sets when a split of a habit no longer tracked as Workout is unticked", () => {
+    const tick = habit({ id: "h-gym", name: "Gym", schedule: "weekly", tracking: "check" });
+    const monday = entry({
+      habit_id: "h-gym",
+      date: "2026-12-14",
+      completed: true,
+      completed_subtasks: ["s-chest", "s-back"],
+      workout: [bench],
+    });
+    expect(
+      applyQuick(tick, "2026-12-14", monday, splits, { kind: "subtask", id: "s-chest" }),
+    ).toMatchObject({ completed_subtasks: ["s-back"], workout: [bench] });
+  });
+
   it("drops the sets of a workout habit without splits when it is unticked", () => {
     const solo = habit({ id: "h-solo", name: "Home", tracking: "workout" });
     const pushups: WorkoutBlock = { subtask_id: null, exercise_id: "x-pushup", sets: [{ weight: null, reps: 15 }] };
