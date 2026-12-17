@@ -67,6 +67,12 @@ function visibleView(saved: ViewKey, hidden: readonly ViewKey[]): ViewKey {
 export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSignedOut: () => void }) {
   const { notify, dismiss } = useToast();
   const onError = useCallback((message: string) => notify(message, "error"), [notify]);
+  // From the Install row, the Today banner or the browser's own menu.
+  useEffect(() => {
+    const onInstalled = () => notify("Habit Journal is installed", "success");
+    window.addEventListener("appinstalled", onInstalled);
+    return () => window.removeEventListener("appinstalled", onInstalled);
+  }, [notify]);
   const data = useHabitData(onError);
   const { gridMode, setGridMode, view: savedView, setView } = useSettings();
   // A saved "lifts" shows Today while no habit tracks workouts. The saved value

@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { QuickAmount, QuickChip, amountUnit } from "@/components/entries/QuickControls";
+import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { CheckIcon, ChevronRightIcon } from "@/components/ui/icons";
 import type { Habit, HabitEntry, Subtask } from "@/lib/data";
 import { habitColor } from "@/lib/colors";
@@ -101,6 +102,7 @@ export function TodayView({
       {...swipe}
       className="mx-auto w-full max-w-2xl px-4 py-6 max-md:min-h-full max-md:[touch-action:pan-y_pinch-zoom] sm:px-6 sm:py-8"
     >
+      <InstallBanner />
       <section>
         <div className="flex items-baseline justify-between gap-4 pb-3">
           <h3 className={HEADING}>{isToday ? "Due today" : "Due this day"}</h3>

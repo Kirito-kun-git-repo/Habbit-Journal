@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { InstallRow } from "@/components/pwa/InstallRow";
+import { IosInstallSheet } from "@/components/pwa/IosInstallSheet";
 import { RestTimerSetting } from "./RestTimerSetting";
 import {
   FONTS,
@@ -30,6 +32,9 @@ const FONT_VAR: Record<FontKey, string> = {
 export function SettingsMenu() {
   const theme = useSettings((s) => s.theme);
   const [open, setOpen] = useState(false);
+  // On an iPad the install steps open in a sheet, after the menu closes.
+  const [iosSteps, setIosSteps] = useState(false);
+  const closeIosSteps = useCallback(() => setIosSteps(false), []);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -71,8 +76,16 @@ export function SettingsMenu() {
         >
           <LookOptions />
           <RestTimerSetting />
+          <InstallRow
+            className="pt-4"
+            onIosSteps={() => {
+              setOpen(false);
+              setIosSteps(true);
+            }}
+          />
         </div>
       )}
+      <IosInstallSheet open={iosSteps} onClose={closeIosSteps} />
     </div>
   );
 }

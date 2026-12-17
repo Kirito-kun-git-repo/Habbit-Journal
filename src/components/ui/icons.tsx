@@ -174,3 +174,23 @@ export function MoreIcon({ className = "", style }: IconProps) {
     </svg>
   );
 }
+
+export function DownloadIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <path d="M10 3.5v9m0 0L6 8.5m4 4 4-4M4 14.5v1.25a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V14.5" {...stroke} />
+    </svg>
+  );
+}
+
+/** Safari's Share button: a box with an arrow out of the top. */
+export function ShareIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <path
+        d="M7 7.5H5.75a1 1 0 0 0-1 1v7.75a1 1 0 0 0 1 1h8.5a1 1 0 0 0 1-1V8.5a1 1 0 0 0-1-1H13M10 12V2.75m0 0-3 3m3-3 3 3"
+        {...stroke}
+      />
+    </svg>
+  );
+}
