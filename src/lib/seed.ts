@@ -3,33 +3,46 @@
  * views can be looked at with realistic content. Never exposed in production
  * builds — the entry point is guarded by NODE_ENV in the UI.
  */
-import { store } from "@/lib/data";
+import { store, type HabitSettings, type Subtask } from "@/lib/data";
 import { COLOR_PRESETS } from "@/lib/colors";
 import { addDays, today } from "@/lib/dates";
+import { storedCompleted, weekdayIndex } from "@/lib/schedule";
 
-const HABITS = ["Workout", "Read", "Study DSA", "Drink water", "Meditation", "Sleep before 11 PM"];
+const HABITS = ["Gym", "Read", "DSA", "Swim", "Drink water", "Meditation", "Sleep before 11 PM"];
 
-// A couple of habits get subtasks so partial days show up in the grid.
+// One habit per schedule and tracking type. Anything not listed is a daily tick.
+const SETTINGS: Record<string, HabitSettings> = {
+  // Four splits, each once a week, on whichever day suits.
+  Gym: { schedule: "weekly", weekdays: [], tracking: "workout", target: null, unit: null },
+  Read: { schedule: "daily", weekdays: [], tracking: "amount", target: 20, unit: "pages" },
+  // A weekly total, done on whichever days suit.
+  DSA: { schedule: "weekly", weekdays: [], tracking: "amount", target: 15, unit: "questions" },
+  Swim: { schedule: "weekdays", weekdays: [0, 2, 4], tracking: "check", target: null, unit: null },
+};
+
 const SUBTASKS: Record<string, string[]> = {
-  Workout: ["Warm up", "Main lift", "Stretch"],
-  "Study DSA": ["Review notes", "Solve two problems"],
+  Gym: ["Chest", "Back", "Legs", "Shoulders"],
+  // A daily habit with subtasks, so part-finished days show up in the grid.
+  "Drink water": ["Morning bottle", "Afternoon bottle", "Evening bottle"],
 };
 
 // Rough weekly rhythms — how likely each habit is to get done, by weekday.
 const CADENCE: Record<string, number[]> = {
-  Workout: [0.9, 0.35, 0.9, 0.5, 0.85, 0.7, 0.3],
+  Gym: [0.85, 0.75, 0.3, 0.75, 0.55, 0.65, 0.2],
   Read: [0.7, 0.75, 0.6, 0.8, 0.5, 0.85, 0.9],
-  "Study DSA": [0.85, 0.8, 0.75, 0.8, 0.6, 0.35, 0.25],
+  DSA: [0.85, 0.8, 0.75, 0.8, 0.6, 0.35, 0.25],
+  // Mon/Wed/Fri, plus the odd Saturday swim on a day it isn't due.
+  Swim: [0.85, 0, 0.8, 0, 0.75, 0.2, 0],
   "Drink water": [0.95, 0.9, 0.95, 0.9, 0.85, 0.7, 0.75],
   Meditation: [0.6, 0.55, 0.6, 0.5, 0.45, 0.7, 0.8],
   "Sleep before 11 PM": [0.7, 0.65, 0.6, 0.55, 0.2, 0.25, 0.7],
 };
 
 const NOTES: Record<string, string[]> = {
-  Workout: [
-    "Leg day. Increased squat weight to 80kg.",
-    "Easy 5k, legs still sore from Monday.",
-    "Push day — bench finally moved past the plateau.",
+  Gym: [
+    "Chest day — bench finally moved past the plateau.",
+    "Back: rows felt strong, pull-ups still grinding.",
+    "Legs. Increased squat weight to 80kg.",
     "Short session, 25 minutes, but showed up.",
   ],
   Read: [
@@ -37,11 +50,12 @@ const NOTES: Record<string, string[]> = {
     "Read on the balcony before the heat set in.",
     "Two chapters. Took notes on the argument in ch. 7.",
   ],
-  "Study DSA": [
+  DSA: [
     "Two graph problems. Union-find finally clicked.",
     "Sliding window set. Got 3 of 4 without hints.",
     "Reviewed yesterday's mistakes instead of new problems.",
   ],
+  Swim: ["40 lengths at a steady pace.", "Drills today — kick sets and catch-up stroke."],
   Meditation: ["Ten minutes, mostly restless.", "Twenty minutes. Much calmer afterwards."],
   "Drink water": ["Three full bottles.", "Kept the bottle on the desk — that's the whole trick."],
   "Sleep before 11 PM": ["Lights out at 10:40.", "Close — 11:10, but no screens after 10."],
@@ -80,28 +94,56 @@ function rand(seed: number) {
 
 export async function seedDemoData(days = 38) {
   const habits = await Promise.all(
-    HABITS.map((name, i) => store.createHabit(name, COLOR_PRESETS[i % COLOR_PRESETS.length].hex)),
+    HABITS.map((name, i) =>
+      store.createHabit(name, COLOR_PRESETS[i % COLOR_PRESETS.length].hex, null, SETTINGS[name]),
+    ),
   );
 
-  const subtasksByHabit: Record<string, string[]> = {};
+  const subtasksByHabit: Record<string, Subtask[]> = {};
   for (const habit of habits) {
-    const names = SUBTASKS[habit.name] ?? [];
-    const created = [];
-    for (const name of names) created.push(await store.createSubtask(habit.id, name));
-    subtasksByHabit[habit.id] = created.map((s) => s.id);
+    const created: Subtask[] = [];
+    for (const name of SUBTASKS[habit.name] ?? []) created.push(await store.createSubtask(habit.id, name));
+    subtasksByHabit[habit.id] = created;
   }
   const start = addDays(today(), -(days - 1));
   let photoBudget = 6;
   let seed = 1;
+  // Gym splits already trained this week; the next gym day takes the first one left.
+  let splitsDone = new Set<string>();
 
   for (let dayIndex = 0; dayIndex < days; dayIndex += 1) {
     const date = addDays(start, dayIndex);
-    const weekday = (new Date(date.slice(0, 4) + "/" + date.slice(5, 7) + "/" + date.slice(8, 10)).getDay() + 6) % 7;
+    const weekday = weekdayIndex(date);
+    if (weekday === 0) splitsDone = new Set();
 
     for (const habit of habits) {
       seed += 1;
       const chance = CADENCE[habit.name]?.[weekday] ?? 0.6;
       if (rand(seed) > chance) continue;
+
+      const subtasks = subtasksByHabit[habit.id] ?? [];
+      let doneSubtasks = subtasks.map((s) => s.id);
+      let amount: number | null = null;
+
+      if (habit.schedule === "weekly" && subtasks.length > 0) {
+        // One split per gym day, in order, until the week has all four.
+        const next = subtasks.find((s) => !splitsDone.has(s.id));
+        if (!next) continue;
+        splitsDone.add(next.id);
+        doneSubtasks = [next.id];
+      } else if (habit.tracking === "amount") {
+        doneSubtasks = [];
+        amount =
+          habit.schedule === "weekly"
+            ? 1 + Math.floor(rand(seed + 2.1) * 4) // a few questions toward the week
+            : rand(seed + 2.1) < 0.7
+              ? (habit.target ?? 1) // the day's pages, read in full
+              : 5 + Math.floor(rand(seed + 2.3) * 12); // a short day
+      } else if (subtasks.length > 0 && rand(seed + 1.4) < 0.35) {
+        // Habits with subtasks land on a partial day now and then.
+        const keep = 1 + Math.floor(rand(seed + 1.7) * (subtasks.length - 1));
+        doneSubtasks = doneSubtasks.slice(0, keep);
+      }
 
       const noteOptions = NOTES[habit.name] ?? [];
       const wantsNote = noteOptions.length > 0 && rand(seed + 0.3) < 0.28;
@@ -114,23 +156,19 @@ export async function seedDemoData(days = 38) {
         photoPath = await store.uploadPhoto(file, habit.id, date);
       }
 
-      // Habits with subtasks land on a partial day now and then.
-      const subtaskIds = subtasksByHabit[habit.id] ?? [];
-      let doneSubtasks = subtaskIds;
-      if (subtaskIds.length > 0 && rand(seed + 1.4) < 0.35) {
-        const keep = 1 + Math.floor(rand(seed + 1.7) * (subtaskIds.length - 1));
-        doneSubtasks = subtaskIds.slice(0, keep);
-      }
-
       await store.upsertEntry({
         habit_id: habit.id,
         date,
-        completed: subtaskIds.length === 0 || doneSubtasks.length === subtaskIds.length,
+        completed: storedCompleted(
+          habit,
+          { completed: true, completed_subtasks: doneSubtasks, amount },
+          subtasks,
+        ),
         completed_subtasks: doneSubtasks,
         note: wantsNote ? noteOptions[Math.floor(rand(seed + 0.9) * noteOptions.length)] : null,
         photo_paths: photoPath ? [photoPath] : [],
         subtask_photos: {},
-        amount: null,
+        amount,
         workout: [],
       });
     }
