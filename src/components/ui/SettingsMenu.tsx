@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { RestTimerSetting } from "./RestTimerSetting";
 import {
   FONTS,
   FONT_LABELS,
@@ -69,6 +70,7 @@ export function SettingsMenu() {
           className="anim-rise absolute right-0 z-50 mt-1.5 w-60 rounded-md border border-line bg-surface p-3 shadow-[0_6px_24px_rgba(0,0,0,0.14)]"
         >
           <LookOptions />
+          <RestTimerSetting />
         </div>
       )}
     </div>

@@ -6,6 +6,7 @@ import { CalendarHeader } from "@/components/calendar/CalendarHeader";
 import { WeekGrid } from "@/components/calendar/WeekGrid";
 import { ConsistencyView } from "@/components/consistency/ConsistencyView";
 import { EntryDialog, type EntryTarget } from "@/components/entries/EntryDialog";
+import { RestTimerPill } from "@/components/entries/RestTimerPill";
 import { EmptyState } from "@/components/habits/EmptyState";
 import { HabitManager } from "@/components/habits/HabitManager";
 import { JournalView } from "@/components/journal/JournalView";
@@ -373,6 +374,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
           </div>
         )}
       </main>
+
+      <RestTimerPill />
 
       {target && (
         <EntryDialog

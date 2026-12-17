@@ -12,7 +12,10 @@ import {
   type WorkoutSet,
 } from "@/lib/data";
 import { formatShortDate, type ISODate } from "@/lib/dates";
+import { haptic } from "@/lib/haptics";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { useRestTimer } from "@/lib/store/restTimer";
+import { useSettings } from "@/lib/store/settings";
 import {
   addSet,
   confirmSet,
@@ -337,7 +340,16 @@ function SetRow({
         aria-pressed={set.confirmed}
         aria-label={set.confirmed ? `Set ${n} logged` : `Log set ${n}`}
         title={set.confirmed ? "Logged. Tap to leave it out." : "Log this set"}
-        onClick={() => onChange(set.confirmed ? { ...set, confirmed: false } : confirmSet(set))}
+        onClick={() => {
+          if (set.confirmed) {
+            // Leaving a set out never stops a rest that is running.
+            onChange({ ...set, confirmed: false });
+            return;
+          }
+          onChange(confirmSet(set));
+          haptic("set");
+          if (useSettings.getState().restTimer) useRestTimer.getState().start();
+        }}
         className={`flex shrink-0 items-center justify-center rounded-xs border transition-colors duration-150 ${
           phone ? "h-11 w-11" : "h-8 w-8"
         }`}

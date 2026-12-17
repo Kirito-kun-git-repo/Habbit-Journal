@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
-import { TAB_BAR_HEIGHT } from "@/components/ui/BottomTabBar";
+import { TOAST_BOTTOM } from "@/lib/phoneChrome";
 
 export type ToastTone = "info" | "error" | "success";
 export type ToastAction = { label: string; onClick: () => void };
@@ -51,12 +51,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       {/* Phones stack toasts just above the tab bar, in thumb reach of Undo and
-          clear of the header arrows. From 768px they sit bottom-right. */}
+          clear of the header arrows, and above the rest-timer pill while it
+          shows. From 768px they sit bottom-right. */}
       <div
         className="pointer-events-none fixed inset-x-0 bottom-[var(--toast-bottom)] z-[60] flex flex-col items-center gap-2 px-4 md:bottom-0 md:items-end md:p-6"
         style={
           {
-            "--toast-bottom": `calc(${TAB_BAR_HEIGHT}px + env(safe-area-inset-bottom) + 8px)`,
+            "--toast-bottom": TOAST_BOTTOM,
           } as React.CSSProperties
         }
         role="status"
