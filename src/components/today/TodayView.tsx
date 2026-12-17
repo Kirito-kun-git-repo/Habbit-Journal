@@ -32,6 +32,11 @@ function openFromCard(event: React.MouseEvent, open: () => void) {
   open();
 }
 
+/** The amount row swallows taps near its controls, so a near-miss doesn't open the entry. */
+function keepTap(event: React.MouseEvent) {
+  event.stopPropagation();
+}
+
 /**
  * One day as a checklist: what is due, what this week still needs, and the
  * weekday habits that are off. Every control saves straight away.
@@ -221,7 +226,7 @@ function DayCard({
       </div>
 
       {amount && (
-        <div className="mt-2.5 pl-14">
+        <div className="mt-2.5 pl-14" onClick={keepTap}>
           <QuickAmount
             key={dateISO}
             habit={habit}
@@ -320,15 +325,17 @@ function WeekCard({
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         {amount ? (
-          <QuickAmount
-            key={dateISO}
-            habit={habit}
-            date={dateISO}
-            entry={entry}
-            unit={`${habit.unit ?? ""} ${dayWord}`.trim()}
-            onQuick={onQuick}
-            flushRef={flushAmount}
-          />
+          <div onClick={keepTap}>
+            <QuickAmount
+              key={dateISO}
+              habit={habit}
+              date={dateISO}
+              entry={entry}
+              unit={`${habit.unit ?? ""} ${dayWord}`.trim()}
+              onQuick={onQuick}
+              flushRef={flushAmount}
+            />
+          </div>
         ) : subtasks.length > 0 ? (
           subtasks.map((subtask) => {
             const mine = entry?.completed_subtasks.includes(subtask.id) ?? false;
