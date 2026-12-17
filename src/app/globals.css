@@ -292,3 +292,16 @@ body {
     bottom: auto;
   }
 }
+
+/* A drawer sheet (a bottom sheet below 640px, a side drawer to 767px) covers or
+ * crowds the rest pill, so the pill drops from above the tab bar to the screen
+ * edge, and the sheet pads its bottom by the pill's height: no control sits
+ * under the pill. Unlayered, like the toast rule above. */
+@media (max-width: 767px) {
+  body:has([data-drawer]) .rest-pill {
+    bottom: var(--pill-bottom-sheet);
+  }
+  [data-drawer] {
+    padding-bottom: var(--rest-pill-lift, 0px);
+  }
+}

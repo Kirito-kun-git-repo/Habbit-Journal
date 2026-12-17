@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { haptic } from "@/lib/haptics";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
-import { ABOVE_TAB_BAR, PILL_LIFT_VAR } from "@/lib/phoneChrome";
+import { ABOVE_SHEET_EDGE, ABOVE_TAB_BAR, PILL_LIFT_VAR } from "@/lib/phoneChrome";
 import {
   REST_CHOICES,
   formatClock,
@@ -20,8 +20,8 @@ const TICK_MS = 250;
  * The rest between sets, started by ✓ on a set. The count is worked out from
  * the stored end time on every tick, so a page that slept in the background
  * is right again the moment it is visible. On a phone the pill floats above
- * the tab bar, and above an open sheet's footer, and lifts the toasts above
- * itself; on a desktop it sits bottom-left, clear of the toasts. Tapping the
+ * the tab bar, and above an open full-height sheet's footer, drops to the
+ * screen edge under a bottom sheet, and lifts the toasts above itself; on a desktop it sits bottom-left, clear of the toasts. Tapping the
  * time offers four lengths.
  */
 export function RestTimerPill() {
@@ -111,10 +111,17 @@ export function RestTimerPill() {
       ref={root}
       className={
         isPhone
-          ? "pointer-events-none fixed inset-x-0 z-[55] flex flex-col items-center gap-1.5 px-4"
+          ? "rest-pill pointer-events-none fixed inset-x-0 bottom-[var(--pill-bottom)] z-[55] flex flex-col items-center gap-1.5 px-4"
           : "fixed bottom-6 left-6 z-[55] flex flex-col items-start gap-1.5"
       }
-      style={isPhone ? { bottom: ABOVE_TAB_BAR } : undefined}
+      style={
+        isPhone
+          ? ({
+              "--pill-bottom": ABOVE_TAB_BAR,
+              "--pill-bottom-sheet": ABOVE_SHEET_EDGE,
+            } as React.CSSProperties)
+          : undefined
+      }
     >
       {choosing && !done && (
         <div

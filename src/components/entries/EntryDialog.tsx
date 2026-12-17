@@ -20,6 +20,7 @@ import { Lightbox } from "@/components/ui/Lightbox";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { SHEET_BODY_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { formatAmount, isWeekly, storedCompleted } from "@/lib/schedule";
 import { AmountInput } from "./AmountInput";
 import { NotesEditor } from "./NotesEditor";
@@ -334,9 +335,11 @@ export function EntryDialog({
         <div
           className={
             isPhone
-              ? "quiet-scroll relative min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 py-5"
+              ? "quiet-scroll relative min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 pt-5"
               : "flex-1 space-y-6 px-5 py-5"
           }
+          // The rest pill floats over the sheet's bottom, so the body scrolls clear of it.
+          style={isPhone ? { paddingBottom: SHEET_BODY_PAD_BOTTOM } : undefined}
         >
           {isAmount ? (
             <section className="space-y-2.5">

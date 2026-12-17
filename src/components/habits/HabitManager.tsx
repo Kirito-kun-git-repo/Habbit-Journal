@@ -7,6 +7,7 @@ import { ArrowDownIcon, ArrowUpIcon, CloseIcon, PlusIcon, TrashIcon } from "@/co
 import { DEFAULT_SETTINGS, type Habit, type HabitSettings, type Subtask } from "@/lib/data";
 import { habitColor, nextColorForPosition } from "@/lib/colors";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { SHEET_BODY_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { cleanSettings, formatAmount, settingsProblem, weekdaysLabel } from "@/lib/schedule";
 import { ColorPicker } from "./ColorPicker";
 import { ImagePicker } from "./ImagePicker";
@@ -111,9 +112,10 @@ export function HabitManager({
         <div
           className={
             isPhone
-              ? "quiet-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5"
+              ? "quiet-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-5"
               : "flex-1 px-5 py-5"
           }
+          style={isPhone ? { paddingBottom: SHEET_BODY_PAD_BOTTOM } : undefined}
         >
           <form
             className="space-y-2.5"

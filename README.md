@@ -277,7 +277,9 @@ so the two agree. At 768 px and wider nothing changes.
   keeps the end time, not a counter, so a reload or a phone that slept shows
   the right time. At 0 it buzzes and reads "Rest done" for 5 seconds. The Rest
   timer switch is in More, and on a desktop in the Look menu, where the pill
-  sits bottom-left.
+  sits bottom-left. On a phone the views and sheets leave room for the pill:
+  under a bottom or side sheet it drops to the screen edge, and the sheet's
+  bottom padding keeps every control clear of it.
 - **Toasts** — they sit just above the tab bar, and above the rest-timer pill
   while it shows. While a sheet or the keyboard is up they move to the top, so
   they never cover a sheet's controls.

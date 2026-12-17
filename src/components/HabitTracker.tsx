@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/habits/EmptyState";
 import { HabitManager } from "@/components/habits/HabitManager";
 import { JournalView } from "@/components/journal/JournalView";
 import { LiftsView } from "@/components/lifts/LiftsView";
-import { BottomTabBar, TAB_BAR_HEIGHT } from "@/components/ui/BottomTabBar";
+import { BottomTabBar } from "@/components/ui/BottomTabBar";
 import { MoreSheet } from "@/components/ui/MoreSheet";
 import { GridSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
@@ -41,6 +41,7 @@ import {
 import { haptic } from "@/lib/haptics";
 import { useHabitData } from "@/lib/hooks/useHabitData";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { MAIN_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { describeQuick, type QuickChange } from "@/lib/quick";
 import { useSettings } from "@/lib/store/settings";
 
@@ -249,10 +250,9 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
 
   const noHabits = !data.loading && data.habits.length === 0;
 
-  // The tab bar is fixed over the bottom edge; every view stops above it.
-  const clearOfTabBar = isPhone
-    ? { paddingBottom: `calc(${TAB_BAR_HEIGHT}px + env(safe-area-inset-bottom))` }
-    : undefined;
+  // The tab bar is fixed over the bottom edge, and the rest pill floats above it;
+  // every view stops above both.
+  const clearOfTabBar = isPhone ? { paddingBottom: MAIN_PAD_BOTTOM } : undefined;
 
   return (
     <div className="flex h-dvh flex-col">

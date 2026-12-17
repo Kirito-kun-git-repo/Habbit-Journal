@@ -7,7 +7,9 @@ const FOCUSABLE =
 
 export type ModalVariant = "drawer" | "full";
 
-// "drawer" is a bottom sheet below 640 px and a side drawer from 640 px.
+// "drawer" is a bottom sheet below 640 px and a side drawer from 640 px. On a
+// phone, data-drawer lets globals.css drop the rest pill to the screen edge
+// and pad the sheet to leave it room.
 // "full" is a full-height sheet below 768 px (a phone) and the same side
 // drawer from 768 px. Its children own the scrolling: a header and a footer
 // that stay put around a body that scrolls.
@@ -103,6 +105,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
+        data-drawer={variant === "drawer" ? "" : undefined}
         className={layout.panel}
       >
         {children}
