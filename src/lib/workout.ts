@@ -6,6 +6,7 @@
  * exercise is a walk over all entries — any habit, any split. Pure functions
  * over plain data; nothing here touches a store.
  */
+import { MAX_WEIGHT, normalizeSet } from "@/lib/data/normalize";
 import type { HabitEntry, Subtask, WorkoutBlock, WorkoutSet } from "@/lib/data/types";
 import type { ISODate } from "@/lib/dates";
 
@@ -154,4 +155,168 @@ export function workoutSummary(
     lines.push(parts.join(" · "));
   }
   return lines;
+}
+
+// --- draft (entry dialog) ---------------------------------------------------
+
+/**
+ * A set as the entry dialog edits it. Inputs hold strings so a half-typed
+ * "62." survives a render. An unconfirmed set shows last session's values as
+ * placeholders (`hint`) and is never saved.
+ */
+export type DraftSet = { weight: string; reps: string; confirmed: boolean; hint: WorkoutSet | null };
+export type DraftBlock = { key: string; subtaskId: string | null; exerciseId: string; sets: DraftSet[] };
+
+const emptySet = (hint: WorkoutSet | null): DraftSet => ({ weight: "", reps: "", confirmed: false, hint });
+
+/** Reads "62,5" from a comma keyboard as 62.5. */
+const toNumber = (text: string) => Number(text.trim().replace(",", "."));
+
+/** Saved blocks as the dialog opens them: every set already confirmed. */
+export function draftFromBlocks(blocks: WorkoutBlock[]): DraftBlock[] {
+  return blocks.map((block) => ({
+    key: crypto.randomUUID(),
+    subtaskId: block.subtask_id,
+    exerciseId: block.exercise_id,
+    sets: block.sets.map((set) => ({
+      weight: set.weight === null ? "" : String(set.weight),
+      reps: String(set.reps),
+      confirmed: true,
+      hint: null,
+    })),
+  }));
+}
+
+/** Last session's blocks as a fresh start: same exercises and set count, values as placeholders. */
+export function draftFromPrevious(blocks: WorkoutBlock[], subtaskId: string | null): DraftBlock[] {
+  return blocks.map((block) => ({
+    key: crypto.randomUUID(),
+    subtaskId,
+    exerciseId: block.exercise_id,
+    sets: block.sets.map((set) => emptySet(set)),
+  }));
+}
+
+/** A newly added exercise: one hinted row per set of its last session, or one empty row. */
+export function newBlock(exerciseId: string, subtaskId: string | null, previous: Session | null): DraftBlock {
+  return {
+    key: crypto.randomUUID(),
+    subtaskId,
+    exerciseId,
+    sets: previous ? previous.sets.map((set) => emptySet(set)) : [emptySet(null)],
+  };
+}
+
+/** ✓ on a row: log it, filling each empty field with last time's value. */
+export function confirmSet(set: DraftSet): DraftSet {
+  const { hint } = set;
+  return {
+    ...set,
+    confirmed: true,
+    weight:
+      set.weight.trim() === "" && hint && hint.weight !== null ? String(hint.weight) : set.weight,
+    reps: set.reps.trim() === "" && hint ? String(hint.reps) : set.reps,
+  };
+}
+
+/**
+ * Typing into a row logs it too. The other empty field takes the hint, then
+ * the hint goes, so a field the user clears stays clear — a cleared weight is
+ * a bodyweight set.
+ */
+export function editSet(set: DraftSet, field: "weight" | "reps", value: string): DraftSet {
+  const filled = confirmSet(set);
+  return field === "weight"
+    ? { ...filled, weight: value, hint: null }
+    : { ...filled, reps: value, hint: null };
+}
+
+/** − / + beside the weight: step from what the row shows (typed, else hinted, else 0), within 0–1000 kg. */
+export function stepWeight(set: DraftSet, delta: number): DraftSet {
+  const shown = toNumber(confirmSet(set).weight || "0");
+  const base = Number.isFinite(shown) ? shown : 0;
+  const next = Math.min(MAX_WEIGHT, Math.max(0, Math.round((base + delta) * 100) / 100));
+  return editSet(set, "weight", String(next));
+}
+
+/** "+ set": a new row hinting the row above — its logged value, else its own hint. */
+export function addSet(block: DraftBlock): DraftBlock {
+  const last = block.sets[block.sets.length - 1];
+  const hint = last ? (draftSetValue(last) ?? last.hint) : null;
+  return { ...block, sets: [...block.sets, emptySet(hint)] };
+}
+
+/** The set a row stores, or null when it is unconfirmed or out of range. */
+export function draftSetValue(set: DraftSet): WorkoutSet | null {
+  if (!set.confirmed) return null;
+  const filled = confirmSet(set);
+  const weight = filled.weight.trim();
+  return normalizeSet({
+    weight: weight === "" ? null : toNumber(weight),
+    reps: toNumber(filled.reps),
+  });
+}
+
+/** Confirmed, valid sets only; an exercise left with none is dropped. */
+export function blocksFromDraft(draft: DraftBlock[]): WorkoutBlock[] {
+  return draft.flatMap((block) => {
+    const sets = block.sets
+      .map((set) => draftSetValue(set))
+      .filter((set): set is WorkoutSet => set !== null);
+    return sets.length > 0
+      ? [{ subtask_id: block.subtaskId, exercise_id: block.exerciseId, sets }]
+      : [];
+  });
+}
+
+/** The groups the log shows: ticked splits in the habit's order, or one group for a habit without splits. */
+export function workoutGroups(subtasks: Subtask[], doneSubtasks: string[]): (string | null)[] {
+  if (subtasks.length === 0) return [null];
+  return subtasks.filter((s) => doneSubtasks.includes(s.id)).map((s) => s.id);
+}
+
+/** Whether a saved block belongs in the dialog: a live split, or the one group of a habit without splits. */
+export function isShownBlock(block: WorkoutBlock, subtasks: Subtask[]): boolean {
+  return block.subtask_id === null
+    ? subtasks.length === 0
+    : subtasks.some((s) => s.id === block.subtask_id);
+}
+
+/**
+ * Copy the last session into each group that has nothing in the draft yet.
+ * `copiedFrom` is keyed by split id, or "day" for a habit without splits.
+ */
+export function prefillGroups(
+  draft: DraftBlock[],
+  groups: (string | null)[],
+  entries: HabitEntry[],
+  habitId: string,
+  date: ISODate,
+): { draft: DraftBlock[]; copiedFrom: Record<string, ISODate> } {
+  let next = draft;
+  const copiedFrom: Record<string, ISODate> = {};
+  for (const group of groups) {
+    if (next.some((block) => block.subtaskId === group)) continue;
+    const last = lastSession(entries, habitId, group, date);
+    if (!last) continue;
+    next = [...next, ...draftFromPrevious(last.blocks, group)];
+    copiedFrom[group ?? "day"] = last.date;
+  }
+  return { draft: next, copiedFrom };
+}
+
+/**
+ * What a workout entry stores on save: the visible groups' confirmed sets,
+ * plus saved blocks of splits that no longer exist — hidden, but kept so lift
+ * history survives a deleted split. Blocks of a split the user unticked go.
+ */
+export function workoutForSave(
+  saved: WorkoutBlock[],
+  draft: DraftBlock[],
+  groups: (string | null)[],
+  subtasks: Subtask[],
+): WorkoutBlock[] {
+  const visible = draft.filter((block) => groups.includes(block.subtaskId));
+  const hidden = saved.filter((block) => !isShownBlock(block, subtasks));
+  return [...blocksFromDraft(visible), ...hidden];
 }
