@@ -9,9 +9,16 @@ function clampAmount(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/** The text a field shows for an amount: empty at 0, so the placeholder shows. */
+function textOf(value: number): string {
+  return value === 0 ? "" : String(value);
+}
+
 /**
  * − / number / + for an amount habit. The field is empty at 0 so the
- * placeholder shows, and a typed value replaces it outright.
+ * placeholder shows, and a typed value replaces it outright. It keeps the text
+ * as typed, so "0" and "0." survive on the way to "0.05"; the text is only
+ * redrawn when `value` changes to something the text doesn't already say.
  */
 export function AmountInput({
   value,
@@ -28,6 +35,11 @@ export function AmountInput({
   step?: number;
   compact?: boolean;
 }) {
+  const [text, setText] = useState(textOf(value));
+  // − / + or an Undo from outside moves `value`; typing never does, because the
+  // text it leaves behind already parses to it.
+  if (clampAmount(Number(text)) !== value) setText(textOf(value));
+
   const button = `flex shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-ink-soft transition-colors duration-150 hover:bg-sunken hover:text-ink disabled:opacity-35 ${
     compact ? "h-8 w-8" : "h-11 w-11"
   }`;
@@ -49,10 +61,13 @@ export function AmountInput({
         inputMode="decimal"
         min={0}
         step="any"
-        value={value === 0 ? "" : value}
+        value={text}
         placeholder="0"
         aria-label={label}
-        onChange={(event) => onChange(clampAmount(Number(event.target.value)))}
+        onChange={(event) => {
+          setText(event.target.value);
+          onChange(clampAmount(Number(event.target.value)));
+        }}
         className={`tabular rounded-sm border border-line-strong bg-surface text-center text-ink placeholder:text-muted/70 transition-colors duration-150 focus:border-accent [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
           compact ? "h-8 w-[56px] text-[14px]" : "h-11 w-[72px] text-[16px] font-medium"
         }`}
