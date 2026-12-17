@@ -157,6 +157,18 @@ body {
   background-color: color-mix(in srgb, var(--habit-color) 12%, var(--color-surface));
 }
 
+/* A weekday habit on a day it isn't scheduled for: hatched, so the eye reads
+ * "not this day" rather than "missed". Only a background image, so it layers
+ * under whatever colour the cell already has, and a mark logged anyway still
+ * sits on top of it. */
+.habit-offday {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--color-line-strong) 70%, transparent) 0 1px,
+    transparent 1px 7px
+  );
+}
+
 /* --- quiet scrollbar --------------------------------------------------------- */
 
 .quiet-scroll {

@@ -3,10 +3,11 @@
 import { memo } from "react";
 import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { NoteMarkdown } from "@/components/entries/NoteMarkdown";
-import { entryPhotoPaths, type HabitEntry, type Subtask } from "@/lib/data";
+import { entryPhotoPaths, type Habit, type HabitEntry, type Subtask } from "@/lib/data";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
-import { dayProgress } from "@/lib/progress";
+import type { DayProgress } from "@/lib/progress";
+import { cellState, formatAmount, isWeekly, type CellState } from "@/lib/schedule";
 import { CheckIcon } from "@/components/ui/icons";
 
 /**
@@ -17,9 +18,7 @@ import { CheckIcon } from "@/components/ui/icons";
 export type GridMode = "compact" | "detailed";
 
 type Props = {
-  habitId: string;
-  habitName: string;
-  colorKey: string;
+  habit: Habit;
   subtasks: Subtask[];
   date: ISODate;
   entry?: HabitEntry;
@@ -27,13 +26,34 @@ type Props = {
   isToday: boolean;
   isFuture: boolean;
   isWeekend: boolean;
+  /** A weekday habit on a day it isn't scheduled for. */
+  offDay: boolean;
+  /** Set only on the Sunday cell of a weekly habit for a week that has started. */
+  weekResult: DayProgress | null;
   onOpen: (habitId: string, date: ISODate) => void;
 };
 
+/** What a screen reader hears about the day, in the habit's own terms. */
+function describe(habit: Habit, cell: CellState, entry: HabitEntry | undefined, subtasks: Subtask[]): string {
+  const amount = entry?.amount ?? 0;
+  if (habit.tracking === "amount" && amount > 0) {
+    const logged = [formatAmount(amount), habit.unit].filter(Boolean).join(" ");
+    return cell.complete && !isWeekly(habit) ? `${logged}, completed` : `${logged} logged`;
+  }
+  if (isWeekly(habit) && subtasks.length > 0 && cell.label) {
+    const names = subtasks
+      .filter((subtask) => entry?.completed_subtasks.includes(subtask.id))
+      .map((subtask) => subtask.name);
+    return `${names.join(", ")} done`;
+  }
+  if (cell.complete) return "Completed";
+  if (cell.label) return `${cell.label} subtasks done`;
+  if (entry) return "Logged, not completed";
+  return isWeekly(habit) ? "Nothing logged" : "Not completed";
+}
+
 function HabitCellBase({
-  habitId,
-  habitName,
-  colorKey,
+  habit,
   subtasks,
   date,
   entry,
@@ -41,27 +61,29 @@ function HabitCellBase({
   isToday,
   isFuture,
   isWeekend,
+  offDay,
+  weekResult,
   onOpen,
 }: Props) {
-  const color = habitColor(colorKey);
-  const progress = dayProgress(entry, subtasks);
-  const pct = Math.round(progress.fraction * 100);
+  const color = habitColor(habit.color);
+  const cell = cellState(habit, entry, subtasks);
+  const pct = Math.round(cell.fraction * 100);
   const note = entry?.note?.trim() ?? "";
   const hasNote = Boolean(note);
   const photos = entry ? entryPhotoPaths(entry) : [];
   const hasPhoto = photos.length > 0;
   const detailed = mode === "detailed";
+  // An amount habit ignores its subtasks, so it doesn't draw them either.
+  const showSubtasks = habit.tracking !== "amount" && subtasks.length > 0 && Boolean(entry);
 
-  const state = progress.complete
-    ? "Completed"
-    : progress.total > 0 && progress.done > 0
-      ? `${progress.done} of ${progress.total} subtasks done`
-      : entry
-        ? "Logged, not completed"
-        : "Not completed";
   const extras = [
+    offDay && "not a scheduled day",
     hasPhoto && (photos.length === 1 ? "has a photo" : `has ${photos.length} photos`),
     hasNote && "has a note",
+    weekResult &&
+      (weekResult.complete
+        ? "week complete"
+        : `week at ${formatAmount(weekResult.done)} of ${formatAmount(weekResult.total)}`),
   ]
     .filter(Boolean)
     .join(", ");
@@ -69,7 +91,8 @@ function HabitCellBase({
   const shell = [
     "group relative flex w-full border-b border-r border-line transition-colors duration-150",
     detailed ? "flex-col items-stretch gap-1.5 p-1.5 text-left" : "h-[72px] items-center justify-center",
-    isWeekend && progress.fraction === 0 && !isToday ? "bg-page" : "",
+    (isWeekend || offDay) && cell.fraction === 0 && !isToday ? "bg-page" : "",
+    offDay ? "habit-offday" : "",
     // A ring per cell stacks into a ladder of boxes. Rails on the left and
     // right edges instead, so the column reads as one continuous band.
     isToday
@@ -78,20 +101,21 @@ function HabitCellBase({
     isFuture && !entry ? "opacity-55" : "",
   ].join(" ");
 
-  const mark = progress.complete ? (
-    <CheckIcon className="anim-mark h-[18px] w-[18px]" style={{ color }} />
-  ) : progress.total > 0 && progress.done > 0 ? (
-    <span className="tabular text-[12px] font-semibold" style={{ color }}>
-      {progress.done}/{progress.total}
-    </span>
-  ) : entry ? (
-    <span className="h-[7px] w-[7px] rounded-full bg-line-strong" aria-hidden="true" />
-  ) : (
-    <span
-      className="h-[7px] w-[7px] rounded-full bg-transparent transition-colors duration-150 group-hover:bg-line-strong"
-      aria-hidden="true"
-    />
-  );
+  const mark =
+    cell.kind === "check" ? (
+      <CheckIcon className="anim-mark h-[18px] w-[18px]" style={{ color }} />
+    ) : cell.kind === "label" ? (
+      <span className="tabular text-[12px] font-semibold" style={{ color }}>
+        {cell.label}
+      </span>
+    ) : cell.kind === "logged" ? (
+      <span className="h-[7px] w-[7px] rounded-full bg-line-strong" aria-hidden="true" />
+    ) : (
+      <span
+        className="h-[7px] w-[7px] rounded-full bg-transparent transition-colors duration-150 group-hover:bg-line-strong"
+        aria-hidden="true"
+      />
+    );
 
   const dots = (hasPhoto || hasNote) && (
     <span className="flex items-center gap-[3px]" aria-hidden="true">
@@ -107,12 +131,37 @@ function HabitCellBase({
     </span>
   );
 
+  // A weekly habit's week result rides on its Sunday: a tick, or how far it got.
+  const pill = weekResult && (
+    <span
+      className="tabular pointer-events-none absolute left-1/2 top-[4px] flex h-[15px] -translate-x-1/2 items-center rounded-full px-[4px] text-[10px] font-semibold leading-none"
+      style={
+        weekResult.complete
+          ? { backgroundColor: color, color: "#fff" }
+          : {
+              backgroundColor: "var(--color-surface)",
+              color,
+              boxShadow: `inset 0 0 0 1px ${color}`,
+            }
+      }
+      aria-hidden="true"
+    >
+      {weekResult.complete ? (
+        <CheckIcon className="h-[11px] w-[11px]" />
+      ) : (
+        `${formatAmount(weekResult.done)}/${formatAmount(weekResult.total)}`
+      )}
+    </span>
+  );
+
   return (
     <button
       type="button"
-      onClick={() => onOpen(habitId, date)}
-      aria-label={`${habitName}, ${formatLongDate(date)}. ${state}${extras ? `, ${extras}` : ""}.`}
-      aria-pressed={progress.complete}
+      onClick={() => onOpen(habit.id, date)}
+      aria-label={`${habit.name}, ${formatLongDate(date)}. ${describe(habit, cell, entry, subtasks)}${
+        extras ? `, ${extras}` : ""
+      }.`}
+      aria-pressed={cell.complete}
       className={shell}
       style={{ ["--habit-color" as string]: color }}
     >
@@ -120,14 +169,14 @@ function HabitCellBase({
           Tones are mixed against the theme surface, so one hex works everywhere. */}
       <span
         className={`pointer-events-none absolute inset-0 transition-colors duration-150 ${
-          progress.fraction >= 1
+          cell.fraction >= 1
             ? "habit-fill-full habit-hover-full"
-            : progress.fraction > 0
+            : cell.fraction > 0
               ? "habit-hover-full"
               : "habit-hover-empty"
         }`}
         style={
-          progress.fraction > 0 && progress.fraction < 1
+          cell.fraction > 0 && cell.fraction < 1
             ? {
                 background: `linear-gradient(to top,
                   color-mix(in srgb, var(--habit-color) 26%, var(--color-surface)) ${pct}%,
@@ -151,7 +200,7 @@ function HabitCellBase({
             <span className="relative block overflow-hidden rounded-xs border border-line/70 bg-sunken">
               <EntryPhoto
                 path={photos[0]}
-                alt={`${habitName} on ${formatLongDate(date)}`}
+                alt={`${habit.name} on ${formatLongDate(date)}`}
                 className="h-[68px] w-full"
               />
               {photos.length > 1 && (
@@ -162,7 +211,7 @@ function HabitCellBase({
             </span>
           )}
 
-          {progress.total > 0 && entry && (
+          {showSubtasks && (
             <span className="relative flex flex-wrap gap-1" aria-hidden="true">
               {subtasks.map((subtask) => {
                 const done = (entry?.completed_subtasks ?? []).includes(subtask.id);
@@ -198,6 +247,8 @@ function HabitCellBase({
           )}
         </>
       )}
+
+      {pill}
     </button>
   );
 }

@@ -19,19 +19,27 @@ import {
   isWeekend,
   monthKey,
   today,
+  weekStart,
   weekdayShort,
   type ISODate,
 } from "@/lib/dates";
-import { dayProgress } from "@/lib/progress";
+import type { DayProgress } from "@/lib/progress";
+import {
+  dayTotal,
+  habitSubtitle,
+  isOffDay,
+  isWeekly,
+  weekProgress,
+  weekdayIndex,
+  type DayTotal,
+} from "@/lib/schedule";
 import {
   DayTotalChart,
   MAX_CHART_HEIGHT,
   MIN_CHART_HEIGHT,
   TrendBadge,
   consistencyTrend,
-  type DaySegment,
 } from "./DayTotalChart";
-import { habitColor } from "@/lib/colors";
 import { useSettings } from "@/lib/store/settings";
 import { HabitCell, type GridMode } from "./HabitCell";
 
@@ -100,37 +108,39 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
     return spans;
   }, [days]);
 
-  // How much of the whole day got done, averaged over every habit. A habit
-  // that is half-finished contributes half, same as everywhere else.
+  // How much of each day got done, over the habits due that day. A habit that
+  // is half-finished contributes half, same as everywhere else; weekly habits
+  // are never due on one day, so they sit out of the chart.
   const dayTotals = useMemo(() => {
-    const totals: Record<
-      string,
-      { fraction: number; done: number; segments: DaySegment[] }
-    > = {};
-    const share = habits.length ? 1 / habits.length : 0;
-
-    for (const date of days) {
-      let sum = 0;
-      let done = 0;
-      const segments: DaySegment[] = [];
-      for (const habit of habits) {
-        const progress = dayProgress(entryMap[habit.id]?.[date], subtasksByHabit[habit.id] ?? []);
-        sum += progress.fraction;
-        if (progress.complete) done += 1;
-        // Each habit owns an equal slice of the day, scaled by how much of it
-        // was done — so the stack shows who earned the height.
-        if (progress.fraction > 0) {
-          segments.push({
-            habitId: habit.id,
-            color: habitColor(habit.color),
-            share: progress.fraction * share,
-          });
-        }
-      }
-      totals[date] = { fraction: habits.length ? sum / habits.length : 0, done, segments };
-    }
+    const totals: Record<ISODate, DayTotal> = {};
+    for (const date of days) totals[date] = dayTotal(habits, date, entryMap, subtasksByHabit);
     return totals;
   }, [days, habits, entryMap, subtasksByHabit]);
+
+  // Weekly habits are scored by the week: a pill on the Sunday of every week
+  // that has started, and this week's progress under the habit's name.
+  const weekInfo = useMemo(() => {
+    const pills: Record<string, Record<ISODate, DayProgress>> = {};
+    const subtitles: Record<string, string | null> = {};
+    for (const habit of habits) {
+      if (!isWeekly(habit)) {
+        subtitles[habit.id] = habitSubtitle(habit, null);
+        continue;
+      }
+      const subtasks = subtasksByHabit[habit.id] ?? [];
+      const lookup = (date: ISODate) => entryMap[habit.id]?.[date];
+      subtitles[habit.id] = habitSubtitle(habit, weekProgress(habit, weekStart(todayISO), lookup, subtasks));
+      const byDate: Record<ISODate, DayProgress> = {};
+      for (const date of days) {
+        const monday = weekStart(date);
+        if (weekdayIndex(date) === 6 && monday <= todayISO) {
+          byDate[date] = weekProgress(habit, monday, lookup, subtasks);
+        }
+      }
+      pills[habit.id] = byDate;
+    }
+    return { pills, subtitles };
+  }, [days, habits, entryMap, subtasksByHabit, todayISO]);
 
   const trend = useMemo(
     () => consistencyTrend(days.filter((d) => d <= todayISO).map((d) => dayTotals[d]?.fraction ?? 0)),
@@ -377,16 +387,21 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
                 size={BADGE[mode]}
                 className="mr-2.5 mt-[2px]"
               />
-              <span className="truncate text-[14.5px] font-medium text-ink" title={habit.name}>
-                {habit.name}
+              <span className="min-w-0">
+                <span className="block truncate text-[14.5px] font-medium text-ink" title={habit.name}>
+                  {habit.name}
+                </span>
+                {weekInfo.subtitles[habit.id] && (
+                  <span className="tabular block truncate text-[12px] text-muted">
+                    {weekInfo.subtitles[habit.id]}
+                  </span>
+                )}
               </span>
             </div>
             {days.map((date) => (
               <HabitCell
                 key={date}
-                habitId={habit.id}
-                habitName={habit.name}
-                colorKey={habit.color}
+                habit={habit}
                 subtasks={subtasksByHabit[habit.id] ?? []}
                 date={date}
                 entry={entryMap[habit.id]?.[date]}
@@ -394,6 +409,8 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
                 isToday={date === todayISO}
                 isFuture={date > todayISO}
                 isWeekend={isWeekend(date)}
+                offDay={isOffDay(habit, date)}
+                weekResult={weekInfo.pills[habit.id]?.[date] ?? null}
                 onOpen={onOpenCell}
               />
             ))}
@@ -420,7 +437,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
               <p className="text-[12.5px] font-semibold uppercase tracking-[0.08em] text-muted">
                 Day total
               </p>
-              <p className="text-[12px] text-muted">across {habits.length} habits</p>
+              <p className="text-[12px] text-muted">of the habits due each day</p>
             </div>
 
             {/* Scale, sitting on the same rules the chart draws. */}
@@ -442,7 +459,6 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
             <DayTotalChart
               days={days}
               totals={dayTotals}
-              habitCount={habits.length}
               todayISO={todayISO}
               height={chartHeight}
             />
