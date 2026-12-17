@@ -5,6 +5,7 @@ import {
   entryPhotoPaths,
   store,
   type EntryDraft,
+  type Exercise,
   type Habit,
   type HabitEntry,
   type HabitSettings,
@@ -39,6 +40,7 @@ function errorMessage(error: unknown, fallback: string) {
 export function useHabitData(onError: (message: string) => void) {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
+  const [exercises, setExercises] = useState<Exercise[]>([]);
   const [entries, setEntries] = useState<Record<string, HabitEntry>>({});
   const [loading, setLoading] = useState(true);
   const loadedAll = useRef(false);
@@ -70,14 +72,16 @@ export function useHabitData(onError: (message: string) => void) {
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      const [nextHabits, nextSubtasks, allEntries] = await Promise.all([
+      const [nextHabits, nextSubtasks, allEntries, nextExercises] = await Promise.all([
         store.listHabits(),
         store.listSubtasks(),
         store.listAllEntries(),
+        store.listExercises(),
       ]);
       loadedAll.current = true;
       setHabits(nextHabits);
       setSubtasks(nextSubtasks);
+      setExercises(nextExercises);
       setEntries(Object.fromEntries(allEntries.map((e) => [key(e.habit_id, e.date), e])));
     } catch (error) {
       onError(errorMessage(error, "Could not load your journal."));
@@ -358,6 +362,41 @@ export function useHabitData(onError: (message: string) => void) {
     [habits, onError],
   );
 
+  const addExercise = useCallback(
+    async (name: string): Promise<Exercise | null> => {
+      try {
+        const exercise = await store.createExercise(name.trim());
+        // A name clash hands back a row the list may already hold.
+        setExercises((current) =>
+          current.some((e) => e.id === exercise.id) ? current : [...current, exercise],
+        );
+        return exercise;
+      } catch (error) {
+        onError(errorMessage(error, "Could not add the exercise."));
+        return null;
+      }
+    },
+    [onError],
+  );
+
+  const renameExercise = useCallback(
+    async (id: string, name: string): Promise<boolean> => {
+      const previous = exercises;
+      setExercises((current) =>
+        current.map((e) => (e.id === id ? { ...e, name: name.trim() } : e)),
+      );
+      try {
+        await store.renameExercise(id, name.trim());
+        return true;
+      } catch (error) {
+        setExercises(previous);
+        onError(errorMessage(error, "Could not rename the exercise."));
+        return false;
+      }
+    },
+    [exercises, onError],
+  );
+
   const entryList = useMemo(() => Object.values(entries), [entries]);
 
   /** subtasksByHabit[habitId] — ordered, so the grid and dialog agree. */
@@ -438,6 +477,9 @@ export function useHabitData(onError: (message: string) => void) {
     renameSubtask,
     setSubtaskImage,
     deleteSubtask,
+    exercises,
+    addExercise,
+    renameExercise,
     reload,
   };
 }

@@ -135,6 +135,12 @@ export interface HabitStore {
   upsertEntry(draft: EntryDraft): Promise<HabitEntry>;
   deleteEntry(habitId: string, date: ISODate): Promise<void>;
 
+  listExercises(): Promise<Exercise[]>;
+  /** Returns the existing row when the name clashes (case and outer spaces ignored). */
+  createExercise(name: string): Promise<Exercise>;
+  /** Throws StoreError("You already have an exercise with that name.") on a clash. */
+  renameExercise(id: string, name: string): Promise<void>;
+
   uploadPhoto(file: File, habitId: string, date: ISODate): Promise<string>;
   /** Upload an identifying image for a habit or subtask. */
   uploadIcon(file: File, kind: "habits" | "subtasks"): Promise<string>;

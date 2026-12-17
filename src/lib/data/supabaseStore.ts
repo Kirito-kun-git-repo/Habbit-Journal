@@ -1,9 +1,10 @@
 import { supabaseClient } from "@/lib/supabase/client";
 import type { ISODate } from "@/lib/dates";
-import { normalizeEntry, normalizeHabit } from "./normalize";
+import { exerciseKey, normalizeEntry, normalizeHabit } from "./normalize";
 import {
   StoreError,
   type EntryDraft,
+  type Exercise,
   type Habit,
   type HabitEntry,
   type HabitSettings,
@@ -196,6 +197,47 @@ export const supabaseStore: HabitStore = {
       .eq("habit_id", habitId)
       .eq("date", date);
     if (error) fail("Could not delete the entry", error);
+  },
+
+  async listExercises() {
+    const { data, error } = await supabaseClient()
+      .from("exercises")
+      .select("*")
+      .order("name", { ascending: true });
+    if (error) fail("Could not load exercises", error);
+    return (data ?? []) as Exercise[];
+  },
+
+  async createExercise(name) {
+    const userId = await requireUserId();
+    const clean = name.trim();
+    const match = (rows: Exercise[]) =>
+      rows.find((e) => exerciseKey(e.name) === exerciseKey(clean));
+    const existing = match(await this.listExercises());
+    if (existing) return existing;
+    const { data, error } = await supabaseClient()
+      .from("exercises")
+      .insert({ user_id: userId, name: clean })
+      .select()
+      .single();
+    // 23505 is the unique index: another tab added the same name since the read.
+    if (error?.code === "23505") {
+      const twin = match(await this.listExercises());
+      if (twin) return twin;
+    }
+    if (error || !data) fail("Could not add the exercise", error);
+    return data as Exercise;
+  },
+
+  async renameExercise(id, name) {
+    const { error } = await supabaseClient()
+      .from("exercises")
+      .update({ name: name.trim() })
+      .eq("id", id);
+    if (error?.code === "23505") {
+      throw new StoreError("You already have an exercise with that name.");
+    }
+    if (error) fail("Could not rename the exercise", error);
   },
 
   async uploadPhoto(file, habitId, date) {
