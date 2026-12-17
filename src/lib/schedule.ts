@@ -1,0 +1,190 @@
+/**
+ * When a habit is due, and how a day or a week of it is scored.
+ *
+ * Daily and weekday habits score a day. Weekly habits score a Monday–Sunday
+ * week. Week maths runs on ISO strings and `weekStart()`, never on Date
+ * arithmetic across time zones, so no offset can move a day into the wrong week.
+ *
+ * Types come from `@/lib/data/types`, never `@/lib/data`: that barrel pulls in
+ * the Supabase client, and this file has to load in unit tests.
+ */
+import type { EntryDraft, Habit, HabitEntry, Subtask } from "@/lib/data/types";
+import { WEEKDAY_LABELS, fromISODate, weekDays, type ISODate } from "@/lib/dates";
+import { dayProgress, derivedCompleted, type DayProgress } from "@/lib/progress";
+
+export type EntryLookup = (date: ISODate) => HabitEntry | undefined;
+
+/** 0 = Monday … 6 = Sunday — the numbering `weekStart()` uses. */
+export function weekdayIndex(date: ISODate): number {
+  return (fromISODate(date).getDay() + 6) % 7;
+}
+
+export function isWeekly(habit: Habit): boolean {
+  return habit.schedule === "weekly";
+}
+
+/**
+ * Whether this day is scored for the habit. A weekly habit is never due on one
+ * particular day — its week is what gets scored.
+ */
+export function isDue(habit: Habit, date: ISODate): boolean {
+  if (habit.schedule === "daily") return true;
+  if (habit.schedule === "weekdays") return habit.weekdays.includes(weekdayIndex(date));
+  return false;
+}
+
+/** A weekday habit on a day it isn't scheduled for. It can still be logged. */
+export function isOffDay(habit: Habit, date: ISODate): boolean {
+  return habit.schedule === "weekdays" && !habit.weekdays.includes(weekdayIndex(date));
+}
+
+/** Ticked subtasks that still exist, in subtask order. */
+function tickedSubtasks(entry: HabitEntry | undefined, subtasks: Subtask[]): Subtask[] {
+  const ticked = new Set(entry?.completed_subtasks ?? []);
+  return subtasks.filter((subtask) => ticked.has(subtask.id));
+}
+
+/**
+ * One day of a habit. An amount habit scores its number against the per-day
+ * target and ignores subtasks; every other habit scores as it always has.
+ */
+export function dayProgressFor(habit: Habit, entry: HabitEntry | undefined, subtasks: Subtask[]): DayProgress {
+  if (habit.tracking !== "amount") return dayProgress(entry, subtasks);
+  const done = entry?.amount ?? 0;
+  const total = habit.target ?? 1;
+  return { fraction: Math.min(done / total, 1), done, total, complete: done >= total };
+}
+
+/** Whether anything that counts toward the habit was logged that day. */
+export function didAnything(habit: Habit, entry: HabitEntry | undefined, subtasks: Subtask[]): boolean {
+  if (!entry) return false;
+  if (habit.tracking === "amount") return (entry.amount ?? 0) > 0;
+  if (subtasks.length > 0) return tickedSubtasks(entry, subtasks).length > 0;
+  return entry.completed;
+}
+
+/**
+ * The Monday–Sunday week starting `weekStartISO`: the amounts summed against
+ * the weekly target, or the distinct subtasks ticked across the week, or the
+ * days completed against a times-per-week target.
+ */
+export function weekProgress(
+  habit: Habit,
+  weekStartISO: ISODate,
+  lookup: EntryLookup,
+  subtasks: Subtask[],
+): DayProgress {
+  const days = weekDays(weekStartISO);
+  let done: number;
+  let total: number;
+
+  if (habit.tracking === "amount") {
+    done = days.reduce((sum, date) => sum + (lookup(date)?.amount ?? 0), 0);
+    total = habit.target ?? 1;
+  } else if (subtasks.length > 0) {
+    // Distinct subtasks: Chest on Monday and again on Thursday is still one.
+    const seen = new Set<string>();
+    for (const date of days) {
+      for (const subtask of tickedSubtasks(lookup(date), subtasks)) seen.add(subtask.id);
+    }
+    done = seen.size;
+    total = subtasks.length;
+  } else {
+    done = days.filter((date) => lookup(date)?.completed).length;
+    total = habit.target ?? 1;
+  }
+
+  return { fraction: total > 0 ? Math.min(done / total, 1) : 0, done, total, complete: done >= total };
+}
+
+/** The first day of the week the subtask was ticked, or null. */
+export function firstDayTicked(weekStartISO: ISODate, lookup: EntryLookup, subtaskId: string): ISODate | null {
+  return weekDays(weekStartISO).find((date) => lookup(date)?.completed_subtasks.includes(subtaskId)) ?? null;
+}
+
+export type CellState = {
+  /** Fill, 0–1. Weekly rows fill fully on any day something was done. */
+  fraction: number;
+  complete: boolean;
+  /** Text to print instead of a check: an amount, split initials, or "2/3". */
+  label: string | null;
+  kind: "check" | "label" | "logged" | "empty";
+};
+
+/**
+ * What one grid cell shows. A weekly habit's day is never "missed": it is
+ * either a day something was done (full fill and a mark) or an empty day.
+ */
+export function cellState(habit: Habit, entry: HabitEntry | undefined, subtasks: Subtask[]): CellState {
+  const weekly = isWeekly(habit);
+  const progress = dayProgressFor(habit, entry, subtasks);
+  const did = didAnything(habit, entry, subtasks);
+  const fraction = weekly ? (did ? 1 : 0) : progress.fraction;
+  const complete = weekly ? did : progress.complete;
+
+  let label: string | null = null;
+  if (habit.tracking === "amount") {
+    const amount = entry?.amount ?? 0;
+    label = amount > 0 ? formatAmount(amount) : null;
+  } else if (weekly && subtasks.length > 0) {
+    const initials = tickedSubtasks(entry, subtasks)
+      .map((subtask) => subtask.name.trim().charAt(0).toUpperCase())
+      .join("");
+    label = initials || null;
+  } else if (!complete && progress.total > 0 && progress.done > 0) {
+    label = `${progress.done}/${progress.total}`;
+  }
+
+  const kind = label ? "label" : complete ? "check" : entry ? "logged" : "empty";
+  return { fraction, complete, label, kind };
+}
+
+/**
+ * The `completed` flag a save should store. A weekly day is "completed" when
+ * something was done on it; the week itself is scored by `weekProgress`.
+ */
+export function storedCompleted(
+  habit: Habit,
+  draft: Pick<EntryDraft, "completed" | "completed_subtasks" | "amount">,
+  subtasks: Subtask[],
+): boolean {
+  if (habit.tracking === "amount") {
+    const amount = draft.amount ?? 0;
+    return isWeekly(habit) ? amount > 0 : amount >= (habit.target ?? 1);
+  }
+  if (isWeekly(habit) && subtasks.length > 0) {
+    const live = new Set(subtasks.map((subtask) => subtask.id));
+    return draft.completed_subtasks.some((id) => live.has(id));
+  }
+  return derivedCompleted(draft.completed_subtasks, subtasks, draft.completed);
+}
+
+/** 15 → "15", 2.5 → "2.5", 1/3 → "0.33". */
+export function formatAmount(n: number): string {
+  return String(Math.round(n * 100) / 100);
+}
+
+/** [0, 2, 4] → "Mon · Wed · Fri". */
+export function weekdaysLabel(days: number[]): string {
+  return [...days]
+    .sort((a, b) => a - b)
+    .map((day) => WEEKDAY_LABELS[day])
+    .join(" · ");
+}
+
+/**
+ * The line under a habit's name: this week's progress for a weekly habit
+ * ("2/4 this week", "12/15 questions"), the days of a weekday habit, or a
+ * daily amount's target ("20 pages a day").
+ */
+export function habitSubtitle(habit: Habit, week: DayProgress | null): string | null {
+  if (isWeekly(habit) && week) {
+    const what = habit.tracking === "amount" ? habit.unit : "this week";
+    return [`${formatAmount(week.done)}/${formatAmount(week.total)}`, what].filter(Boolean).join(" ");
+  }
+  if (habit.schedule === "weekdays") return weekdaysLabel(habit.weekdays);
+  if (habit.schedule === "daily" && habit.tracking === "amount" && habit.target !== null) {
+    return [formatAmount(habit.target), habit.unit, "a day"].filter(Boolean).join(" ");
+  }
+  return null;
+}
