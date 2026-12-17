@@ -10,7 +10,7 @@ import { HabitManager } from "@/components/habits/HabitManager";
 import { JournalView } from "@/components/journal/JournalView";
 import { GridSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
-import type { ViewKey } from "@/components/ui/ViewSwitcher";
+import { VIEWS, type ViewKey } from "@/components/ui/ViewSwitcher";
 import { WeeklyView } from "@/components/weekly/WeeklyView";
 import { isDemoBackend, store, type SessionUser } from "@/lib/data";
 import {
@@ -18,6 +18,7 @@ import {
   addMonths,
   dateRange,
   daysBetween,
+  formatLongDate,
   formatMonth,
   formatWeekRange,
   monthDays,
@@ -38,13 +39,22 @@ const INITIAL_FORWARD = 40;
 const CHUNK = 60;
 const MAX_DAYS = 900;
 
+// Tabs not on offer yet. A saved tab that is hidden, or no longer exists,
+// falls back to the first tab that is on offer.
+const HIDDEN_VIEWS: readonly ViewKey[] = ["today", "lifts"];
+
+function visibleView(saved: ViewKey, hidden: readonly ViewKey[]): ViewKey {
+  if (VIEWS.includes(saved) && !hidden.includes(saved)) return saved;
+  return VIEWS.find((view) => !hidden.includes(view)) ?? "grid";
+}
+
 export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSignedOut: () => void }) {
   const { notify } = useToast();
   const onError = useCallback((message: string) => notify(message, "error"), [notify]);
   const data = useHabitData(onError);
-  const { gridMode, setGridMode } = useSettings();
+  const { gridMode, setGridMode, view: savedView, setView } = useSettings();
+  const view = visibleView(savedView, HIDDEN_VIEWS);
 
-  const [view, setView] = useState<ViewKey>("grid");
   const [target, setTarget] = useState<EntryTarget | null>(null);
   const [managerOpen, setManagerOpen] = useState(false);
 
@@ -58,6 +68,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const gridApi = useRef<GridApi>(null);
 
   const [weekStartISO, setWeekStartISO] = useState(() => weekStart(today()));
+  // The day the Today view shows; its header arrows step one day.
+  const [dayISO, setDayISO] = useState<ISODate>(() => today());
 
   const days = useMemo(() => dateRange(range.from, range.to), [range]);
 
@@ -107,16 +119,23 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     [data.habits, notify],
   );
 
+  const isDayView = view === "today";
   const isWeekly = view === "weekly";
   const isGridLike = view === "grid" || view === "consistency";
   const periodLabel =
     view === "journal"
       ? null
-      : isWeekly
-        ? formatWeekRange(weekStartISO)
-        : formatMonth(anchorYear, anchorMonth);
+      : isDayView
+        ? formatLongDate(dayISO)
+        : isWeekly
+          ? formatWeekRange(weekStartISO)
+          : formatMonth(anchorYear, anchorMonth);
 
   const step = (delta: -1 | 1) => {
+    if (isDayView) {
+      setDayISO((current) => addDays(current, delta));
+      return;
+    }
     if (isWeekly) {
       setWeekStartISO((current) => addDays(current, delta * 7));
       return;
@@ -130,6 +149,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   /** The "drifted while sliding" escape hatch — lands today mid-screen. */
   const goToToday = () => {
     const now = today();
+    setDayISO(now);
     setWeekStartISO(weekStart(now));
     if (view === "grid") goToDate(now, "center");
     else setAnchor(startOfMonth(now));
@@ -150,13 +170,18 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     }
   };
 
-  // Land on the current month the first time the grid has something to show.
+  // Land on today each time the grid opens with something to show. It remounts
+  // at scrollLeft 0 whenever you come back to it from another tab.
   const didInitialScroll = useRef(false);
   useEffect(() => {
+    if (view !== "grid") {
+      didInitialScroll.current = false;
+      return;
+    }
     if (didInitialScroll.current || data.loading || data.habits.length === 0) return;
     didInitialScroll.current = true;
     requestAnimationFrame(() => gridApi.current?.scrollToDate(today(), "auto", "center"));
-  }, [data.loading, data.habits.length]);
+  }, [view, data.loading, data.habits.length]);
 
   const noHabits = !data.loading && data.habits.length === 0;
 
@@ -165,6 +190,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
       <CalendarHeader
         view={view}
         onViewChange={setView}
+        hiddenViews={HIDDEN_VIEWS}
         periodLabel={periodLabel}
         showMonthSelector={isGridLike}
         year={anchorYear}
@@ -174,8 +200,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         onNext={() => step(1)}
         onToday={goToToday}
         todayLabel="Today"
-        prevLabel={isWeekly ? "Previous week" : "Previous month"}
-        nextLabel={isWeekly ? "Next week" : "Next month"}
+        prevLabel={isDayView ? "Previous day" : isWeekly ? "Previous week" : "Previous month"}
+        nextLabel={isDayView ? "Next day" : isWeekly ? "Next week" : "Next month"}
         gridMode={view === "grid" ? gridMode : null}
         onGridModeChange={setGridMode}
         onManageHabits={() => setManagerOpen(true)}

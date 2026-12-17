@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { GridMode } from "@/components/calendar/HabitCell";
+import type { ViewKey } from "@/components/ui/ViewSwitcher";
 
 export const THEMES = ["light", "warm", "dark", "midnight"] as const;
 export type ThemeKey = (typeof THEMES)[number];
@@ -31,10 +32,13 @@ type SettingsState = {
   gridMode: GridMode;
   /** Height of the day-total chart; dragged by its top edge. */
   chartHeight: number;
+  /** The tab the app opens on next time. */
+  view: ViewKey;
   setTheme: (theme: ThemeKey) => void;
   setFont: (font: FontKey) => void;
   setGridMode: (mode: GridMode) => void;
   setChartHeight: (height: number) => void;
+  setView: (view: ViewKey) => void;
 };
 
 /**
@@ -49,10 +53,12 @@ export const useSettings = create<SettingsState>()(
       font: "inter",
       gridMode: "compact",
       chartHeight: 172,
+      view: "today",
       setTheme: (theme) => set({ theme }),
       setFont: (font) => set({ font }),
       setGridMode: (gridMode) => set({ gridMode }),
       setChartHeight: (chartHeight) => set({ chartHeight }),
+      setView: (view) => set({ view }),
     }),
     { name: "habit-journal/settings" },
   ),

@@ -11,6 +11,7 @@ import { MonthSelector } from "./MonthSelector";
 export function CalendarHeader({
   view,
   onViewChange,
+  hiddenViews,
   periodLabel,
   showMonthSelector,
   year,
@@ -30,6 +31,7 @@ export function CalendarHeader({
 }: {
   view: ViewKey;
   onViewChange: (view: ViewKey) => void;
+  hiddenViews?: readonly ViewKey[];
   periodLabel: string | null;
   showMonthSelector: boolean;
   year: number;
@@ -102,9 +104,9 @@ export function CalendarHeader({
           <MonthSelector year={year} month={month} onChange={onMonthChange} />
         )}
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {gridMode && <GridModeSwitcher value={gridMode} onChange={onGridModeChange} />}
-          <ViewSwitcher value={view} onChange={onViewChange} />
+          <ViewSwitcher value={view} onChange={onViewChange} hidden={hiddenViews} />
           <Button size="sm" variant="secondary" onClick={onManageHabits}>
             Habits
           </Button>
