@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AuthPanel } from "@/components/AuthPanel";
 import { SettingsSync } from "@/components/SettingsSync";
+import { UpdatePrompt } from "@/components/pwa/UpdatePrompt";
 import { HabitTracker } from "@/components/HabitTracker";
 import { OfflineScreen } from "@/components/pwa/OfflineScreen";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -14,6 +15,7 @@ export default function Page() {
   return (
     <ToastProvider>
       <SettingsSync />
+      <UpdatePrompt />
       <SessionGate />
     </ToastProvider>
   );

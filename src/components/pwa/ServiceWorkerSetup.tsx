@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import type { SwMessage } from "@/lib/pwa/swSource";
+import { announceUpdate, watchForUpdate } from "@/lib/pwa/updates";
 
 // An open app asks the server for a new version this often while on screen.
 const UPDATE_EVERY_MS = 60 * 60 * 1000;
@@ -51,6 +52,8 @@ export function ServiceWorkerSetup(): null {
       .register("/sw.js", { scope: "/", updateViaCache: "none" })
       .then((registered) => {
         registration = registered;
+        // A new deploy installs in the background and waits; UpdatePrompt offers Reload.
+        watchForUpdate(registered, announceUpdate);
         // register() hands back an existing registration without looking for a
         // newer worker, so ask once per load. A first install has nothing to update.
         if (registered.active) registered.update().catch(() => {});

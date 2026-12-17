@@ -1,15 +1,20 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { CloseIcon } from "@/components/ui/icons";
 import { TOAST_BOTTOM, TOAST_TOP } from "@/lib/phoneChrome";
 
 export type ToastTone = "info" | "error" | "success";
 export type ToastAction = { label: string; onClick: () => void };
-type Toast = { id: number; message: string; tone: ToastTone; action?: ToastAction };
+export type ToastOptions = {
+  /** How long it shows, in ms. `null` keeps it until its action or its ✕ is pressed. */
+  duration?: number | null;
+};
+type Toast = { id: number; message: string; tone: ToastTone; action?: ToastAction; sticky: boolean };
 
 const ToastContext = createContext<{
   /** Returns the new toast's id, for `dismiss`. */
-  notify: (message: string, tone?: ToastTone, action?: ToastAction) => number;
+  notify: (message: string, tone?: ToastTone, action?: ToastAction, options?: ToastOptions) => number;
   /** Removes a toast early. An id that is already gone is ignored. */
   dismiss: (id: number) => void;
 } | null>(null);
@@ -35,11 +40,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const notify = useCallback(
-    (message: string, tone: ToastTone = "info", action?: ToastAction) => {
+    (message: string, tone: ToastTone = "info", action?: ToastAction, options: ToastOptions = {}) => {
       const id = nextId.current++;
-      setToasts((current) => [...current, { id, message, tone, action }]);
       // An Undo needs a moment longer to reach for than a plain notice.
-      window.setTimeout(() => dismiss(id), action ? 5000 : 4500);
+      const duration = options.duration === undefined ? (action ? 5000 : 4500) : options.duration;
+      setToasts((current) => [...current, { id, message, tone, action, sticky: duration === null }]);
+      if (duration !== null) window.setTimeout(() => dismiss(id), duration);
       return id;
     },
     [dismiss],
@@ -81,9 +87,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   toast.action?.onClick();
                   dismiss(toast.id);
                 }}
-                className="-my-1 -mr-1.5 ml-auto shrink-0 rounded-sm px-2 py-1 text-[13.5px] max-md:flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:justify-center font-semibold text-accent-strong transition-colors duration-150 hover:bg-sunken"
+                className={`-my-1 ml-auto shrink-0 rounded-sm px-2 py-1 text-[13.5px] max-md:flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:justify-center font-semibold text-accent-strong transition-colors duration-150 hover:bg-sunken ${toast.sticky ? "" : "-mr-1.5"}`}
               >
                 {toast.action.label}
+              </button>
+            )}
+            {toast.sticky && (
+              <button
+                type="button"
+                aria-label="Dismiss"
+                // A toast that stays needs a way out besides its action.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => dismiss(toast.id)}
+                className={`-my-1 -mr-1.5 flex shrink-0 items-center justify-center rounded-sm p-1 text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink max-md:min-h-11 max-md:min-w-11 ${toast.action ? "" : "ml-auto"}`}
+              >
+                <CloseIcon className="h-4 w-4" />
               </button>
             )}
           </div>
