@@ -10,6 +10,7 @@ import {
   hexToHsl,
   hslToHex,
 } from "@/lib/colors";
+import { useIsPhone } from "@/lib/hooks/useIsPhone";
 
 /**
  * Twelve presets for speed, plus a hue/saturation/lightness wheel for anything
@@ -26,6 +27,7 @@ export function ColorPicker({
   onChange: (hex: string) => void;
   label: string;
 }) {
+  const isPhone = useIsPhone();
   const current = habitColor(value);
   const [custom, setCustom] = useState(
     () => !COLOR_PRESETS.some((p) => p.hex.toUpperCase() === current),
@@ -43,6 +45,9 @@ export function ColorPicker({
     onChange(hslToHex(merged));
   };
 
+  const wheel = {
+    background: "conic-gradient(#f43f5e,#f59e0b,#84cc16,#14b8a6,#3b82f6,#a855f7,#f43f5e)",
+  };
   const hueTrack =
     "linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, " +
     "#0000ff 67%, #ff00ff 83%, #ff0000 100%)";
@@ -51,9 +56,17 @@ export function ColorPicker({
 
   return (
     <div className="space-y-2.5">
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center gap-1.5">
+      <div
+        role="radiogroup"
+        aria-label={label}
+        className={`flex flex-wrap items-center ${isPhone ? "" : "gap-1.5"}`}
+      >
         {COLOR_PRESETS.map((preset) => {
           const active = preset.hex.toUpperCase() === current;
+          const dot = {
+            backgroundColor: preset.hex,
+            boxShadow: active ? `0 0 0 2px var(--color-surface), 0 0 0 3.5px ${preset.hex}` : "none",
+          };
           return (
             <button
               key={preset.hex}
@@ -66,14 +79,16 @@ export function ColorPicker({
                 setCustom(false);
                 onChange(preset.hex);
               }}
-              className="h-6 w-6 rounded-full transition-transform duration-150 hover:scale-115"
-              style={{
-                backgroundColor: preset.hex,
-                boxShadow: active
-                  ? `0 0 0 2px var(--color-surface), 0 0 0 3.5px ${preset.hex}`
-                  : "none",
-              }}
-            />
+              // On a phone the button is the 44 px target and the 24 px dot sits inside it.
+              className={
+                isPhone
+                  ? "flex h-11 w-11 items-center justify-center rounded-full"
+                  : "h-6 w-6 rounded-full transition-transform duration-150 hover:scale-115"
+              }
+              style={isPhone ? undefined : dot}
+            >
+              {isPhone && <span className="h-6 w-6 rounded-full" style={dot} />}
+            </button>
           );
         })}
 
@@ -83,15 +98,27 @@ export function ColorPicker({
           onClick={() => setCustom((v) => !v)}
           title="Custom colour"
           aria-label="Custom colour"
-          className="flex h-6 w-6 items-center justify-center rounded-full border border-line-strong text-[13px] font-semibold text-ink-soft transition-transform duration-150 hover:scale-115"
-          style={{
-            background:
-              "conic-gradient(#f43f5e,#f59e0b,#84cc16,#14b8a6,#3b82f6,#a855f7,#f43f5e)",
-          }}
+          className={
+            isPhone
+              ? "flex h-11 w-11 items-center justify-center rounded-full"
+              : "flex h-6 w-6 items-center justify-center rounded-full border border-line-strong text-[13px] font-semibold text-ink-soft transition-transform duration-150 hover:scale-115"
+          }
+          style={isPhone ? undefined : wheel}
         >
-          <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-surface text-[10px]">
-            +
-          </span>
+          {isPhone ? (
+            <span
+              className="flex h-6 w-6 items-center justify-center rounded-full border border-line-strong"
+              style={wheel}
+            >
+              <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-surface text-[10px] font-semibold text-ink-soft">
+                +
+              </span>
+            </span>
+          ) : (
+            <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-surface text-[10px]">
+              +
+            </span>
+          )}
         </button>
       </div>
 

@@ -527,7 +527,12 @@ function AddExercise({
             }
           }}
         />
-        <Button variant="secondary" onClick={() => void submit()} disabled={busy || !typed}>
+        <Button
+          variant="secondary"
+          className="max-md:h-11 max-md:px-4"
+          onClick={() => void submit()}
+          disabled={busy || !typed}
+        >
           {busy ? "Adding…" : "Add"}
         </Button>
       </div>

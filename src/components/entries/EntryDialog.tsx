@@ -651,7 +651,7 @@ function SubtaskDayPhoto({
         <button
           type="button"
           onClick={() => input.current?.click()}
-          className="flex w-full items-center justify-center gap-2 rounded-xs border border-dashed border-line-strong px-3 py-2 text-[13.5px] text-muted transition-colors duration-150 hover:border-accent hover:bg-accent-tint hover:text-accent-strong"
+          className="flex w-full items-center justify-center gap-2 rounded-xs border border-dashed border-line-strong px-3 py-2 text-[13.5px] text-muted max-md:min-h-11 transition-colors duration-150 hover:border-accent hover:bg-accent-tint hover:text-accent-strong"
         >
           <ImageIcon className="h-[15px] w-[15px]" />
           Add a photo for today

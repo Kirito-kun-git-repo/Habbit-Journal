@@ -156,7 +156,7 @@ export function TodayView({
             type="button"
             aria-expanded={showOff}
             onClick={() => setShowOff((value) => !value)}
-            className={`flex items-center gap-1 transition-colors duration-150 hover:text-ink ${HEADING}`}
+            className={`flex items-center gap-1 transition-colors duration-150 hover:text-ink max-md:min-h-11 ${HEADING}`}
           >
             {isToday ? "Not today" : "Not this day"} ({off.length})
             <ChevronRightIcon
@@ -409,7 +409,7 @@ function LogLinks({
           key={link.focus}
           type="button"
           onClick={() => onOpen(link.focus)}
-          className="inline-flex items-center gap-0.5 text-[13.5px] font-medium text-accent-strong hover:underline"
+          className="inline-flex items-center gap-0.5 text-[13.5px] font-medium text-accent-strong hover:underline max-md:min-h-11 max-md:px-1"
         >
           {link.label}
           <ChevronRightIcon className="h-[14px] w-[14px]" />

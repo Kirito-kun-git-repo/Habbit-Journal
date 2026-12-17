@@ -143,6 +143,7 @@ export function HabitManager({
               />
               <Button
                 variant="primary"
+                size={isPhone ? "lg" : "md"}
                 type="submit"
                 disabled={!newName.trim() || newProblem !== null}
               >
@@ -198,7 +199,9 @@ export function HabitManager({
                     ) : (
                       <button
                         type="button"
-                        className="flex-1 truncate rounded-sm px-1 py-1 text-left text-[15px] text-ink transition-colors duration-150 hover:bg-sunken"
+                        className={`flex-1 truncate rounded-sm px-1 py-1 text-left text-[15px] text-ink transition-colors duration-150 hover:bg-sunken ${
+                          isPhone ? "min-h-11" : ""
+                        }`}
                         onClick={() => {
                           setEditingId(habit.id);
                           setDraftName(habit.name);
@@ -238,7 +241,7 @@ export function HabitManager({
                     type="button"
                     aria-expanded={expanded}
                     onClick={() => setExpandedId(expanded ? null : habit.id)}
-                    className="mt-1 ml-5 text-[13.5px] text-muted underline-offset-2 transition-colors duration-150 hover:text-ink hover:underline"
+                    className="mt-1 ml-5 text-[13.5px] text-muted underline-offset-2 transition-colors duration-150 hover:text-ink hover:underline max-md:flex max-md:min-h-11 max-md:items-center"
                   >
                     {settingsSummary(habit, subtasks.length)}
                   </button>
@@ -291,7 +294,7 @@ export function HabitManager({
               <div className="mt-3 flex gap-2">
                 <Button
                   variant="primary"
-                  size="sm"
+                  size={isPhone ? "lg" : "sm"}
                   className="bg-danger hover:bg-[#82302a]"
                   onClick={() => {
                     onDelete(confirmingId);
@@ -300,7 +303,11 @@ export function HabitManager({
                 >
                   Delete habit
                 </Button>
-                <Button variant="secondary" size="sm" onClick={() => setConfirmingId(null)}>
+                <Button
+                  variant="secondary"
+                  size={isPhone ? "lg" : "sm"}
+                  onClick={() => setConfirmingId(null)}
+                >
                   Cancel
                 </Button>
               </div>
@@ -344,6 +351,7 @@ function SubtaskEditor({
   onSetImage: (id: string, path: string | null) => void;
   onDelete: (id: string) => void;
 }) {
+  const isPhone = useIsPhone();
   const [name, setName] = useState("");
   const [image, setImage] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -395,7 +403,9 @@ function SubtaskEditor({
                     setDraft(subtask.name);
                   }}
                   aria-label={`Rename ${subtask.name}`}
-                  className="flex-1 truncate rounded-sm px-1 py-1 text-left text-[14.5px] text-ink-soft transition-colors duration-150 hover:bg-sunken hover:text-ink"
+                  className={`flex-1 truncate rounded-sm px-1 py-1 text-left text-[14.5px] text-ink-soft transition-colors duration-150 hover:bg-sunken hover:text-ink ${
+                    isPhone ? "min-h-11" : ""
+                  }`}
                 >
                   {subtask.name}
                 </button>
@@ -435,7 +445,12 @@ function SubtaskEditor({
           aria-label={`New subtask for ${habit.name}`}
           onChange={(event) => setName(event.target.value)}
         />
-        <Button variant="secondary" size="sm" type="submit" disabled={!name.trim()}>
+        <Button
+          variant="secondary"
+          size={isPhone ? "lg" : "sm"}
+          type="submit"
+          disabled={!name.trim()}
+        >
           Add
         </Button>
       </form>
@@ -467,6 +482,7 @@ function HabitSettingsPanel({
   hasSubtasks: boolean;
   onSave: (settings: HabitSettings) => void;
 }) {
+  const isPhone = useIsPhone();
   const saved = settingsOf(habit);
   const [draft, setDraft] = useState<HabitSettings>(saved);
   const next = cleanSettings(draft, hasSubtasks);
@@ -486,7 +502,7 @@ function HabitSettingsPanel({
       />
       <Button
         variant="secondary"
-        size="sm"
+        size={isPhone ? "lg" : "sm"}
         disabled={!changed || problem !== null}
         onClick={() => onSave(next)}
       >
