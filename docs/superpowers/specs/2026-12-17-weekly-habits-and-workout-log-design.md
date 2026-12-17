@@ -192,11 +192,13 @@ settings store next to `gridMode`; a first visit opens on Today.
 | check, no subtasks | Toggle `completed` |
 | subtasks, amount or workout | Open `QuickPopover` at the cell: chips or `AmountInput`, plus "Open entry" |
 
-- **Untick rule**: unticking keeps photos, note, amount and workout. If the entry
-  then holds nothing (no photos, no note, no completed subtasks, no amount, no
-  workout), the app deletes it so no grey "logged, not completed" dot remains.
-  This delete path never removes photos, because it only runs when there are
-  none.
+- **Untick rule**: unticking keeps photos, note and amount. On a workout habit
+  it also removes the unticked split's sets (or, for a habit without splits, the
+  day's sets), matching the entry dialog. Undo restores them. A habit that is
+  not tracked as Workout keeps its sets. If the entry then holds nothing (no
+  photos, no note, no completed subtasks, no amount, no workout), the app
+  deletes it so no grey "logged, not completed" dot remains. This delete path
+  never removes photos, because it only runs when there are none.
 - **Open the entry**: a small ⤢ button in the cell's top-right corner. It shows
   on hover and on keyboard focus in Compact mode and always in Detailed mode.
   On touch, a 500 ms long-press opens the entry.
