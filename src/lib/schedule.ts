@@ -8,7 +8,7 @@
  * Types come from `@/lib/data/types`, never `@/lib/data`: that barrel pulls in
  * the Supabase client, and this file has to load in unit tests.
  */
-import type { EntryDraft, Habit, HabitEntry, Subtask } from "@/lib/data/types";
+import type { EntryDraft, Habit, HabitEntry, HabitSettings, Subtask } from "@/lib/data/types";
 import { habitColor } from "@/lib/colors";
 import { WEEKDAY_LABELS, addDays, fromISODate, weekDays, weekStart, type ISODate } from "@/lib/dates";
 import { dayProgress, derivedCompleted, type DayProgress } from "@/lib/progress";
@@ -325,4 +325,47 @@ export function streaks(
   }
   const best = longestRun([...complete].sort(), (date) => stepScheduled(habit, date, 1));
   return { current, best, unit: "day" };
+}
+
+// --- the settings form ------------------------------------------------------------
+
+/** What the target input is called for these settings, or null when they have no target. */
+export function targetLabel(settings: HabitSettings, hasSubtasks: boolean): string | null {
+  const weekly = settings.schedule === "weekly";
+  const amount = settings.tracking === "amount";
+  // A weekly habit with subtasks is done once each subtask has a tick.
+  if (weekly && !amount && hasSubtasks) return null;
+  if (weekly && amount) return "Total per week";
+  if (weekly) return "Times per week";
+  if (amount) return "Per day";
+  return null;
+}
+
+/** Why these settings can't be saved, worded for the form, or null when they can. */
+export function settingsProblem(settings: HabitSettings, hasSubtasks: boolean): string | null {
+  if (settings.schedule === "weekdays" && settings.weekdays.length === 0) return "Pick at least one day.";
+  if (settings.tracking === "amount" && !(settings.target !== null && settings.target > 0)) {
+    return "Set a target above 0.";
+  }
+  if (settings.schedule === "weekly" && settings.tracking !== "amount" && !hasSubtasks) {
+    const times = settings.target;
+    if (times === null || !Number.isInteger(times) || times < 1 || times > 7) {
+      return "Times per week must be 1 to 7.";
+    }
+  }
+  if ((settings.unit ?? "").trim().length > 24) return "Keep the unit to 24 characters.";
+  return null;
+}
+
+/** The settings as they should be stored: nothing kept that these settings don't use. */
+export function cleanSettings(settings: HabitSettings, hasSubtasks: boolean): HabitSettings {
+  const unit = settings.unit?.trim();
+  return {
+    schedule: settings.schedule,
+    weekdays:
+      settings.schedule === "weekdays" ? [...new Set(settings.weekdays)].sort((a, b) => a - b) : [],
+    tracking: settings.tracking,
+    target: targetLabel(settings, hasSubtasks) !== null ? settings.target : null,
+    unit: settings.tracking === "amount" && unit ? unit : null,
+  };
 }

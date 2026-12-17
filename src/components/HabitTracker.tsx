@@ -258,6 +258,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         onAdd={data.addHabit}
         onRename={data.renameHabit}
         onRecolor={data.recolorHabit}
+        onUpdateSettings={data.updateHabitSettings}
         onSetHabitImage={data.setHabitImage}
         onDelete={data.deleteHabit}
         onMove={data.moveHabit}
