@@ -74,6 +74,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             {toast.action && (
               <button
                 type="button"
+                // Pressing it must not pull focus off a field: on a phone the stack follows
+                // focus (globals.css), and moving mid-tap would swallow the click.
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
                   toast.action?.onClick();
                   dismiss(toast.id);
