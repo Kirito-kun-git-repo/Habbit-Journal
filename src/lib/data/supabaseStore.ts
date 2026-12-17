@@ -34,14 +34,18 @@ async function requireUserId(): Promise<string> {
  * `storage` and `storageKey` are supabase-js internals, so anything unexpected
  * means "no cached user" (the sign-in form), never a crash.
  */
-async function storedSessionUser(): Promise<SessionUser | null> {
+export async function readStoredUser(auth: unknown): Promise<SessionUser | null> {
   try {
-    const auth = supabaseClient().auth;
-    const raw = await auth["storage"].getItem(auth["storageKey"]);
+    const { storage, storageKey } = auth as {
+      storage: { getItem(key: string): string | null | Promise<string | null> };
+      storageKey: string;
+    };
+    const raw = await storage.getItem(storageKey);
     const user = raw ? (JSON.parse(raw) as { user?: { id?: unknown; email?: unknown } }).user : undefined;
     if (!user || typeof user.id !== "string") return null;
     return { id: user.id, email: typeof user.email === "string" ? user.email : null };
-  } catch {
+  } catch (error) {
+    console.warn("Could not read the saved session", error);
     return null;
   }
 }
@@ -61,7 +65,7 @@ export const supabaseStore: HabitStore = {
   },
 
   async getCachedUser() {
-    return storedSessionUser();
+    return readStoredUser(supabaseClient().auth);
   },
 
   async signIn(email, password) {

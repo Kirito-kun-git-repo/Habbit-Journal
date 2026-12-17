@@ -32,6 +32,6 @@ const FAILED_FETCH = /^(Failed to fetch|NetworkError|Load failed)/;
 /** Whether `error` means "the server could not be reached", not a real answer. */
 export function isNetworkError(error: unknown): boolean {
   if (error instanceof TypeError) return FAILED_FETCH.test(error.message);
-  // supabase-js wraps a failed fetch (and a 502, 503 or 504) in this error.
+  // supabase-js wraps a failed fetch or a 5xx answer in this error.
   return error instanceof Error && error.name === "AuthRetryableFetchError";
 }

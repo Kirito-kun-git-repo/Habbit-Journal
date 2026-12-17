@@ -107,7 +107,7 @@ export const localStore: HabitStore = {
 
   async getCachedUser() {
     // Everything here lives in this browser already.
-    return this.getUser();
+    return localStore.getUser();
   },
 
   async signIn(email, password) {
