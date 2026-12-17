@@ -12,6 +12,7 @@ import {
 } from "@/lib/data";
 import { nextColorForPosition } from "@/lib/colors";
 import type { ISODate } from "@/lib/dates";
+import { createKeyedQueue } from "@/lib/keyedQueue";
 import { applyQuick, draftFromEntry, emptyDraft, type QuickChange } from "@/lib/quick";
 
 export type EntryMap = Record<string, Record<ISODate, HabitEntry>>;
@@ -46,6 +47,10 @@ export function useHabitData(onError: (message: string) => void) {
   // ago still builds on what is on screen, and the callbacks stay stable.
   const entriesRef = useRef(entries);
   entriesRef.current = entries;
+  // Writes to one entry go to the server in the order they were made, and only
+  // the newest one may touch the screen when it finishes. Without this, a fast
+  // double tap can leave the screen showing a row the database no longer has.
+  const writes = useRef(createKeyedQueue());
 
   const mergeEntries = useCallback((incoming: HabitEntry[], replaceRange?: [ISODate, ISODate]) => {
     setEntries((current) => {
@@ -121,17 +126,20 @@ export function useHabitData(onError: (message: string) => void) {
         ...draft,
       };
       setEntries((current) => ({ ...current, [k]: optimistic }));
+      const { seq, done } = writes.current.run(k, () => store.upsertEntry(draft));
       try {
-        const saved = await store.upsertEntry(draft);
-        setEntries((current) => ({ ...current, [k]: saved }));
+        const saved = await done;
+        if (writes.current.isLatest(k, seq)) setEntries((current) => ({ ...current, [k]: saved }));
         return true;
       } catch (error) {
-        setEntries((current) => {
-          const next = { ...current };
-          if (previous) next[k] = previous;
-          else delete next[k];
-          return next;
-        });
+        if (writes.current.isLatest(k, seq)) {
+          setEntries((current) => {
+            const next = { ...current };
+            if (previous) next[k] = previous;
+            else delete next[k];
+            return next;
+          });
+        }
         onError(errorMessage(error, "Could not save the entry."));
         return false;
       }
@@ -148,16 +156,21 @@ export function useHabitData(onError: (message: string) => void) {
         delete next[k];
         return next;
       });
-      try {
+      const { seq, done } = writes.current.run(k, async () => {
         if (previous) {
           await Promise.all(
             entryPhotoPaths(previous).map((path) => store.removePhoto(path).catch(() => {})),
           );
         }
         await store.deleteEntry(habitId, date);
+      });
+      try {
+        await done;
         return true;
       } catch (error) {
-        if (previous) setEntries((current) => ({ ...current, [k]: previous }));
+        if (previous && writes.current.isLatest(k, seq)) {
+          setEntries((current) => ({ ...current, [k]: previous }));
+        }
         onError(errorMessage(error, "Could not delete the entry."));
         return false;
       }
