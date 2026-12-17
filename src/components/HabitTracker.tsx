@@ -282,7 +282,12 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         ) : (
           <div className="h-full overflow-auto quiet-scroll">
             {view === "journal" ? (
-              <JournalView habits={data.habits} entries={data.entryList} onOpenEntry={openCell} />
+              <JournalView
+                habits={data.habits}
+                entries={data.entryList}
+                subtasksByHabit={data.subtasksByHabit}
+                onOpenEntry={openCell}
+              />
             ) : view === "weekly" ? (
               <WeeklyView
                 habits={data.habits}

@@ -3,9 +3,10 @@
  * views can be looked at with realistic content. Never exposed in production
  * builds — the entry point is guarded by NODE_ENV in the UI.
  */
-import { store, type HabitSettings, type Subtask } from "@/lib/data";
+import { store, type HabitSettings, type Subtask, type WorkoutBlock, type WorkoutSet } from "@/lib/data";
 import { COLOR_PRESETS } from "@/lib/colors";
 import { addDays, today } from "@/lib/dates";
+import { draftFromEntry } from "@/lib/quick";
 import { storedCompleted, weekdayIndex } from "@/lib/schedule";
 
 const HABITS = ["Gym", "Read", "DSA", "Swim", "Drink water", "Meditation", "Sleep before 11 PM"];
@@ -60,6 +61,55 @@ const NOTES: Record<string, string[]> = {
   "Drink water": ["Three full bottles.", "Kept the bottle on the desk — that's the whole trick."],
   "Sleep before 11 PM": ["Lights out at 10:40.", "Close — 11:10, but no screens after 10."],
 };
+
+type Lift = { name: string; start: number | null; reps: number };
+
+// Gym exercises per split: a starting load in kg (null = bodyweight) and reps.
+const LIFTS: Record<string, Lift[]> = {
+  Chest: [
+    { name: "Bench Press", start: 60, reps: 8 },
+    { name: "Incline Dumbbell Press", start: 22, reps: 10 },
+    { name: "Cable Fly", start: 15, reps: 12 },
+    { name: "Push-up", start: null, reps: 15 },
+  ],
+  Back: [
+    { name: "Deadlift", start: 100, reps: 5 },
+    { name: "Barbell Row", start: 50, reps: 8 },
+    { name: "Lat Pulldown", start: 45, reps: 10 },
+    { name: "Pull-up", start: null, reps: 6 },
+  ],
+  Legs: [
+    { name: "Squat", start: 80, reps: 6 },
+    { name: "Romanian Deadlift", start: 60, reps: 8 },
+    { name: "Leg Press", start: 120, reps: 10 },
+  ],
+  Shoulders: [
+    { name: "Overhead Press", start: 40, reps: 6 },
+    { name: "Lateral Raise", start: 8, reps: 12 },
+    { name: "Face Pull", start: 20, reps: 15 },
+  ],
+};
+
+/** Three working sets for a split's nth session (0 = first). The load steps up every second session. */
+function liftSets(lift: Lift, n: number): WorkoutSet[] {
+  const level = Math.floor(n / 2);
+  if (lift.start === null) {
+    const reps = lift.reps + level;
+    return [
+      { weight: null, reps },
+      { weight: null, reps: reps - 1 },
+      { weight: null, reps: reps - 3 },
+    ];
+  }
+  // Barbell lifts climb 2.5 kg at a time; light dumbbell and cable work, 1 kg.
+  const step = lift.start >= 40 ? 2.5 : 1;
+  const weight = lift.start + step * level;
+  return [
+    { weight, reps: lift.reps },
+    { weight, reps: lift.reps },
+    { weight: weight + step, reps: lift.reps - 2 },
+  ];
+}
 
 /** A small generated image, so photo handling can be exercised without assets. */
 function makePhoto(label: string, seed: number): Promise<File> {
@@ -172,5 +222,42 @@ export async function seedDemoData(days = 38) {
         workout: [],
       });
     }
+  }
+
+  await seedWorkouts();
+}
+
+/**
+ * Sets for the gym days the loop above ticked. Each split's lifts climb every
+ * second session, so the Journal shows records and lifts have a trend.
+ */
+async function seedWorkouts() {
+  const gym = (await store.listHabits()).find((h) => h.tracking === "workout");
+  if (!gym) return;
+  const splits = (await store.listSubtasks()).filter((s) => s.habit_id === gym.id);
+
+  const exerciseIds = new Map<string, string>();
+  for (const lift of Object.values(LIFTS).flat()) {
+    exerciseIds.set(lift.name, (await store.createExercise(lift.name)).id);
+  }
+
+  // Sessions so far, per split. Entries come back oldest first.
+  const sessions = new Map<string, number>();
+  const entries = (await store.listAllEntries()).filter((e) => e.habit_id === gym.id);
+  for (const entry of entries) {
+    const workout: WorkoutBlock[] = [];
+    for (const split of splits) {
+      if (!entry.completed_subtasks.includes(split.id)) continue;
+      const n = sessions.get(split.id) ?? 0;
+      sessions.set(split.id, n + 1);
+      for (const lift of LIFTS[split.name] ?? []) {
+        workout.push({
+          subtask_id: split.id,
+          exercise_id: exerciseIds.get(lift.name)!,
+          sets: liftSets(lift, n),
+        });
+      }
+    }
+    if (workout.length > 0) await store.upsertEntry({ ...draftFromEntry(entry), workout });
   }
 }

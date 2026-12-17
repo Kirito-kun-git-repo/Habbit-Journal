@@ -3,10 +3,11 @@
 import { useMemo, useState } from "react";
 import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { NoteMarkdown } from "@/components/entries/NoteMarkdown";
-import { entryPhotoPaths, type Habit, type HabitEntry } from "@/lib/data";
+import { entryPhotoPaths, type Habit, type HabitEntry, type Subtask } from "@/lib/data";
 import { HabitBadge } from "@/components/habits/HabitBadge";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
+import { workoutSummary } from "@/lib/workout";
 import { formatAmount } from "@/lib/schedule";
 
 export type JournalEntry = HabitEntry & {
@@ -19,9 +20,11 @@ export type JournalEntry = HabitEntry & {
   workoutLines: string[];
 };
 
-/** An entry worth reading has something to read: a note or a photo. */
+/** An entry worth reading has something to read: a note, a photo or a logged workout. */
 export function hasContent(entry: HabitEntry): boolean {
-  return Boolean(entry.note?.trim()) || entryPhotoPaths(entry).length > 0;
+  return (
+    Boolean(entry.note?.trim()) || entryPhotoPaths(entry).length > 0 || entry.workout.length > 0
+  );
 }
 
 /** An entry as a card shows it: with its habit's name, colour, picture and unit. */
@@ -47,10 +50,12 @@ export function amountText(entry: JournalEntry): string | null {
 export function JournalView({
   habits,
   entries,
+  subtasksByHabit,
   onOpenEntry,
 }: {
   habits: Habit[];
   entries: HabitEntry[];
+  subtasksByHabit: Record<string, Subtask[]>;
   onOpenEntry: (habitId: string, date: ISODate) => void;
 }) {
   const [habitFilter, setHabitFilter] = useState<string>("all");
@@ -69,7 +74,10 @@ export function JournalView({
       const habit = byId.get(entry.habit_id);
       if (!habit) continue;
       const day = byDate.get(entry.date) ?? { written: [], alsoDone: [] };
-      const item = toJournalEntry(entry, habit);
+      const item = {
+        ...toJournalEntry(entry, habit),
+        workoutLines: workoutSummary(entry, subtasksByHabit[entry.habit_id] ?? [], entries),
+      };
       if (hasContent(entry)) day.written.push(item);
       else {
         const amount = amountText(item);
@@ -78,7 +86,7 @@ export function JournalView({
       byDate.set(entry.date, day);
     }
     return [...byDate.entries()];
-  }, [entries, habitFilter, habits]);
+  }, [entries, habitFilter, habits, subtasksByHabit]);
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
@@ -177,6 +185,14 @@ export function JournalCard({
         >
           {amount}
         </p>
+      )}
+
+      {entry.workoutLines.length > 0 && (
+        <ul className="tabular mt-2 space-y-0.5 text-[14px] text-ink-soft">
+          {entry.workoutLines.map((line, index) => (
+            <li key={index}>{line}</li>
+          ))}
+        </ul>
       )}
 
       {photos.length > 0 && (

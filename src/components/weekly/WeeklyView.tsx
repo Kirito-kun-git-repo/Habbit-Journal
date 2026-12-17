@@ -13,6 +13,7 @@ import { HabitBadge } from "@/components/habits/HabitBadge";
 import { habitColor } from "@/lib/colors";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
 import { formatLongDate, today, weekDays, weekdayShort, dayOfMonth, type ISODate } from "@/lib/dates";
+import { workoutSummary } from "@/lib/workout";
 import { cellState, formatAmount, isOffDay, isWeekly, weekProgress } from "@/lib/schedule";
 
 export function WeeklyView({
@@ -32,17 +33,24 @@ export function WeeklyView({
   const todayISO = today();
 
   const highlights = useMemo(() => {
+    // Records compare against every loaded entry, not just this week's.
+    const allEntries = Object.values(entryMap).flatMap((byDate) => Object.values(byDate));
     const rows: { date: ISODate; entries: JournalEntry[] }[] = [];
     for (const date of days) {
       const dayEntries: JournalEntry[] = [];
       for (const habit of habits) {
         const entry = entryMap[habit.id]?.[date];
-        if (entry && hasContent(entry)) dayEntries.push(toJournalEntry(entry, habit));
+        if (entry && hasContent(entry)) {
+          dayEntries.push({
+            ...toJournalEntry(entry, habit),
+            workoutLines: workoutSummary(entry, subtasksByHabit[habit.id] ?? [], allEntries),
+          });
+        }
       }
       if (dayEntries.length > 0) rows.push({ date, entries: dayEntries });
     }
     return rows;
-  }, [days, entryMap, habits]);
+  }, [days, entryMap, habits, subtasksByHabit]);
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
