@@ -8,10 +8,13 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import type { Habit, Subtask } from "@/lib/data";
 import { HabitBadge } from "@/components/habits/HabitBadge";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
+import type { QuickChange } from "@/lib/quick";
+import { QuickPopover } from "./QuickPopover";
 import {
   dayOfMonth,
   daysBetween,
@@ -72,6 +75,8 @@ type Props = {
   subtasksByHabit: Record<string, Subtask[]>;
   mode: GridMode;
   onOpenCell: (habitId: string, date: ISODate) => void;
+  /** One-tap ticks: a toggle in place, or a change made in the quick popover. */
+  onQuick: (habit: Habit, date: ISODate, change: QuickChange) => void;
   /** Leftmost visible day, so the header can name the month you're looking at. */
   onVisibleDateChange: (date: ISODate) => void;
   onNeedMore: (edge: "start" | "end") => void;
@@ -85,6 +90,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
     subtasksByHabit,
     mode,
     onOpenCell,
+    onQuick,
     onVisibleDateChange,
     onNeedMore,
   },
@@ -176,6 +182,37 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
   );
 
   useImperativeHandle(apiRef, () => ({ scrollToDate }), [scrollToDate]);
+
+  // --- one-tap ticks -------------------------------------------------------
+  // A plain tick habit toggles in place. Anything with more to say (subtasks,
+  // an amount, a workout) opens a small popover pinned to the cell instead.
+  const [popover, setPopover] = useState<{ habitId: string; date: ISODate; rect: DOMRect } | null>(
+    null,
+  );
+  const closePopover = useCallback(() => setPopover(null), []);
+
+  const onActivate = useCallback(
+    (habit: Habit, date: ISODate, rect: DOMRect) => {
+      const plain = habit.tracking === "check" && (subtasksByHabit[habit.id] ?? []).length === 0;
+      if (plain) onQuick(habit, date, { kind: "toggle" });
+      else setPopover({ habitId: habit.id, date, rect });
+    },
+    [onQuick, subtasksByHabit],
+  );
+
+  // The popover is pinned to where the cell was. Once the grid moves, it goes.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || !popover) return;
+    el.addEventListener("scroll", closePopover, { passive: true });
+    window.addEventListener("resize", closePopover);
+    return () => {
+      el.removeEventListener("scroll", closePopover);
+      window.removeEventListener("resize", closePopover);
+    };
+  }, [popover, closePopover]);
+
+  const popoverHabit = popover ? habits.find((h) => h.id === popover.habitId) : undefined;
 
   // Prepending days would visually yank the grid sideways; offset the scroll by
   // exactly what was added so the day under your cursor stays put.
@@ -301,6 +338,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
   useEffect(() => () => document.body.classList.remove("is-panning"), []);
 
   return (
+    <>
     <div
       ref={scroller}
       className="h-full overflow-auto quiet-scroll overscroll-x-contain"
@@ -412,6 +450,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
                 offDay={isOffDay(habit, date)}
                 weekResult={weekInfo.pills[habit.id]?.[date] ?? null}
                 onOpen={onOpenCell}
+                onActivate={onActivate}
               />
             ))}
           </div>
@@ -466,5 +505,19 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
         </div>
       </div>
     </div>
+    {popover && popoverHabit && (
+      <QuickPopover
+        key={`${popover.habitId}|${popover.date}`}
+        habit={popoverHabit}
+        date={popover.date}
+        entry={entryMap[popover.habitId]?.[popover.date]}
+        subtasks={subtasksByHabit[popover.habitId] ?? []}
+        anchor={popover.rect}
+        onQuick={onQuick}
+        onOpen={onOpenCell}
+        onClose={closePopover}
+      />
+    )}
+    </>
   );
 });

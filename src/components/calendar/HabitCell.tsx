@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useRef } from "react";
 import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { NoteMarkdown } from "@/components/entries/NoteMarkdown";
 import { entryPhotoPaths, type Habit, type HabitEntry, type Subtask } from "@/lib/data";
@@ -8,7 +8,7 @@ import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
 import type { DayProgress } from "@/lib/progress";
 import { cellState, formatAmount, isWeekly, type CellState } from "@/lib/schedule";
-import { CheckIcon } from "@/components/ui/icons";
+import { CheckIcon, ExpandIcon } from "@/components/ui/icons";
 
 /**
  * "compact" is the month-at-a-glance grid: one mark per day.
@@ -16,6 +16,9 @@ import { CheckIcon } from "@/components/ui/icons";
  * photo and note that were attached to it.
  */
 export type GridMode = "compact" | "detailed";
+
+/** How long a finger rests on a cell before it opens the entry instead. */
+const LONG_PRESS_MS = 500;
 
 type Props = {
   habit: Habit;
@@ -31,6 +34,8 @@ type Props = {
   /** Set only on the Sunday cell of a weekly habit for a week that has started. */
   weekResult: DayProgress | null;
   onOpen: (habitId: string, date: ISODate) => void;
+  /** A tap on a past or today cell: tick it, or open the quick popover at `anchor`. */
+  onActivate: (habit: Habit, date: ISODate, anchor: DOMRect) => void;
 };
 
 /** What a screen reader hears about the day, in the habit's own terms. */
@@ -64,6 +69,7 @@ function HabitCellBase({
   offDay,
   weekResult,
   onOpen,
+  onActivate,
 }: Props) {
   const color = habitColor(habit.color);
   const cell = cellState(habit, entry, subtasks);
@@ -89,6 +95,8 @@ function HabitCellBase({
     .join(", ");
 
   const shell = [
+    // No text selection or iOS callout while a finger rests on the cell.
+    "select-none [-webkit-touch-callout:none]",
     "group relative flex w-full border-b border-r border-line transition-colors duration-150",
     detailed ? "flex-col items-stretch gap-1.5 p-1.5 text-left" : "h-[72px] items-center justify-center",
     (isWeekend || offDay) && cell.fraction === 0 && !isToday ? "bg-page" : "",
@@ -154,102 +162,167 @@ function HabitCellBase({
     </span>
   );
 
+  // One tap ticks; the entry is the corner button or, on touch (no hover), a
+  // long-press away. A finger that drifts is panning the grid, not pressing.
+  const press = useRef({ timer: 0, x: 0, y: 0, touch: false, fired: false });
+
+  const startPress = (event: React.PointerEvent) => {
+    window.clearTimeout(press.current.timer);
+    press.current.fired = false;
+    press.current.touch = event.pointerType === "touch";
+    if (!press.current.touch || isFuture) return;
+    press.current.x = event.clientX;
+    press.current.y = event.clientY;
+    press.current.timer = window.setTimeout(() => {
+      press.current.fired = true;
+      onOpen(habit.id, date);
+    }, LONG_PRESS_MS);
+  };
+
+  const movePress = (event: React.PointerEvent) => {
+    if (event.pointerType !== "touch") return;
+    const dx = Math.abs(event.clientX - press.current.x);
+    const dy = Math.abs(event.clientY - press.current.y);
+    if (dx > 8 || dy > 8) window.clearTimeout(press.current.timer);
+  };
+
+  const endPress = () => window.clearTimeout(press.current.timer);
+
+  const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (press.current.fired) {
+      // The long-press already opened the entry.
+      press.current.fired = false;
+      return;
+    }
+    if (isFuture) onOpen(habit.id, date);
+    else onActivate(habit, date, event.currentTarget.getBoundingClientRect());
+  };
+
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(habit.id, date)}
-      aria-label={`${habit.name}, ${formatLongDate(date)}. ${describe(habit, cell, entry, subtasks)}${
-        extras ? `, ${extras}` : ""
-      }.`}
-      aria-pressed={cell.complete}
-      className={shell}
-      style={{ ["--habit-color" as string]: color }}
-    >
-      {/* Fill sits behind the content so the button keeps its own hover colour.
-          Tones are mixed against the theme surface, so one hex works everywhere. */}
-      <span
-        className={`pointer-events-none absolute inset-0 transition-colors duration-150 ${
-          cell.fraction >= 1
-            ? "habit-fill-full habit-hover-full"
-            : cell.fraction > 0
-              ? "habit-hover-full"
-              : "habit-hover-empty"
-        }`}
-        style={
-          cell.fraction > 0 && cell.fraction < 1
-            ? {
-                background: `linear-gradient(to top,
-                  color-mix(in srgb, var(--habit-color) 26%, var(--color-surface)) ${pct}%,
-                  color-mix(in srgb, var(--habit-color) 9%, var(--color-surface)) ${pct}%)`,
-              }
-            : undefined
-        }
-        aria-hidden="true"
-      />
+    <div role="gridcell" className="group/cell relative flex">
+      <button
+        type="button"
+        onClick={handleClick}
+        onPointerDown={startPress}
+        onPointerMove={movePress}
+        onPointerUp={endPress}
+        onPointerCancel={endPress}
+        onPointerLeave={endPress}
+        onTouchEnd={(event) => {
+          // Stops the click a finished long-press would otherwise fire.
+          if (press.current.fired) event.preventDefault();
+        }}
+        onContextMenu={(event) => {
+          if (press.current.touch) event.preventDefault();
+        }}
+        aria-label={`${habit.name}, ${formatLongDate(date)}. ${describe(habit, cell, entry, subtasks)}${
+          extras ? `, ${extras}` : ""
+        }.`}
+        aria-pressed={cell.complete}
+        className={shell}
+        style={{ ["--habit-color" as string]: color }}
+      >
+        {/* Fill sits behind the content so the button keeps its own hover colour.
+            Tones are mixed against the theme surface, so one hex works everywhere. */}
+        <span
+          className={`pointer-events-none absolute inset-0 transition-colors duration-150 ${
+            cell.fraction >= 1
+              ? "habit-fill-full habit-hover-full"
+              : cell.fraction > 0
+                ? "habit-hover-full"
+                : "habit-hover-empty"
+          }`}
+          style={
+            cell.fraction > 0 && cell.fraction < 1
+              ? {
+                  background: `linear-gradient(to top,
+                    color-mix(in srgb, var(--habit-color) 26%, var(--color-surface)) ${pct}%,
+                    color-mix(in srgb, var(--habit-color) 9%, var(--color-surface)) ${pct}%)`,
+                }
+              : undefined
+          }
+          aria-hidden="true"
+        />
 
-      {detailed ? (
-        <>
-          <span className="relative flex min-h-[20px] items-center justify-between">
-            {mark}
-            {dots}
-          </span>
+        {detailed ? (
+          <>
+            <span className="relative flex min-h-[20px] items-center justify-between pr-5">
+              {mark}
+              {dots}
+            </span>
 
-          {hasPhoto && (
-            // The cell shows the first photo and says how many more there are;
-            // the whole set is one click away in the entry.
-            <span className="relative block overflow-hidden rounded-xs border border-line/70 bg-sunken">
-              <EntryPhoto
-                path={photos[0]}
-                alt={`${habit.name} on ${formatLongDate(date)}`}
-                className="h-[68px] w-full"
+            {hasPhoto && (
+              // The cell shows the first photo and says how many more there are;
+              // the whole set is one click away in the entry.
+              <span className="relative block overflow-hidden rounded-xs border border-line/70 bg-sunken">
+                <EntryPhoto
+                  path={photos[0]}
+                  alt={`${habit.name} on ${formatLongDate(date)}`}
+                  className="h-[68px] w-full"
+                />
+                {photos.length > 1 && (
+                  <span className="absolute bottom-[3px] right-[3px] rounded-full bg-[rgba(12,12,14,0.7)] px-1.5 py-[1px] text-[11px] font-medium text-white">
+                    +{photos.length - 1}
+                  </span>
+                )}
+              </span>
+            )}
+
+            {showSubtasks && (
+              <span className="relative flex flex-wrap gap-1" aria-hidden="true">
+                {subtasks.map((subtask) => {
+                  const done = (entry?.completed_subtasks ?? []).includes(subtask.id);
+                  return (
+                    <span
+                      key={subtask.id}
+                      title={subtask.name}
+                      className="h-[3px] flex-1 min-w-[10px] rounded-full"
+                      style={{
+                        backgroundColor: done
+                          ? color
+                          : `color-mix(in srgb, ${color} 28%, var(--color-surface))`,
+                      }}
+                    />
+                  );
+                })}
+              </span>
+            )}
+
+            {hasNote && (
+              <NoteMarkdown
+                text={note}
+                compact
+                className="relative line-clamp-4 text-[13px] leading-[1.45] text-ink-soft"
               />
-              {photos.length > 1 && (
-                <span className="absolute bottom-[3px] right-[3px] rounded-full bg-[rgba(12,12,14,0.7)] px-1.5 py-[1px] text-[11px] font-medium text-white">
-                  +{photos.length - 1}
-                </span>
-              )}
-            </span>
-          )}
+            )}
+          </>
+        ) : (
+          <>
+            <span className="relative flex items-center justify-center">{mark}</span>
+            {(hasPhoto || hasNote) && (
+              <span className="absolute bottom-[5px] right-[5px]">{dots}</span>
+            )}
+          </>
+        )}
 
-          {showSubtasks && (
-            <span className="relative flex flex-wrap gap-1" aria-hidden="true">
-              {subtasks.map((subtask) => {
-                const done = (entry?.completed_subtasks ?? []).includes(subtask.id);
-                return (
-                  <span
-                    key={subtask.id}
-                    title={subtask.name}
-                    className="h-[3px] flex-1 min-w-[10px] rounded-full"
-                    style={{
-                      backgroundColor: done
-                        ? color
-                        : `color-mix(in srgb, ${color} 28%, var(--color-surface))`,
-                    }}
-                  />
-                );
-              })}
-            </span>
-          )}
-
-          {hasNote && (
-            <NoteMarkdown
-              text={note}
-              compact
-              className="relative line-clamp-4 text-[13px] leading-[1.45] text-ink-soft"
-            />
-          )}
-        </>
-      ) : (
-        <>
-          <span className="relative flex items-center justify-center">{mark}</span>
-          {(hasPhoto || hasNote) && (
-            <span className="absolute bottom-[5px] right-[5px]">{dots}</span>
-          )}
-        </>
+        {pill}
+      </button>
+      {!isFuture && (
+        <button
+          type="button"
+          onClick={() => onOpen(habit.id, date)}
+          aria-label={`Open the ${habit.name} entry for ${formatLongDate(date)}`}
+          title="Open entry"
+          className={`absolute right-[3px] top-[3px] z-[1] flex h-[18px] w-[18px] items-center justify-center rounded-xs bg-surface text-muted shadow-[0_0_0_1px_var(--color-line-strong)] transition-opacity duration-150 hover:text-ink ${
+            detailed
+              ? ""
+              : "opacity-0 focus-visible:opacity-100 group-hover/cell:opacity-100 group-has-[:focus-visible]/cell:opacity-100"
+          }`}
+        >
+          <ExpandIcon className="h-[12px] w-[12px]" />
+        </button>
       )}
-
-      {pill}
-    </button>
+    </div>
   );
 }
 

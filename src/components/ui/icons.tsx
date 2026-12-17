@@ -89,3 +89,11 @@ export function MinusIcon({ className = "", style }: IconProps) {
     </svg>
   );
 }
+
+export function ExpandIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <path d="M11.5 4.5h4v4M8.5 15.5h-4v-4M15.5 4.5 11 9M4.5 15.5 9 11" {...stroke} />
+    </svg>
+  );
+}

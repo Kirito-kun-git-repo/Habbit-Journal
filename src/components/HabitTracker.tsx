@@ -265,6 +265,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
             subtasksByHabit={data.subtasksByHabit}
             mode={gridMode}
             onOpenCell={openCell}
+            onQuick={handleQuick}
             onVisibleDateChange={setAnchor}
             onNeedMore={growRange}
           />
