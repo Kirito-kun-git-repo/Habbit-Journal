@@ -1,7 +1,9 @@
 # Habit Journal
 
 A habit tracker that remembers what actually happened. Rows are habits, columns
-are days, and any completion can carry a photo and a note.
+are days, and any completion can carry a photo and a note. A habit can be daily,
+due on fixed weekdays, or a weekly target. A day can record a tick, a typed
+amount, or a gym session with every set.
 
 ## The grid is one continuous stream
 
@@ -19,9 +21,13 @@ whenever you drift.
 ## Day total
 
 A chart sits under the habits, one bar per day. Each bar is **stacked out of
-the habits that earned it**: every habit owns an equal slice of the day, scaled
-by how much of it got done, in that habit's own colour. So the stack height is
-the day's completion and each band shows who contributed.
+the habits that earned it**: every habit **due that day** owns an equal slice of
+the day, scaled by how much of it got done, in that habit's own colour. So the
+stack height is the day's completion and each band shows who contributed.
+
+Daily habits are always due. A weekday habit is due on its listed days only.
+Weekly habits never appear in the chart, because they score a week, not a day.
+A day with no due habits draws no bar.
 
 A line **rides along the tops of the bars**, lifted a few pixels clear so it
 reads as sitting on them rather than cutting through, with a dot at each day.
@@ -39,7 +45,7 @@ in place while the rows scroll under it. Days
 with nothing logged draw no bar at all — a minimum-height stub reads as noise
 and leaks out from under the sticky label column.
 
-## Today
+## Today's column
 
 Today's column is the one you're meant to fill, so it gets the strongest
 treatment on the page: a solid accent header reading **TODAY** in white, a tint
@@ -106,8 +112,117 @@ works as a habit colour — bright enough to carry, dark enough for a white chec
 mark to survive on it. The colour carries through the grid, weekly view, journal
 cards, consistency bars, and the entry drawer.
 
+## Schedules and tracking
+
+Each habit picks a **schedule** and a **tracking** type in the Habits panel.
+Existing habits are daily ticks and behave exactly as before.
+
+| Schedule | Due on | Scored per |
+|---|---|---|
+| Daily | every day | day |
+| Days | the listed weekdays, e.g. Mon · Wed · Fri | day |
+| Weekly | no fixed day | week, Monday to Sunday |
+
+- **Tick** — the toggle, or subtasks with equal shares.
+- **Amount** — the day stores a number, e.g. 4 questions. The target is per day
+  for daily and weekday habits, and a total per week for weekly ones. Amount
+  habits hide their subtasks.
+- **Workout** — scored like a tick, plus a log of exercises and sets. See
+  *Workout log*.
+
+The amount field keeps exactly what you type, including leading zeros and
+decimals. The app stores the value rounded to 2 decimals. Weekly amount totals
+round to 2 decimals before they are compared to the target, so 0.1 + 0.2 counts
+as 0.3.
+
+A weekly habit is complete when:
+
+- it has subtasks, and every subtask is ticked at least once that week. Gym with
+  Chest, Back, Legs and Shoulders is complete once all four are ticked, on any
+  days.
+- it tracks an amount, and the week's sum reaches the target. DSA with a target
+  of 15 questions: 4 + 5 + 3 + 3 = 15, complete on the Sunday.
+- otherwise, it is ticked on `target` days of the week.
+
+In the grid, a weekday habit's off days are hatched. A log on an off day still
+shows its mark but adds nothing to %, streaks or the chart. A weekly row shows a
+mark only on days something was done: ✓, the amount, or the initials of the
+ticked splits. Its label shows this week's progress (`2/4 this week`,
+`12/15 questions`), and the Sunday cell carries a week pill.
+
+Changing a habit's settings re-scores its history. No stored data changes.
+
+## Quick ticks
+
+- **Today** is the first tab. It lists the habits due on the selected day, then
+  this week's weekly habits, then the weekday habits that are off that day
+  (folded). Tap the round button to tick, a chip to tick a subtask, or − / + to
+  change an amount. In this tab, ‹ › step one day.
+- In the **grid**, a tap on a past or today cell ticks a plain habit straight
+  away. A habit with subtasks, an amount or a workout opens a small popover at
+  the cell. A tap on a future cell still opens the entry, so a stray tap can't
+  mark tomorrow done.
+- The ⤢ corner button opens the full entry. It shows on hover in Compact mode
+  and always in Detailed mode. On touch, a 500 ms long-press does the same.
+- Every quick change raises a toast with **Undo** for 5 seconds. A habit has one
+  live Undo toast per habit and day. It restores the entry as it was before the
+  latest quick change.
+- Writes to one entry are queued per habit and day, so fast double taps settle
+  in order.
+- An amount saves 600 ms after the last tap, so tapping + five times sends one
+  write.
+- Unticking keeps photos, the note and the amount. Unticking a split of a
+  workout habit (or a workout habit with no splits) also removes that split's
+  logged sets, and Undo brings them back. A habit that is no longer tracked as
+  Workout keeps its sets. If the entry then holds nothing at all, the app
+  deletes it, so no grey "logged" dot is left behind.
+
+## Workout log
+
+A workout habit's entry shows one block per ticked split. Each exercise card
+shows the best so far, "Last time" with the sets of the most recent earlier
+session, and one row per set: weight in kg (− / + in 2.5 kg steps), reps, ✓, and
+★ when the set is a PR.
+
+- **Copy last session.** When you tick a split, the entry copies the exercise
+  list and set count of the last session of that split. The copied sets start
+  **unconfirmed**: empty inputs with last time's numbers as placeholders. ✓, or
+  typing into a set, confirms it. Only confirmed sets are saved. Real copied
+  values would record an exercise you skipped as done. Placeholders keep the log
+  honest and still show the number to beat.
+- **PRs.** A set is a PR when its weight beats every earlier date and every
+  earlier set of the same session. A tie is not a PR. Bodyweight sets compare
+  reps. The first session of an exercise shows no PRs.
+- **Volume** is Σ weight × reps: 60×10 + 65×8 + 70×6 = 1,540 kg.
+- Exercises live in their own table, so one name is shared across splits and
+  days. Sets live as JSON in the entry row, so one upsert saves the whole day or
+  nothing. Deleting a split in the Habits panel hides its blocks in the entry
+  but keeps them in storage, so lift history survives. Unticking a split — in
+  the entry or with a quick tick — drops that day's sets for it; a quick untick
+  can be undone from its toast.
+
+## Lifts
+
+The **Lifts** tab shows only while a habit tracks workouts. If the last one
+goes while the tab is open, the app falls back to Today.
+
+- The list groups exercises under the split they were last logged in, each with
+  its best and its last date.
+- The chart has one step per session: a line for the top set and bars for
+  volume, each on its own scale. The line spans the lowest to the highest top
+  set in view, so 60 → 70 kg reads as a climb. Ranges: 3 months (default),
+  6 months, 1 year, all. A bodyweight exercise charts best reps and total reps.
+- History lists every session, newest first, with its split, its sets and ★ PR.
+- Personal bests lists every exercise with its best weight (or reps) and the
+  date it was first reached.
+- The pencil renames an exercise. Entries store the exercise id, so history
+  follows the new name. A name that is already taken is refused with a toast.
+
 ## Views
 
+The app opens on the tab you used last. A first visit opens on Today.
+
+- **Today** — one day's habits as cards you tick in place. See *Quick ticks*.
 - **Grid** — the month, one row per habit. Sticky habit names, sticky dates.
   Two densities, toggled in the header and remembered between sessions:
   - **Compact** — one mark per day, the whole month at a glance.
@@ -115,24 +230,49 @@ cards, consistency bars, and the entry drawer.
     photo thumbnail and note attached to that day, so the grid doubles as the
     dashboard. Columns widen, so a month scrolls horizontally.
 - **Journal** — chronological entries; written entries get a card, bare
-  completions collapse to one line. Filterable by habit.
+  completions collapse to one line. An amount reads `4 questions`, and a workout
+  adds one line per split, e.g. `Chest · 4 exercises · 1,540 kg · ★ 1 PR`.
+  Filterable by habit.
 - **Weekly** — one week plus a visual review of that week's photos and notes.
-- **Consistency** — completion percentage, current streak, best streak.
+  Weekly habits get a last column with the week's `done/total`.
+- **Consistency** — completion percentage, current streak, best streak. Weekday
+  habits count their scheduled days only. Weekly habits count weeks, so the
+  streak reads "3 week streak".
+- **Lifts** — progress per exercise, shown while a habit tracks workouts. See
+  *Lifts*.
 
-Clicking any cell opens the entry drawer: completion toggle, photo, notes, save,
-delete. `Cmd/Ctrl + Enter` saves.
+A tap on a past or today cell ticks it in place (see *Quick ticks*). The ⤢
+corner button opens the entry drawer: completion toggle, amount, workout log,
+photos, notes, save, delete. `Cmd/Ctrl + Enter` saves.
 
 ## Running it
 
 ```bash
 npm install
 npm run dev
+npm test        # Vitest, once
 ```
 
 Without Supabase credentials the app runs in **demo mode**: accounts and entries
 live in `localStorage`, photos in IndexedDB. Everything works, but the data
 never leaves the browser. The empty state offers "Load demo data" (development
-builds only) to fill six habits and about five weeks of realistic entries.
+builds only) to fill a set of habits with about five weeks of realistic
+entries. Among them are a weekly Gym with four splits and logged sets, a weekly
+DSA total of 15 questions, and a Swim due Mon · Wed · Fri.
+
+To force demo mode while `.env` or `.env.local` holds Supabase keys, blank them
+for one run: `NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_ANON_KEY= npm run dev`.
+An empty variable in the shell wins over the files.
+
+## Tests
+
+`npm test` runs Vitest over the `*.test.ts` files that sit next to the code in
+`src/lib`. They cover the pure logic: schedule scoring and streaks, week
+boundaries across months and years, the quick-tick merge and the untick rule,
+last session, PRs, volume and lift points, and the normalizers that read old
+rows. The suite needs Node ^20.19 or >=22.12, because Vite 7, which Vitest runs
+on, needs it. The UI has no automated tests. Check it in demo mode in a
+browser, at desktop and phone width.
 
 ## Connecting Supabase
 
@@ -141,7 +281,10 @@ builds only) to fill six habits and about five weeks of realistic entries.
    `profiles`, `habits`, and `habit_entries` with indexes, the
    `(user_id, habit_id, date)` unique constraint, row-level security on every
    table, and a private `habit-photos` storage bucket scoped to `auth.uid()`.
-3. Add to `.env.local`:
+3. Run `0002` to `0006` in order. Each one is safe to re-run. `0006` adds the
+   schedule and tracking columns on `habits`, `amount` and `workout` on
+   `habit_entries`, and the `exercises` table with its RLS policies.
+4. Add to `.env.local`:
 
    ```
    NEXT_PUBLIC_SUPABASE_URL=https://<project>.supabase.co
@@ -156,22 +299,40 @@ Push to GitHub, import into Vercel, add the two environment variables, deploy.
 No secrets are committed; the anon key is public by design and every table is
 protected by RLS.
 
+Run each new migration in the SQL editor **before** you deploy the code that
+needs it. For this version that is `0006_schedules_amounts_workouts.sql`. Old
+code works on the new schema, because every new column has a default. New code
+fails on the old schema: saves send `amount` and `workout`, and the initial
+load reads `exercises`. On a database that is not migrated, entries fail to
+save and the app fails to load.
+
 ## Layout
 
 ```
 src/
   app/                     layout, globals, single entry point
   components/
-    calendar/              CalendarGrid, CalendarHeader, HabitCell, MonthSelector
-    entries/               EntryDialog, PhotoUploader, NotesEditor, EntryPhoto
-    habits/                HabitManager, EmptyState
+    calendar/              CalendarGrid, CalendarHeader, HabitCell, DayTotalChart,
+                           QuickPopover, MonthSelector
+    entries/               EntryDialog, AmountInput, QuickControls, WorkoutLog,
+                           PhotoUploader, NotesEditor, EntryPhoto
+    habits/                HabitManager, ScheduleEditor, EmptyState
+    today/                 TodayView
+    lifts/                 LiftsView, LiftChart
     journal/  weekly/  consistency/
     ui/                    Button, Modal, Toast, Skeleton, ViewSwitcher, icons
   lib/
     dates.ts               calendar-day helpers (ISO strings, never timestamps)
+    progress.ts            one day's fraction for a habit and its subtasks
+    schedule.ts            due days, week progress, schedule-aware % and streaks
+    quick.ts               one-tap merge and the untick rule
+    keyedQueue.ts          runs writes for one habit and day in order
+    debounce.ts            the 600 ms save delay of quick amounts, with a flush
+    workout.ts             last session, PRs, volume, lift points
     stats.ts               completion percentage, current streak, best streak
+    *.test.ts              Vitest unit tests, next to the code they cover
     data/                  HabitStore interface + Supabase and browser-local impls
-    hooks/useHabitData.ts  habits + entries, optimistic writes, in-memory lookup
+    hooks/useHabitData.ts  habits, entries, exercises; optimistic writes, in-memory lookup
     supabase/client.ts
 supabase/migrations/       schema, indexes, RLS, storage policies
 ```
@@ -186,6 +347,12 @@ leap years need no special casing.
 
 ## Data loading
 
-One query for habits, one for entries, then an in-memory `entryMap[habitId][date]`
-the grid renders from — no request per cell. Writes are optimistic and revert
-with a toast if the backend rejects them.
+One query each for habits, subtasks, exercises and entries, then an in-memory
+`entryMap[habitId][date]` the grid renders from — no request per cell. Writes
+are optimistic and revert with a toast if the backend rejects them.
+
+A day's amount and workout live in the entry row (`amount`, and `workout` as
+JSON), so one upsert saves the whole day or nothing. The Today view, the grid
+popover and the entry drawer all write through the same optimistic
+`saveEntry`. Writes to one entry go through a queue keyed by habit and day, so
+two quick taps on the same cell are sent in the order they were made.

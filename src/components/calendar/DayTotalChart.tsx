@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { dayOfMonth, type ISODate } from "@/lib/dates";
+import type { DayTotal } from "@/lib/schedule";
 
 export const DEFAULT_CHART_HEIGHT = 172;
 export const MIN_CHART_HEIGHT = 96;
@@ -24,8 +25,7 @@ function levels(fraction: number) {
   return { bar, line: bar + HEADROOM };
 }
 
-export type DaySegment = { habitId: string; color: string; share: number };
-export type DayTotal = { fraction: number; done: number; segments: DaySegment[] };
+export type { DaySegment, DayTotal } from "@/lib/schedule";
 
 /**
  * Direction of travel: this week's average against the week before it.
@@ -42,20 +42,18 @@ export function consistencyTrend(values: number[]) {
 
 /**
  * One bar per day, stacked out of the habits that contributed to it, with a
- * line riding along the tops. Each habit's slice is worth 1/habits of the day,
- * scaled by how much of that habit got done, so the stack height is the day's
- * overall completion and each band shows who earned it.
+ * line riding along the tops. Each habit due that day owns 1/due of it, scaled
+ * by how much of that habit got done, so the stack height is the day's overall
+ * completion and each band shows who earned it.
  */
 export function DayTotalChart({
   days,
   totals,
-  habitCount,
   todayISO,
   height,
 }: {
   days: ISODate[];
   totals: Record<string, DayTotal>;
-  habitCount: number;
   todayISO: ISODate;
   height: number;
 }) {
@@ -89,7 +87,7 @@ export function DayTotalChart({
         style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}
       >
         {days.map((date) => {
-          const { fraction = 0, done = 0, segments = [] } = totals[date] ?? {};
+          const { fraction = 0, done = 0, due = 0, segments = [] } = totals[date] ?? {};
           const pct = Math.round(fraction * 100);
           const { bar, line } = levels(fraction);
           const future = date > todayISO;
@@ -101,7 +99,11 @@ export function DayTotalChart({
                   ? "bg-accent-tint shadow-[inset_1px_0_0_var(--color-accent),inset_-1px_0_0_var(--color-accent)]"
                   : ""
               }`}
-              title={`${dayOfMonth(date)}: ${pct}% — ${done} of ${habitCount} habits complete`}
+              title={
+                due === 0
+                  ? `${dayOfMonth(date)}: no habits due`
+                  : `${dayOfMonth(date)}: ${pct}% — ${done} of ${due} habits complete`
+              }
             >
               {fraction > 0 && (
                 <div

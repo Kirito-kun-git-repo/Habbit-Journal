@@ -5,12 +5,16 @@ import {
   entryPhotoPaths,
   store,
   type EntryDraft,
+  type Exercise,
   type Habit,
   type HabitEntry,
+  type HabitSettings,
   type Subtask,
 } from "@/lib/data";
 import { nextColorForPosition } from "@/lib/colors";
 import type { ISODate } from "@/lib/dates";
+import { createKeyedQueue } from "@/lib/keyedQueue";
+import { applyQuick, draftFromEntry, emptyDraft, type QuickChange } from "@/lib/quick";
 
 export type EntryMap = Record<string, Record<ISODate, HabitEntry>>;
 
@@ -36,10 +40,19 @@ function errorMessage(error: unknown, fallback: string) {
 export function useHabitData(onError: (message: string) => void) {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
+  const [exercises, setExercises] = useState<Exercise[]>([]);
   const [entries, setEntries] = useState<Record<string, HabitEntry>>({});
   const [loading, setLoading] = useState(true);
   const loadedAll = useRef(false);
   const loadedRanges = useRef(new Set<string>());
+  // Writes read the latest entries through this, so a callback made one render
+  // ago still builds on what is on screen, and the callbacks stay stable.
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+  // Writes to one entry go to the server in the order they were made, and only
+  // the newest one may touch the screen when it finishes. Without this, a fast
+  // double tap can leave the screen showing a row the database no longer has.
+  const writes = useRef(createKeyedQueue());
 
   const mergeEntries = useCallback((incoming: HabitEntry[], replaceRange?: [ISODate, ISODate]) => {
     setEntries((current) => {
@@ -59,14 +72,16 @@ export function useHabitData(onError: (message: string) => void) {
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      const [nextHabits, nextSubtasks, allEntries] = await Promise.all([
+      const [nextHabits, nextSubtasks, allEntries, nextExercises] = await Promise.all([
         store.listHabits(),
         store.listSubtasks(),
         store.listAllEntries(),
+        store.listExercises(),
       ]);
       loadedAll.current = true;
       setHabits(nextHabits);
       setSubtasks(nextSubtasks);
+      setExercises(nextExercises);
       setEntries(Object.fromEntries(allEntries.map((e) => [key(e.habit_id, e.date), e])));
     } catch (error) {
       onError(errorMessage(error, "Could not load your journal."));
@@ -106,7 +121,7 @@ export function useHabitData(onError: (message: string) => void) {
   const saveEntry = useCallback(
     async (draft: EntryDraft): Promise<boolean> => {
       const k = key(draft.habit_id, draft.date);
-      const previous = entries[k];
+      const previous = entriesRef.current[k];
       const optimistic: HabitEntry = {
         id: previous?.id ?? `pending-${k}`,
         user_id: previous?.user_id ?? "",
@@ -115,57 +130,66 @@ export function useHabitData(onError: (message: string) => void) {
         ...draft,
       };
       setEntries((current) => ({ ...current, [k]: optimistic }));
+      const { seq, done } = writes.current.run(k, () => store.upsertEntry(draft));
       try {
-        const saved = await store.upsertEntry(draft);
-        setEntries((current) => ({ ...current, [k]: saved }));
+        const saved = await done;
+        if (writes.current.isLatest(k, seq)) setEntries((current) => ({ ...current, [k]: saved }));
         return true;
       } catch (error) {
-        setEntries((current) => {
-          const next = { ...current };
-          if (previous) next[k] = previous;
-          else delete next[k];
-          return next;
-        });
+        if (writes.current.isLatest(k, seq)) {
+          setEntries((current) => {
+            const next = { ...current };
+            if (previous) next[k] = previous;
+            else delete next[k];
+            return next;
+          });
+        }
         onError(errorMessage(error, "Could not save the entry."));
         return false;
       }
     },
-    [entries, onError],
+    [onError],
   );
 
   const removeEntry = useCallback(
     async (habitId: string, date: ISODate): Promise<boolean> => {
       const k = key(habitId, date);
-      const previous = entries[k];
+      const previous = entriesRef.current[k];
       setEntries((current) => {
         const next = { ...current };
         delete next[k];
         return next;
       });
-      try {
+      const { seq, done } = writes.current.run(k, async () => {
         if (previous) {
           await Promise.all(
             entryPhotoPaths(previous).map((path) => store.removePhoto(path).catch(() => {})),
           );
         }
         await store.deleteEntry(habitId, date);
+      });
+      try {
+        await done;
         return true;
       } catch (error) {
-        if (previous) setEntries((current) => ({ ...current, [k]: previous }));
+        if (previous && writes.current.isLatest(k, seq)) {
+          setEntries((current) => ({ ...current, [k]: previous }));
+        }
         onError(errorMessage(error, "Could not delete the entry."));
         return false;
       }
     },
-    [entries, onError],
+    [onError],
   );
 
   const addHabit = useCallback(
-    async (name: string, color?: string, imagePath?: string | null) => {
+    async (name: string, color?: string, imagePath?: string | null, settings?: HabitSettings) => {
       try {
         const habit = await store.createHabit(
           name.trim(),
           color ?? nextColorForPosition(habits.length),
           imagePath ?? null,
+          settings,
         );
         setHabits((current) => [...current, habit]);
         return habit;
@@ -186,6 +210,22 @@ export function useHabitData(onError: (message: string) => void) {
       } catch (error) {
         setHabits(previous);
         onError(errorMessage(error, "Could not change the colour."));
+      }
+    },
+    [habits, onError],
+  );
+
+  // Settings change how history is scored, never what is stored in it, so the
+  // optimistic update is the whole story: every view re-scores from `habits`.
+  const updateHabitSettings = useCallback(
+    async (id: string, settings: HabitSettings) => {
+      const previous = habits;
+      setHabits((current) => current.map((h) => (h.id === id ? { ...h, ...settings } : h)));
+      try {
+        await store.updateHabitSettings(id, settings);
+      } catch (error) {
+        setHabits(previous);
+        onError(errorMessage(error, "Could not save the habit settings."));
       }
     },
     [habits, onError],
@@ -322,6 +362,41 @@ export function useHabitData(onError: (message: string) => void) {
     [habits, onError],
   );
 
+  const addExercise = useCallback(
+    async (name: string): Promise<Exercise | null> => {
+      try {
+        const exercise = await store.createExercise(name.trim());
+        // A name clash hands back a row the list may already hold.
+        setExercises((current) =>
+          current.some((e) => e.id === exercise.id) ? current : [...current, exercise],
+        );
+        return exercise;
+      } catch (error) {
+        onError(errorMessage(error, "Could not add the exercise."));
+        return null;
+      }
+    },
+    [onError],
+  );
+
+  const renameExercise = useCallback(
+    async (id: string, name: string): Promise<boolean> => {
+      const previous = exercises;
+      setExercises((current) =>
+        current.map((e) => (e.id === id ? { ...e, name: name.trim() } : e)),
+      );
+      try {
+        await store.renameExercise(id, name.trim());
+        return true;
+      } catch (error) {
+        setExercises(previous);
+        onError(errorMessage(error, "Could not rename the exercise."));
+        return false;
+      }
+    },
+    [exercises, onError],
+  );
+
   const entryList = useMemo(() => Object.values(entries), [entries]);
 
   /** subtasksByHabit[habitId] — ordered, so the grid and dialog agree. */
@@ -332,6 +407,51 @@ export function useHabitData(onError: (message: string) => void) {
     }
     return map;
   }, [subtasks]);
+
+  /**
+   * One tap from the Today view or the grid. It resolves against the latest
+   * entry, so quick taps build on each other, and returns the entry as it was
+   * before, for Undo.
+   */
+  const quickSave = useCallback(
+    async (
+      habit: Habit,
+      date: ISODate,
+      change: QuickChange,
+    ): Promise<{ ok: boolean; previous: HabitEntry | undefined }> => {
+      const previous = entriesRef.current[key(habit.id, date)];
+      const draft = applyQuick(habit, date, previous, subtasksByHabit[habit.id] ?? [], change);
+      if (draft) return { ok: await saveEntry(draft), previous };
+      if (!previous) return { ok: true, previous };
+      // applyQuick only empties an entry that holds no photos, so this delete
+      // never takes a photo with it.
+      return { ok: await removeEntry(habit.id, date), previous };
+    },
+    [removeEntry, saveEntry, subtasksByHabit],
+  );
+
+  /** Undo for quickSave: put the snapshot back, or remove what the tap created. */
+  const restoreEntry = useCallback(
+    async (habitId: string, date: ISODate, snapshot: HabitEntry | undefined) => {
+      if (snapshot) {
+        await saveEntry(draftFromEntry(snapshot));
+        return;
+      }
+      const current = entriesRef.current[key(habitId, date)];
+      if (!current) return;
+      // Photos added in the dialog since the tap stay. Only the tap is undone.
+      if (entryPhotoPaths(current).length > 0) {
+        await saveEntry({
+          ...emptyDraft(habitId, date),
+          photo_paths: current.photo_paths,
+          subtask_photos: current.subtask_photos,
+        });
+        return;
+      }
+      await removeEntry(habitId, date);
+    },
+    [removeEntry, saveEntry],
+  );
 
   return {
     habits,
@@ -344,9 +464,12 @@ export function useHabitData(onError: (message: string) => void) {
     loadRange,
     saveEntry,
     removeEntry,
+    quickSave,
+    restoreEntry,
     addHabit,
     renameHabit,
     recolorHabit,
+    updateHabitSettings,
     setHabitImage,
     deleteHabit,
     moveHabit,
@@ -354,6 +477,9 @@ export function useHabitData(onError: (message: string) => void) {
     renameSubtask,
     setSubtaskImage,
     deleteSubtask,
+    exercises,
+    addExercise,
+    renameExercise,
     reload,
   };
 }

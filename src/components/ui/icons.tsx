@@ -81,3 +81,39 @@ export function PlusIcon({ className = "", style }: IconProps) {
     </svg>
   );
 }
+
+export function MinusIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <path d="M4.5 10h11" {...stroke} />
+    </svg>
+  );
+}
+
+export function ExpandIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <path d="M11.5 4.5h4v4M8.5 15.5h-4v-4M15.5 4.5 11 9M4.5 15.5 9 11" {...stroke} />
+    </svg>
+  );
+}
+
+export function StarIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <path
+        d="m10 2.75 2.2 4.6 5.05.7-3.65 3.55.88 5L10 14.2l-4.48 2.4.88-5L2.75 8.05l5.05-.7L10 2.75Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+export function PencilIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <path d="M13.6 3.9a1.8 1.8 0 0 1 2.5 2.5L7.5 15 4 16l1-3.5 8.6-8.6Z" {...stroke} />
+      <path d="m12 5.5 2.5 2.5" {...stroke} />
+    </svg>
+  );
+}

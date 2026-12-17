@@ -1,11 +1,13 @@
 import { supabaseClient } from "@/lib/supabase/client";
 import type { ISODate } from "@/lib/dates";
-import { normalizeEntry } from "./normalize";
+import { exerciseKey, normalizeEntry, normalizeHabit } from "./normalize";
 import {
   StoreError,
   type EntryDraft,
+  type Exercise,
   type Habit,
   type HabitEntry,
+  type HabitSettings,
   type HabitStore,
   type Subtask,
 } from "./types";
@@ -55,20 +57,21 @@ export const supabaseStore: HabitStore = {
       .eq("is_active", true)
       .order("position", { ascending: true });
     if (error) fail("Could not load habits", error);
-    return (data ?? []) as Habit[];
+    return ((data ?? []) as Habit[]).map(normalizeHabit);
   },
 
-  async createHabit(name, color: string, imagePath: string | null = null) {
+  async createHabit(name, color: string, imagePath: string | null = null, settings?: HabitSettings) {
     const userId = await requireUserId();
     const existing = await this.listHabits();
     const position = existing.reduce((max, h) => Math.max(max, h.position), -1) + 1;
     const { data, error } = await supabaseClient()
       .from("habits")
-      .insert({ user_id: userId, name, position, color, image_path: imagePath })
+      // Absent settings fall to the column defaults: a daily tick habit.
+      .insert({ user_id: userId, name, position, color, image_path: imagePath, ...settings })
       .select()
       .single();
     if (error || !data) fail("Could not add the habit", error);
-    return data as Habit;
+    return normalizeHabit(data as Habit);
   },
 
   async renameHabit(id, name) {
@@ -87,6 +90,15 @@ export const supabaseStore: HabitStore = {
       .update({ image_path: path })
       .eq("id", id);
     if (error) fail("Could not update the habit image", error);
+  },
+
+  async updateHabitSettings(id, settings) {
+    const { schedule, weekdays, tracking, target, unit } = settings;
+    const { error } = await supabaseClient()
+      .from("habits")
+      .update({ schedule, weekdays, tracking, target, unit })
+      .eq("id", id);
+    if (error) fail("Could not save the habit settings", error);
   },
 
   async listSubtasks() {
@@ -185,6 +197,47 @@ export const supabaseStore: HabitStore = {
       .eq("habit_id", habitId)
       .eq("date", date);
     if (error) fail("Could not delete the entry", error);
+  },
+
+  async listExercises() {
+    const { data, error } = await supabaseClient()
+      .from("exercises")
+      .select("*")
+      .order("name", { ascending: true });
+    if (error) fail("Could not load exercises", error);
+    return (data ?? []) as Exercise[];
+  },
+
+  async createExercise(name) {
+    const userId = await requireUserId();
+    const clean = name.trim();
+    const match = (rows: Exercise[]) =>
+      rows.find((e) => exerciseKey(e.name) === exerciseKey(clean));
+    const existing = match(await this.listExercises());
+    if (existing) return existing;
+    const { data, error } = await supabaseClient()
+      .from("exercises")
+      .insert({ user_id: userId, name: clean })
+      .select()
+      .single();
+    // 23505 is the unique index: another tab added the same name since the read.
+    if (error?.code === "23505") {
+      const twin = match(await this.listExercises());
+      if (twin) return twin;
+    }
+    if (error || !data) fail("Could not add the exercise", error);
+    return data as Exercise;
+  },
+
+  async renameExercise(id, name) {
+    const { error } = await supabaseClient()
+      .from("exercises")
+      .update({ name: name.trim() })
+      .eq("id", id);
+    if (error?.code === "23505") {
+      throw new StoreError("You already have an exercise with that name.");
+    }
+    if (error) fail("Could not rename the exercise", error);
   },
 
   async uploadPhoto(file, habitId, date) {

@@ -4,9 +4,52 @@ import { useMemo } from "react";
 import type { Habit, HabitEntry, Subtask } from "@/lib/data";
 import { HabitBadge } from "@/components/habits/HabitBadge";
 import { habitColor } from "@/lib/colors";
-import { dayOfMonth, formatMonth, today, type ISODate } from "@/lib/dates";
-import { dayProgress } from "@/lib/progress";
-import { bestStreak, currentStreak } from "@/lib/stats";
+import {
+  dayOfMonth,
+  formatMonth,
+  formatShortDate,
+  today,
+  weekStart,
+  type ISODate,
+} from "@/lib/dates";
+import {
+  dayProgressFor,
+  formatAmount,
+  isOffDay,
+  monthPercent,
+  streaks,
+  weekProgress,
+  weekdaysLabel,
+} from "@/lib/schedule";
+
+/** "weekly · 4 subtasks", "Mon · Wed · Fri", "weekly · 15 questions". */
+function habitDetail(habit: Habit, subtaskCount: number): string | null {
+  const when =
+    habit.schedule === "weekly"
+      ? "weekly"
+      : habit.schedule === "weekdays"
+        ? weekdaysLabel(habit.weekdays)
+        : null;
+  const what =
+    habit.tracking === "amount"
+      ? habit.target !== null
+        ? [formatAmount(habit.target), habit.unit].filter(Boolean).join(" ")
+        : null
+      : subtaskCount > 0
+        ? `${subtaskCount} subtasks`
+        : null;
+  return [when, what].filter(Boolean).join(" · ") || null;
+}
+
+/** Strip fill: solid when done, a rising bar when part-done. */
+function fillStyle(fraction: number, color: string): React.CSSProperties | undefined {
+  const pct = Math.round(fraction * 100);
+  if (fraction >= 1) return { backgroundColor: color };
+  if (fraction > 0) {
+    return { background: `linear-gradient(to top, ${color} ${pct}%, var(--color-line) ${pct}%)` };
+  }
+  return undefined;
+}
 
 export function ConsistencyView({
   habits,
@@ -25,12 +68,6 @@ export function ConsistencyView({
 }) {
   const todayISO = today();
 
-  // Days that could realistically have been completed — a future date isn't a miss.
-  const elapsedDays = useMemo(
-    () => monthDaysISO.filter((date) => date <= todayISO),
-    [monthDaysISO, todayISO],
-  );
-
   const entriesByHabit = useMemo(() => {
     const map = new Map<string, Map<ISODate, HabitEntry>>();
     for (const entry of entries) {
@@ -41,14 +78,32 @@ export function ConsistencyView({
     return map;
   }, [entries]);
 
-  const anySubtasks = habits.some((h) => (subtasksByHabit[h.id] ?? []).length > 0);
+  // The month cut at Monday boundaries: one strip segment per week for weekly
+  // habits, sized by how many of its days fall in this month.
+  const monthWeeks = useMemo(() => {
+    const weeks: { start: ISODate; days: number }[] = [];
+    for (const date of monthDaysISO) {
+      const start = weekStart(date);
+      const last = weeks[weeks.length - 1];
+      if (last && last.start === start) last.days += 1;
+      else weeks.push({ start, days: 1 });
+    }
+    return weeks;
+  }, [monthDaysISO]);
+
+  const anySubtasks = habits.some(
+    (h) => h.tracking !== "amount" && (subtasksByHabit[h.id] ?? []).length > 0,
+  );
+  const anyWeekly = habits.some((h) => h.schedule === "weekly");
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
       <p className="pb-5 text-[14px] leading-relaxed text-muted">
-        Completion is measured against days elapsed in {formatMonth(year, month)}. Streaks look at
-        your whole history.
+        Completion is measured against the scheduled days elapsed in {formatMonth(year, month)}.
+        Streaks look at your whole history.
         {anySubtasks && " A part-finished day earns its fraction; a streak needs the whole day."}
+        {anyWeekly &&
+          " Weekly habits score each Monday–Sunday week, and a week that runs into the next month counts in both."}
       </p>
 
       <ul className="divide-y divide-line border-y border-line">
@@ -56,22 +111,11 @@ export function ConsistencyView({
           const color = habitColor(habit.color);
           const subtasks = subtasksByHabit[habit.id] ?? [];
           const byDate = entriesByHabit.get(habit.id) ?? new Map<ISODate, HabitEntry>();
+          const lookup = (date: ISODate) => byDate.get(date);
 
-          // Fractional credit: a habit half-done all month reads as 50%.
-          const earned = elapsedDays.reduce(
-            (sum, date) => sum + dayProgress(byDate.get(date), subtasks).fraction,
-            0,
-          );
-          const percent =
-            elapsedDays.length === 0 ? 0 : Math.round((earned / elapsedDays.length) * 100);
-
-          // Streaks stay binary — a streak means the day was finished.
-          const fullDays = new Set<ISODate>();
-          for (const [date, entry] of byDate) {
-            if (dayProgress(entry, subtasks).complete) fullDays.add(date);
-          }
-          const streak = currentStreak(fullDays, todayISO);
-          const best = bestStreak(fullDays);
+          const percent = monthPercent(habit, monthDaysISO, lookup, subtasks, todayISO);
+          const streak = streaks(habit, lookup, [...byDate.keys()], subtasks, todayISO);
+          const detail = habitDetail(habit, subtasks.length);
 
           return (
             <li key={habit.id} className="py-5">
@@ -79,18 +123,16 @@ export function ConsistencyView({
                 <h3 className="flex items-center gap-2 text-[15.5px] font-medium text-ink">
                   <HabitBadge imagePath={habit.image_path} color={color} size={20} />
                   {habit.name}
-                  {subtasks.length > 0 && (
-                    <span className="text-[13px] font-normal text-muted">
-                      {subtasks.length} subtasks
-                    </span>
+                  {detail && (
+                    <span className="text-[13px] font-normal text-muted">{detail}</span>
                   )}
                 </h3>
                 <p className="tabular text-[14px] text-muted">
                   <span className="font-semibold text-ink">{percent}%</span>
                   <span className="px-2 text-line-strong">·</span>
-                  {streak} day streak
+                  {streak.current} {streak.unit} streak
                   <span className="px-2 text-line-strong">·</span>
-                  best {best}
+                  best {streak.best}
                 </p>
               </div>
 
@@ -99,41 +141,63 @@ export function ConsistencyView({
                 role="img"
                 aria-label={`${habit.name}: ${percent}% complete in ${formatMonth(year, month)}`}
               >
-                {monthDaysISO.map((date) => {
-                  const { fraction } = dayProgress(byDate.get(date), subtasks);
-                  const isFuture = date > todayISO;
-                  const pct = Math.round(fraction * 100);
-                  return (
-                    <span
-                      key={date}
-                      title={`${dayOfMonth(date)} — ${
-                        fraction >= 1
-                          ? "completed"
-                          : fraction > 0
-                            ? `${pct}%`
-                            : isFuture
+                {habit.schedule === "weekly"
+                  ? monthWeeks.map(({ start, days }) => {
+                      const started = start <= todayISO;
+                      const week = weekProgress(habit, start, lookup, subtasks);
+                      return (
+                        <span
+                          key={start}
+                          title={`Week of ${formatShortDate(start)} — ${
+                            !started
                               ? "upcoming"
-                              : "missed"
-                      }`}
-                      className={`h-6 flex-1 rounded-[2px] ${
-                        fraction === 0 && isFuture
-                          ? "border border-dashed border-line-strong/60"
-                          : fraction === 0
-                            ? "bg-line"
-                            : ""
-                      }`}
-                      style={
-                        fraction >= 1
-                          ? { backgroundColor: color }
-                          : fraction > 0
-                            ? {
-                                background: `linear-gradient(to top, ${color} ${pct}%, var(--color-line) ${pct}%)`,
-                              }
-                            : undefined
-                      }
-                    />
-                  );
-                })}
+                              : week.complete
+                                ? "complete"
+                                : `${formatAmount(week.done)}/${formatAmount(week.total)}`
+                          }`}
+                          className={`h-6 rounded-[2px] ${
+                            !started
+                              ? "border border-dashed border-line-strong/60"
+                              : week.fraction === 0
+                                ? "bg-line"
+                                : ""
+                          }`}
+                          style={{ flex: days, ...(started ? fillStyle(week.fraction, color) : undefined) }}
+                        />
+                      );
+                    })
+                  : monthDaysISO.map((date) => {
+                      const { fraction } = dayProgressFor(habit, byDate.get(date), subtasks);
+                      const isFuture = date > todayISO;
+                      const off = isOffDay(habit, date);
+                      const pct = Math.round(fraction * 100);
+                      return (
+                        <span
+                          key={date}
+                          title={`${dayOfMonth(date)} — ${
+                            fraction >= 1
+                              ? "completed"
+                              : fraction > 0
+                                ? `${pct}%`
+                                : off
+                                  ? "not scheduled"
+                                  : isFuture
+                                    ? "upcoming"
+                                    : "missed"
+                          }`}
+                          className={`h-6 flex-1 rounded-[2px] ${
+                            fraction === 0 && off
+                              ? "habit-offday bg-sunken"
+                              : fraction === 0 && isFuture
+                                ? "border border-dashed border-line-strong/60"
+                                : fraction === 0
+                                  ? "bg-line"
+                                  : ""
+                          }`}
+                          style={fillStyle(fraction, color)}
+                        />
+                      );
+                    })}
               </div>
             </li>
           );

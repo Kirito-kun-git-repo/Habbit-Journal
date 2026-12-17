@@ -1,12 +1,112 @@
-import type { HabitEntry, SubtaskPhotos } from "./types";
+import {
+  DEFAULT_SETTINGS,
+  type Habit,
+  type HabitEntry,
+  type HabitSettings,
+  type Schedule,
+  type SubtaskPhotos,
+  type Tracking,
+  type WorkoutBlock,
+  type WorkoutSet,
+} from "./types";
+
+export const MAX_REPS = 999;
+export const MAX_WEIGHT = 1000;
+
+const SCHEDULES: readonly Schedule[] = ["daily", "weekly", "weekdays"];
+const TRACKING: readonly Tracking[] = ["check", "amount", "workout"];
+
+/** A finite number, or null. Numeric strings count: forms and JSON both hand those over. */
+function toNumber(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string" && value.trim() !== "") {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+/**
+ * Habits written before schedules existed carry none of the five settings —
+ * old localStorage rows, or a database read before migration 0006 ran. They
+ * come out as daily tick habits, which is exactly how they behaved.
+ */
+export function normalizeHabit(row: Omit<Habit, keyof HabitSettings> & Partial<HabitSettings>): Habit {
+  const schedule = SCHEDULES.includes(row.schedule as Schedule)
+    ? (row.schedule as Schedule)
+    : DEFAULT_SETTINGS.schedule;
+  const tracking = TRACKING.includes(row.tracking as Tracking)
+    ? (row.tracking as Tracking)
+    : DEFAULT_SETTINGS.tracking;
+  const weekdays = Array.isArray(row.weekdays)
+    ? [...new Set(row.weekdays.map(toNumber))]
+        .filter((day): day is number => day !== null && Number.isInteger(day) && day >= 0 && day <= 6)
+        .sort((a, b) => a - b)
+    : [];
+  const target = toNumber(row.target);
+  const unit = typeof row.unit === "string" && row.unit.trim() ? row.unit.trim() : null;
+
+  return {
+    ...row,
+    schedule,
+    weekdays,
+    tracking,
+    target: target !== null && target > 0 ? target : null,
+    unit,
+  };
+}
+
+/** One set as stored, or null when it breaks the limits. An empty weight is bodyweight. */
+export function normalizeSet(raw: unknown): WorkoutSet | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { weight, reps } = raw as { weight?: unknown; reps?: unknown };
+
+  const count = toNumber(reps);
+  if (count === null || !Number.isInteger(count) || count < 1 || count > MAX_REPS) return null;
+
+  if (weight === null || weight === undefined || weight === "") return { weight: null, reps: count };
+  const kg = toNumber(weight);
+  if (kg === null || kg < 0 || kg > MAX_WEIGHT) return null;
+  return { weight: kg, reps: count };
+}
+
+/** Blocks with their bad sets dropped; a block left with no sets, or no exercise, goes too. */
+export function normalizeWorkout(raw: unknown): WorkoutBlock[] {
+  if (!Array.isArray(raw)) return [];
+  const blocks: WorkoutBlock[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const { subtask_id, exercise_id, sets } = item as Record<string, unknown>;
+    if (typeof exercise_id !== "string" || !exercise_id) continue;
+    const clean = Array.isArray(sets)
+      ? sets.map(normalizeSet).filter((set): set is WorkoutSet => set !== null)
+      : [];
+    if (clean.length === 0) continue;
+    blocks.push({
+      subtask_id: typeof subtask_id === "string" && subtask_id ? subtask_id : null,
+      exercise_id,
+      sets: clean,
+    });
+  }
+  return blocks;
+}
+
+/** An entry row as either store might hand it over, old shapes included. */
+type StoredEntry = Omit<HabitEntry, "amount" | "workout"> & {
+  amount?: unknown;
+  workout?: unknown;
+  /** Rows from before the photo gallery. */
+  photo_path?: string | null;
+};
 
 /**
  * Rows written before the photo gallery existed carry a single `photo_path`,
- * and a browser that has been offline since then still holds them in
- * localStorage. Both stores pass every entry through here, so the rest of the
- * app only ever sees the current shape.
+ * and rows written before amounts and workouts carry neither field. A browser
+ * that has been offline since then still holds them in localStorage. Both
+ * stores pass every entry through here, so the rest of the app only ever sees
+ * the current shape.
  */
-export function normalizeEntry(row: HabitEntry & { photo_path?: string | null }): HabitEntry {
+export function normalizeEntry(row: StoredEntry): HabitEntry {
   const paths = Array.isArray(row.photo_paths)
     ? row.photo_paths.filter(Boolean)
     : row.photo_path
@@ -14,8 +114,15 @@ export function normalizeEntry(row: HabitEntry & { photo_path?: string | null })
       : [];
   const subtaskPhotos: SubtaskPhotos =
     row.subtask_photos && typeof row.subtask_photos === "object" ? row.subtask_photos : {};
+  const amount = toNumber(row.amount);
 
-  const next = { ...row, photo_paths: paths, subtask_photos: subtaskPhotos };
+  const next = {
+    ...row,
+    photo_paths: paths,
+    subtask_photos: subtaskPhotos,
+    amount: amount !== null && amount >= 0 ? amount : null,
+    workout: normalizeWorkout(row.workout),
+  };
   delete next.photo_path;
   return next;
 }
@@ -23,4 +130,9 @@ export function normalizeEntry(row: HabitEntry & { photo_path?: string | null })
 /** Every stored object an entry references — what has to go when it is deleted. */
 export function entryPhotoPaths(entry: HabitEntry): string[] {
   return [...entry.photo_paths, ...Object.values(entry.subtask_photos ?? {})];
+}
+
+/** Case and outer spaces ignored: "  Bench Press " and "bench press" clash. */
+export function exerciseKey(name: string): string {
+  return name.trim().toLowerCase();
 }

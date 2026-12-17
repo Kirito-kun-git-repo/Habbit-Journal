@@ -1,0 +1,83 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { localStore } from "./localStore";
+import { StoreError } from "./types";
+
+// The local store reads window.localStorage. An in-memory stand-in keeps the
+// test in Node; the keys match localStore.ts.
+const DATA_KEY = "habit-journal/v1";
+const SESSION_KEY = "habit-journal/session";
+const memory = new Map<string, string>();
+
+beforeEach(() => {
+  memory.clear();
+  memory.set(SESSION_KEY, "user-1");
+  vi.stubGlobal("window", {
+    localStorage: {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => void memory.set(key, value),
+      removeItem: (key: string) => void memory.delete(key),
+    },
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("localStore exercises", () => {
+  it("creates an exercise with a trimmed name and lists it", async () => {
+    const bench = await localStore.createExercise("  Bench Press ");
+    expect(bench).toMatchObject({ name: "Bench Press", user_id: "user-1" });
+    expect(await localStore.listExercises()).toEqual([bench]);
+  });
+
+  it("starts every fresh store empty", async () => {
+    await localStore.createExercise("Bench Press");
+    memory.delete(DATA_KEY);
+    expect(await localStore.listExercises()).toEqual([]);
+  });
+
+  it("returns the existing exercise when the name clashes", async () => {
+    const bench = await localStore.createExercise("Bench Press");
+    const again = await localStore.createExercise("  bench press ");
+    expect(again.id).toBe(bench.id);
+    expect(await localStore.listExercises()).toHaveLength(1);
+  });
+
+  it("lists only the signed-in user's exercises, by name", async () => {
+    await localStore.createExercise("Squat");
+    await localStore.createExercise("Bench Press");
+    memory.set(SESSION_KEY, "user-2");
+    await localStore.createExercise("Deadlift");
+    expect((await localStore.listExercises()).map((e) => e.name)).toEqual(["Deadlift"]);
+    memory.set(SESSION_KEY, "user-1");
+    expect((await localStore.listExercises()).map((e) => e.name)).toEqual(["Bench Press", "Squat"]);
+  });
+
+  it("renames an exercise, including a change of case", async () => {
+    const bench = await localStore.createExercise("bench press");
+    await localStore.renameExercise(bench.id, " Bench Press ");
+    expect((await localStore.listExercises())[0].name).toBe("Bench Press");
+  });
+
+  it("refuses a rename into another exercise's name", async () => {
+    await localStore.createExercise("Bench Press");
+    const squat = await localStore.createExercise("Squat");
+    const attempt = localStore.renameExercise(squat.id, "BENCH PRESS");
+    await expect(attempt).rejects.toBeInstanceOf(StoreError);
+    await expect(attempt).rejects.toThrow("You already have an exercise with that name.");
+  });
+
+  it("reports a missing exercise on rename", async () => {
+    await expect(localStore.renameExercise("missing", "Row")).rejects.toThrow(
+      "That exercise no longer exists.",
+    );
+  });
+
+  it("reads data saved before exercises existed", async () => {
+    memory.set(DATA_KEY, JSON.stringify({ accounts: [], habits: [], entries: [], subtasks: [] }));
+    expect(await localStore.listExercises()).toEqual([]);
+    const row = await localStore.createExercise("Barbell Row");
+    expect(await localStore.listExercises()).toEqual([row]);
+  });
+});

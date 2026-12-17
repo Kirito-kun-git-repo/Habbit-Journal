@@ -7,10 +7,12 @@
  * This is a development/demo backend. Configure Supabase for anything real.
  */
 import type { ISODate } from "@/lib/dates";
-import { normalizeEntry } from "./normalize";
+import { exerciseKey, normalizeEntry, normalizeHabit } from "./normalize";
 import {
+  DEFAULT_SETTINGS,
   StoreError,
   type EntryDraft,
+  type Exercise,
   type Habit,
   type HabitEntry,
   type HabitStore,
@@ -28,17 +30,21 @@ type Db = {
   habits: Habit[];
   entries: HabitEntry[];
   subtasks: Subtask[];
+  exercises: Exercise[];
 };
 
-const EMPTY: Db = { accounts: [], habits: [], entries: [], subtasks: [] };
+// A new object per read. One shared constant would let a push into a list the
+// saved data lacks (say `exercises`, in data saved before it existed) leak into
+// every later read.
+const empty = (): Db => ({ accounts: [], habits: [], entries: [], subtasks: [], exercises: [] });
 
 function read(): Db {
-  if (typeof window === "undefined") return EMPTY;
+  if (typeof window === "undefined") return empty();
   try {
     const raw = window.localStorage.getItem(KEY);
-    return raw ? { ...EMPTY, ...(JSON.parse(raw) as Db) } : { ...EMPTY };
+    return raw ? { ...empty(), ...(JSON.parse(raw) as Db) } : empty();
   } catch {
-    return { ...EMPTY };
+    return empty();
   }
 }
 
@@ -130,10 +136,11 @@ export const localStore: HabitStore = {
     const userId = currentUserId();
     return read()
       .habits.filter((h) => h.user_id === userId && h.is_active)
-      .sort((a, b) => a.position - b.position);
+      .sort((a, b) => a.position - b.position)
+      .map(normalizeHabit);
   },
 
-  async createHabit(name, color: string, imagePath: string | null = null) {
+  async createHabit(name, color: string, imagePath: string | null = null, settings = DEFAULT_SETTINGS) {
     const userId = currentUserId();
     const db = read();
     const mine = db.habits.filter((h) => h.user_id === userId);
@@ -145,12 +152,13 @@ export const localStore: HabitStore = {
       image_path: imagePath,
       position: mine.reduce((max, h) => Math.max(max, h.position), -1) + 1,
       is_active: true,
+      ...settings,
       created_at: now(),
       updated_at: now(),
     };
     db.habits.push(habit);
     write(db);
-    return habit;
+    return normalizeHabit(habit);
   },
 
   async renameHabit(id, name) {
@@ -180,6 +188,16 @@ export const localStore: HabitStore = {
     if (!habit) throw new StoreError("That habit no longer exists.");
     habit.image_path = path;
     habit.updated_at = now();
+    write(db);
+  },
+
+  async updateHabitSettings(id, settings) {
+    const userId = currentUserId();
+    const db = read();
+    const habit = db.habits.find((h) => h.id === id && h.user_id === userId);
+    if (!habit) throw new StoreError("That habit no longer exists.");
+    const { schedule, weekdays, tracking, target, unit } = settings;
+    Object.assign(habit, { schedule, weekdays, tracking, target, unit, updated_at: now() });
     write(db);
   },
 
@@ -303,6 +321,48 @@ export const localStore: HabitStore = {
     db.entries = db.entries.filter(
       (e) => !(e.user_id === userId && e.habit_id === habitId && e.date === date),
     );
+    write(db);
+  },
+
+  async listExercises() {
+    const userId = currentUserId();
+    return read()
+      .exercises.filter((e) => e.user_id === userId)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  },
+
+  async createExercise(name) {
+    const userId = currentUserId();
+    const db = read();
+    const clean = name.trim();
+    const existing = db.exercises.find(
+      (e) => e.user_id === userId && exerciseKey(e.name) === exerciseKey(clean),
+    );
+    if (existing) return existing;
+    const exercise: Exercise = {
+      id: crypto.randomUUID(),
+      user_id: userId,
+      name: clean,
+      created_at: now(),
+      updated_at: now(),
+    };
+    db.exercises.push(exercise);
+    write(db);
+    return exercise;
+  },
+
+  async renameExercise(id, name) {
+    const userId = currentUserId();
+    const db = read();
+    const exercise = db.exercises.find((e) => e.id === id && e.user_id === userId);
+    if (!exercise) throw new StoreError("That exercise no longer exists.");
+    const clean = name.trim();
+    const clash = db.exercises.some(
+      (e) => e.id !== id && e.user_id === userId && exerciseKey(e.name) === exerciseKey(clean),
+    );
+    if (clash) throw new StoreError("You already have an exercise with that name.");
+    exercise.name = clean;
+    exercise.updated_at = now();
     write(db);
   },
 

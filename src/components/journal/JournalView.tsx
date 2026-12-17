@@ -3,62 +3,103 @@
 import { useMemo, useState } from "react";
 import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { NoteMarkdown } from "@/components/entries/NoteMarkdown";
-import { entryPhotoPaths, type Habit, type HabitEntry } from "@/lib/data";
+import { entryPhotoPaths, type Habit, type HabitEntry, type Subtask } from "@/lib/data";
 import { HabitBadge } from "@/components/habits/HabitBadge";
+import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
+import { workoutSummary } from "@/lib/workout";
+import { formatAmount } from "@/lib/schedule";
 
 export type JournalEntry = HabitEntry & {
   habitName: string;
   habitColor: string;
   habitImage: string | null;
+  /** What the habit counts in, e.g. "questions". */
+  habitUnit: string | null;
+  /** One summary line per split of a workout entry; empty until the workout log exists. */
+  workoutLines: string[];
 };
 
-/** An entry worth reading has something to read: a note or a photo. */
+/** An entry worth reading has something to read: a note, a photo or a logged workout. */
 export function hasContent(entry: HabitEntry): boolean {
-  return Boolean(entry.note?.trim()) || entryPhotoPaths(entry).length > 0;
+  return (
+    Boolean(entry.note?.trim()) || entryPhotoPaths(entry).length > 0 || entry.workout.length > 0
+  );
+}
+
+/**
+ * Whether the card has anything to show once built. `hasContent` can be true
+ * for sets filed under a split that was deleted since: they are kept, but no
+ * summary line is written for them, so the card would be a bare header.
+ */
+export function showsCard(item: JournalEntry): boolean {
+  return (
+    Boolean(item.note?.trim()) || entryPhotoPaths(item).length > 0 || item.workoutLines.length > 0
+  );
+}
+
+/** An entry as a card shows it: with its habit's name, colour, picture and unit. */
+export function toJournalEntry(entry: HabitEntry, habit: Habit): JournalEntry {
+  return {
+    ...entry,
+    // A number left from an earlier amount setting stays stored, but unseen.
+    amount: habit.tracking === "amount" ? entry.amount : null,
+    habitName: habit.name,
+    habitColor: habit.color,
+    habitImage: habit.image_path,
+    habitUnit: habit.unit,
+    workoutLines: [],
+  };
+}
+
+/** "4 questions", or null when there is no amount to show. */
+export function amountText(entry: JournalEntry): string | null {
+  if (entry.amount === null || entry.amount <= 0) return null;
+  return [formatAmount(entry.amount), entry.habitUnit].filter(Boolean).join(" ");
 }
 
 export function JournalView({
   habits,
   entries,
+  subtasksByHabit,
   onOpenEntry,
 }: {
   habits: Habit[];
   entries: HabitEntry[];
+  subtasksByHabit: Record<string, Subtask[]>;
   onOpenEntry: (habitId: string, date: ISODate) => void;
 }) {
   const [habitFilter, setHabitFilter] = useState<string>("all");
 
   const grouped = useMemo(() => {
-    const names = new Map(habits.map((h) => [h.id, h.name]));
-    const colors = new Map(habits.map((h) => [h.id, h.color as string]));
-    const images = new Map(habits.map((h) => [h.id, h.image_path]));
+    const byId = new Map(habits.map((h) => [h.id, h]));
     const relevant = entries
       .filter((entry) => hasContent(entry) || entry.completed)
       .filter((entry) => habitFilter === "all" || entry.habit_id === habitFilter)
-      .filter((entry) => names.has(entry.habit_id))
       .sort((a, b) => b.date.localeCompare(a.date));
 
     // Written entries get a card. Bare completions collapse into one line so a
     // productive day doesn't bury the days that were actually written about.
     const byDate = new Map<ISODate, { written: JournalEntry[]; alsoDone: string[] }>();
     for (const entry of relevant) {
+      const habit = byId.get(entry.habit_id);
+      if (!habit) continue;
+      const item = {
+        ...toJournalEntry(entry, habit),
+        workoutLines: workoutSummary(entry, subtasksByHabit[entry.habit_id] ?? [], entries),
+      };
+      // Sets of a deleted split alone make no card and no "Completed" line.
+      if (!showsCard(item) && !entry.completed) continue;
       const day = byDate.get(entry.date) ?? { written: [], alsoDone: [] };
-      const habitName = names.get(entry.habit_id) ?? "";
-      const habitColorKey = colors.get(entry.habit_id) ?? "";
-      if (hasContent(entry)) {
-        day.written.push({
-          ...entry,
-          habitName,
-          habitColor: habitColorKey,
-          habitImage: images.get(entry.habit_id) ?? null,
-        });
+      if (showsCard(item)) day.written.push(item);
+      else {
+        const amount = amountText(item);
+        day.alsoDone.push(amount ? `${item.habitName} (${amount})` : item.habitName);
       }
-      else day.alsoDone.push(habitName);
       byDate.set(entry.date, day);
     }
     return [...byDate.entries()];
-  }, [entries, habitFilter, habits]);
+  }, [entries, habitFilter, habits, subtasksByHabit]);
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
@@ -132,6 +173,7 @@ export function JournalCard({
   compact?: boolean;
 }) {
   const photos = entryPhotoPaths(entry);
+  const amount = amountText(entry);
 
   return (
     <button
@@ -148,6 +190,23 @@ export function JournalCard({
           {entry.completed ? "Completed" : "Logged"}
         </span>
       </div>
+
+      {amount && (
+        <p
+          className="tabular mt-1.5 text-[15px] font-semibold"
+          style={{ color: habitColor(entry.habitColor) }}
+        >
+          {amount}
+        </p>
+      )}
+
+      {entry.workoutLines.length > 0 && (
+        <ul className="tabular mt-2 space-y-0.5 text-[14px] text-ink-soft">
+          {entry.workoutLines.map((line, index) => (
+            <li key={index}>{line}</li>
+          ))}
+        </ul>
+      )}
 
       {photos.length > 0 && (
         // One photo fills the card; several tile, so a day with a dozen shots

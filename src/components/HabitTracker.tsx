@@ -8,17 +8,21 @@ import { EntryDialog, type EntryTarget } from "@/components/entries/EntryDialog"
 import { EmptyState } from "@/components/habits/EmptyState";
 import { HabitManager } from "@/components/habits/HabitManager";
 import { JournalView } from "@/components/journal/JournalView";
+import { LiftsView } from "@/components/lifts/LiftsView";
 import { GridSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
-import type { ViewKey } from "@/components/ui/ViewSwitcher";
+import { VIEWS, type ViewKey } from "@/components/ui/ViewSwitcher";
+import { TodayView } from "@/components/today/TodayView";
 import { WeeklyView } from "@/components/weekly/WeeklyView";
-import { isDemoBackend, store, type SessionUser } from "@/lib/data";
+import { isDemoBackend, store, type Habit, type SessionUser } from "@/lib/data";
 import {
   addDays,
   addMonths,
   dateRange,
   daysBetween,
+  formatLongDate,
   formatMonth,
+  formatShortDate,
   formatWeekRange,
   monthDays,
   monthStart,
@@ -28,6 +32,7 @@ import {
   type ISODate,
 } from "@/lib/dates";
 import { useHabitData } from "@/lib/hooks/useHabitData";
+import { describeQuick, type QuickChange } from "@/lib/quick";
 import { useSettings } from "@/lib/store/settings";
 
 // The grid is one continuous stream of days. It opens on a window around today
@@ -38,13 +43,27 @@ const INITIAL_FORWARD = 40;
 const CHUNK = 60;
 const MAX_DAYS = 900;
 
+// Lifts is on offer only while some habit tracks workouts. A saved tab that is
+// hidden, or no longer exists, falls back to the first tab that is on offer.
+const LIFTS_HIDDEN: readonly ViewKey[] = ["lifts"];
+const NONE_HIDDEN: readonly ViewKey[] = [];
+
+function visibleView(saved: ViewKey, hidden: readonly ViewKey[]): ViewKey {
+  if (VIEWS.includes(saved) && !hidden.includes(saved)) return saved;
+  return VIEWS.find((view) => !hidden.includes(view)) ?? "grid";
+}
+
 export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSignedOut: () => void }) {
-  const { notify } = useToast();
+  const { notify, dismiss } = useToast();
   const onError = useCallback((message: string) => notify(message, "error"), [notify]);
   const data = useHabitData(onError);
-  const { gridMode, setGridMode } = useSettings();
+  const { gridMode, setGridMode, view: savedView, setView } = useSettings();
+  // A saved "lifts" shows Today while no habit tracks workouts. The saved value
+  // stays, so the tab returns with the first workout habit.
+  const hasWorkouts = data.habits.some((h) => h.tracking === "workout");
+  const hiddenViews = hasWorkouts ? NONE_HIDDEN : LIFTS_HIDDEN;
+  const view = visibleView(savedView, hiddenViews);
 
-  const [view, setView] = useState<ViewKey>("grid");
   const [target, setTarget] = useState<EntryTarget | null>(null);
   const [managerOpen, setManagerOpen] = useState(false);
 
@@ -58,6 +77,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const gridApi = useRef<GridApi>(null);
 
   const [weekStartISO, setWeekStartISO] = useState(() => weekStart(today()));
+  // The day the Today view shows; its header arrows step one day.
+  const [dayISO, setDayISO] = useState<ISODate>(() => today());
 
   const days = useMemo(() => dateRange(range.from, range.to), [range]);
 
@@ -96,27 +117,60 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   }, []);
 
   const openCell = useCallback(
-    (habitId: string, date: string) => {
+    (habitId: string, date: ISODate, focus?: string) => {
       const habit = data.habits.find((h) => h.id === habitId);
       if (!habit) {
         notify("That habit no longer exists.", "error");
         return;
       }
-      setTarget({ habit, date });
+      setTarget({ habit, date, focus });
     },
     [data.habits, notify],
   );
 
+  // Today-view and one-tap changes save at once and offer Undo for a few
+  // seconds. Undo puts back the entry exactly as it was before the tap.
+  // Each Undo restores the entry as it was before its own tap, so an older Undo
+  // would also wipe later taps on the same day. Keep one Undo toast per day.
+  const undoToasts = useRef(new Map<string, number>());
+  const { quickSave, restoreEntry, subtasksByHabit } = data;
+  const handleQuick = useCallback(
+    async (habit: Habit, date: ISODate, change: QuickChange) => {
+      const { ok, previous } = await quickSave(habit, date, change);
+      if (!ok) return;
+      const message = describeQuick(habit, previous, subtasksByHabit[habit.id] ?? [], change);
+      const slot = `${habit.id}:${date}`;
+      const older = undoToasts.current.get(slot);
+      if (older !== undefined) dismiss(older);
+      const id = notify(date === today() ? message : `${message} · ${formatShortDate(date)}`, "info", {
+        label: "Undo",
+        onClick: () => {
+          if (undoToasts.current.get(slot) === id) undoToasts.current.delete(slot);
+          void restoreEntry(habit.id, date, previous);
+        },
+      });
+      undoToasts.current.set(slot, id);
+    },
+    [dismiss, notify, quickSave, restoreEntry, subtasksByHabit],
+  );
+
+  const isDayView = view === "today";
   const isWeekly = view === "weekly";
   const isGridLike = view === "grid" || view === "consistency";
   const periodLabel =
-    view === "journal"
+    view === "journal" || view === "lifts"
       ? null
-      : isWeekly
-        ? formatWeekRange(weekStartISO)
-        : formatMonth(anchorYear, anchorMonth);
+      : isDayView
+        ? formatLongDate(dayISO)
+        : isWeekly
+          ? formatWeekRange(weekStartISO)
+          : formatMonth(anchorYear, anchorMonth);
 
   const step = (delta: -1 | 1) => {
+    if (isDayView) {
+      setDayISO((current) => addDays(current, delta));
+      return;
+    }
     if (isWeekly) {
       setWeekStartISO((current) => addDays(current, delta * 7));
       return;
@@ -130,6 +184,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   /** The "drifted while sliding" escape hatch — lands today mid-screen. */
   const goToToday = () => {
     const now = today();
+    setDayISO(now);
     setWeekStartISO(weekStart(now));
     if (view === "grid") goToDate(now, "center");
     else setAnchor(startOfMonth(now));
@@ -150,13 +205,18 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     }
   };
 
-  // Land on the current month the first time the grid has something to show.
+  // Land on today each time the grid opens with something to show. It remounts
+  // at scrollLeft 0 whenever you come back to it from another tab.
   const didInitialScroll = useRef(false);
   useEffect(() => {
+    if (view !== "grid") {
+      didInitialScroll.current = false;
+      return;
+    }
     if (didInitialScroll.current || data.loading || data.habits.length === 0) return;
     didInitialScroll.current = true;
     requestAnimationFrame(() => gridApi.current?.scrollToDate(today(), "auto", "center"));
-  }, [data.loading, data.habits.length]);
+  }, [view, data.loading, data.habits.length]);
 
   const noHabits = !data.loading && data.habits.length === 0;
 
@@ -165,6 +225,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
       <CalendarHeader
         view={view}
         onViewChange={setView}
+        hiddenViews={hiddenViews}
         periodLabel={periodLabel}
         showMonthSelector={isGridLike}
         year={anchorYear}
@@ -174,8 +235,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         onNext={() => step(1)}
         onToday={goToToday}
         todayLabel="Today"
-        prevLabel={isWeekly ? "Previous week" : "Previous month"}
-        nextLabel={isWeekly ? "Next week" : "Next month"}
+        prevLabel={isDayView ? "Previous day" : isWeekly ? "Previous week" : "Previous month"}
+        nextLabel={isDayView ? "Next day" : isWeekly ? "Next week" : "Next month"}
         gridMode={view === "grid" ? gridMode : null}
         onGridModeChange={setGridMode}
         onManageHabits={() => setManagerOpen(true)}
@@ -200,6 +261,17 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
               onSeeded={() => void data.reload()}
             />
           </div>
+        ) : view === "today" ? (
+          <div className="h-full overflow-auto quiet-scroll">
+            <TodayView
+              habits={data.habits}
+              dateISO={dayISO}
+              entryMap={data.entryMap}
+              subtasksByHabit={data.subtasksByHabit}
+              onQuick={handleQuick}
+              onOpen={openCell}
+            />
+          </div>
         ) : view === "grid" ? (
           <CalendarGrid
             ref={gridApi}
@@ -209,13 +281,19 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
             subtasksByHabit={data.subtasksByHabit}
             mode={gridMode}
             onOpenCell={openCell}
+            onQuick={handleQuick}
             onVisibleDateChange={setAnchor}
             onNeedMore={growRange}
           />
         ) : (
           <div className="h-full overflow-auto quiet-scroll">
             {view === "journal" ? (
-              <JournalView habits={data.habits} entries={data.entryList} onOpenEntry={openCell} />
+              <JournalView
+                habits={data.habits}
+                entries={data.entryList}
+                subtasksByHabit={data.subtasksByHabit}
+                onOpenEntry={openCell}
+              />
             ) : view === "weekly" ? (
               <WeeklyView
                 habits={data.habits}
@@ -223,6 +301,14 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
                 entryMap={data.entryMap}
                 subtasksByHabit={data.subtasksByHabit}
                 onOpenCell={openCell}
+              />
+            ) : view === "lifts" ? (
+              <LiftsView
+                habits={data.habits}
+                subtasksByHabit={data.subtasksByHabit}
+                entries={data.entryList}
+                exercises={data.exercises}
+                onRename={data.renameExercise}
               />
             ) : (
               <ConsistencyView
@@ -244,6 +330,9 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
           target={target}
           entry={data.getEntry(target.habit.id, target.date)}
           subtasks={data.subtasksByHabit[target.habit.id] ?? []}
+          history={data.entryList}
+          exercises={data.exercises}
+          onCreateExercise={data.addExercise}
           onClose={() => setTarget(null)}
           onSave={data.saveEntry}
           onDelete={data.removeEntry}
@@ -258,6 +347,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         onAdd={data.addHabit}
         onRename={data.renameHabit}
         onRecolor={data.recolorHabit}
+        onUpdateSettings={data.updateHabitSettings}
         onSetHabitImage={data.setHabitImage}
         onDelete={data.deleteHabit}
         onMove={data.moveHabit}

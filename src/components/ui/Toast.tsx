@@ -2,11 +2,15 @@
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 
-type ToastTone = "info" | "error" | "success";
-type Toast = { id: number; message: string; tone: ToastTone };
+export type ToastTone = "info" | "error" | "success";
+export type ToastAction = { label: string; onClick: () => void };
+type Toast = { id: number; message: string; tone: ToastTone; action?: ToastAction };
 
 const ToastContext = createContext<{
-  notify: (message: string, tone?: ToastTone) => void;
+  /** Returns the new toast's id, for `dismiss`. */
+  notify: (message: string, tone?: ToastTone, action?: ToastAction) => number;
+  /** Removes a toast early. An id that is already gone is ignored. */
+  dismiss: (id: number) => void;
 } | null>(null);
 
 export function useToast() {
@@ -25,15 +29,22 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(1);
 
-  const notify = useCallback((message: string, tone: ToastTone = "info") => {
-    const id = nextId.current++;
-    setToasts((current) => [...current, { id, message, tone }]);
-    window.setTimeout(() => {
-      setToasts((current) => current.filter((t) => t.id !== id));
-    }, 4500);
+  const dismiss = useCallback((id: number) => {
+    setToasts((current) => current.filter((t) => t.id !== id));
   }, []);
 
-  const value = useMemo(() => ({ notify }), [notify]);
+  const notify = useCallback(
+    (message: string, tone: ToastTone = "info", action?: ToastAction) => {
+      const id = nextId.current++;
+      setToasts((current) => [...current, { id, message, tone, action }]);
+      // An Undo needs a moment longer to reach for than a plain notice.
+      window.setTimeout(() => dismiss(id), action ? 5000 : 4500);
+      return id;
+    },
+    [dismiss],
+  );
+
+  const value = useMemo(() => ({ notify, dismiss }), [notify, dismiss]);
 
   return (
     <ToastContext.Provider value={value}>
@@ -46,9 +57,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`anim-rise pointer-events-auto max-w-sm rounded-md border px-3.5 py-2.5 text-[14px] shadow-[0_2px_10px_rgba(38,35,31,0.07)] ${toneStyles[toast.tone]}`}
+            className={`anim-rise pointer-events-auto flex max-w-sm items-center gap-3 rounded-md border px-3.5 py-2.5 text-[14px] shadow-[0_2px_10px_rgba(38,35,31,0.07)] ${toneStyles[toast.tone]}`}
           >
-            {toast.message}
+            <span>{toast.message}</span>
+            {toast.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  toast.action?.onClick();
+                  dismiss(toast.id);
+                }}
+                className="-my-1 -mr-1.5 ml-auto shrink-0 rounded-sm px-2 py-1 text-[13.5px] font-semibold text-accent-strong transition-colors duration-150 hover:bg-sunken"
+              >
+                {toast.action.label}
+              </button>
+            )}
           </div>
         ))}
       </div>

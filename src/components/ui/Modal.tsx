@@ -32,6 +32,9 @@ export function Modal({
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        // An open combobox closes its own list first; the next Escape gets here.
+        const target = event.target as Element | null;
+        if (target?.closest?.('[role="combobox"][aria-expanded="true"]')) return;
         event.stopPropagation();
         onClose();
         return;
