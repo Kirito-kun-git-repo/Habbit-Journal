@@ -7,7 +7,14 @@
  * over plain data; nothing here touches a store.
  */
 import { MAX_WEIGHT, normalizeSet } from "@/lib/data/normalize";
-import type { HabitEntry, Subtask, WorkoutBlock, WorkoutSet } from "@/lib/data/types";
+import type {
+  Exercise,
+  Habit,
+  HabitEntry,
+  Subtask,
+  WorkoutBlock,
+  WorkoutSet,
+} from "@/lib/data/types";
 import type { ISODate } from "@/lib/dates";
 
 /** One exercise's sets on one day, with where they were logged. */
@@ -319,4 +326,131 @@ export function workoutForSave(
   const visible = draft.filter((block) => groups.includes(block.subtaskId));
   const hidden = saved.filter((block) => !isShownBlock(block, subtasks));
   return [...blocksFromDraft(visible), ...hidden];
+}
+
+// --- Lifts view ---------------------------------------------------------------
+
+export type LiftPoint = { date: ISODate; top: number; volume: number; bodyweight: boolean };
+
+/**
+ * One chart point per session date, oldest first. Two blocks of the same
+ * exercise on one day (two splits, or two habits) are one session here. A day
+ * with any weighted set charts kilograms. A bodyweight-only day charts reps.
+ */
+export function liftPoints(
+  entries: HabitEntry[],
+  exerciseId: string,
+  since: ISODate | null,
+): LiftPoint[] {
+  const byDate = new Map<ISODate, WorkoutSet[]>();
+  for (const session of exerciseHistory(entries, exerciseId)) {
+    if (since !== null && session.date < since) continue;
+    byDate.set(session.date, [...(byDate.get(session.date) ?? []), ...session.sets]);
+  }
+  return [...byDate].map(([date, sets]) => {
+    const stats = sessionStats(sets);
+    return stats.topWeight !== null
+      ? { date, top: stats.topWeight, volume: stats.volume, bodyweight: false }
+      : { date, top: stats.topReps, volume: stats.totalReps, bodyweight: true };
+  });
+}
+
+export type PersonalBest = {
+  exerciseId: string;
+  weight: number | null;
+  bodyweightReps: number | null;
+  /** The first date the record was reached. A later tie doesn't move it. */
+  date: ISODate;
+};
+
+/** Every exercise with history, sorted by name, with its all-time best. */
+export function personalBests(entries: HabitEntry[], exercises: Exercise[]): PersonalBest[] {
+  const bests: PersonalBest[] = [];
+  for (const exercise of [...exercises].sort((a, b) => a.name.localeCompare(b.name))) {
+    const history = exerciseHistory(entries, exercise.id);
+    if (history.length === 0) continue;
+    const best = bestOf(history.flatMap((session) => session.sets));
+    const reached = history.find((session) =>
+      session.sets.some((set) =>
+        best.weight !== null
+          ? set.weight === best.weight
+          : set.weight === null && set.reps === best.bodyweightReps,
+      ),
+    );
+    bests.push({
+      exerciseId: exercise.id,
+      weight: best.weight,
+      bodyweightReps: best.bodyweightReps,
+      date: (reached ?? history[0]).date,
+    });
+  }
+  return bests;
+}
+
+/** What the Lifts view calls a split: its own name, else its habit's. */
+export function splitName(
+  habits: Habit[],
+  subtasksByHabit: Record<string, Subtask[]>,
+  habitId: string,
+  subtaskId: string | null,
+): string {
+  const split = subtasksByHabit[habitId]?.find((s) => s.id === subtaskId);
+  return split?.name ?? habits.find((h) => h.id === habitId)?.name ?? "Other";
+}
+
+export type LiftItem = { exercise: Exercise; best: PersonalBest; last: Session };
+export type LiftGroup = {
+  /** `habitId|subtaskId`, with an empty subtask part for a habit-level group. */
+  key: string;
+  label: string;
+  items: LiftItem[];
+};
+
+/**
+ * The Lifts list: exercises with history, grouped under the split each was
+ * last logged in. Groups follow habit order, then split order. Exercises whose
+ * split has since been deleted fall into a group named after the habit, after
+ * its live splits. Items sort by name.
+ */
+export function liftGroups(
+  entries: HabitEntry[],
+  exercises: Exercise[],
+  habits: Habit[],
+  subtasksByHabit: Record<string, Subtask[]>,
+): LiftGroup[] {
+  type RankedGroup = LiftGroup & { habitRank: number; splitRank: number };
+  const bests = new Map(personalBests(entries, exercises).map((best) => [best.exerciseId, best]));
+  const groups = new Map<string, RankedGroup>();
+
+  for (const exercise of exercises) {
+    const best = bests.get(exercise.id);
+    if (!best) continue;
+    const history = exerciseHistory(entries, exercise.id);
+    const last = history[history.length - 1];
+    const splits = subtasksByHabit[last.habitId] ?? [];
+    const splitIndex = splits.findIndex((s) => s.id === last.subtaskId);
+    const habitIndex = habits.findIndex((h) => h.id === last.habitId);
+    const key = `${last.habitId}|${splitIndex >= 0 ? last.subtaskId : ""}`;
+
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        key,
+        label: splitName(habits, subtasksByHabit, last.habitId, last.subtaskId),
+        items: [],
+        habitRank: habitIndex >= 0 ? habitIndex : habits.length,
+        splitRank: splitIndex >= 0 ? splitIndex : splits.length,
+      };
+      groups.set(key, group);
+    }
+    group.items.push({ exercise, best, last });
+  }
+
+  return [...groups.values()]
+    .sort((a, b) => a.habitRank - b.habitRank || a.splitRank - b.splitRank)
+    .map(({ key, label, items }) => ({
+      key,
+      label,
+      items: items.sort((a, b) => a.exercise.name.localeCompare(b.exercise.name)),
+    }));
 }
