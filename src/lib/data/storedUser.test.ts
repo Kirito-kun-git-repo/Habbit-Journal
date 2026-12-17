@@ -1,4 +1,4 @@
-import { GoTrueClient } from "@supabase/auth-js";
+import { GoTrueClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import { readStoredUser } from "./supabaseStore";
 
@@ -70,6 +70,7 @@ describe("readStoredUser", () => {
     const { client, storage } = newClient();
     storage.items.set(KEY, "{not json");
     expect(await readStoredUser(client)).toBeNull();
+    expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
   });
 });

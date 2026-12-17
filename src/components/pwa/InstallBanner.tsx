@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { IosInstallSheet } from "@/components/pwa/IosInstallSheet";
 import { Button } from "@/components/ui/Button";
 import { CloseIcon } from "@/components/ui/icons";
@@ -8,18 +8,26 @@ import { useInstall } from "@/lib/hooks/useInstall";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 
 /**
- * A one-time card at the top of Today on a phone, from the third day the app
+ * A one-time card at the end of Today on a phone, from the third day the app
  * is opened. ✕ puts it away for good, and so does using it once; the More
- * sheet keeps its Install row.
+ * sheet keeps its Install row. It sits last because Chrome may fire
+ * `beforeinstallprompt` after the list has rendered: a card above the rows
+ * would push them down under a finger that is about to tick one.
  */
 export function InstallBanner() {
   const isPhone = useIsPhone();
   const { platform, banner, prompt, dismissBanner } = useInstall();
   const [steps, setSteps] = useState(false);
+  const area = useRef<HTMLDivElement>(null);
+  // The card is gone after this, so focus moves to Today's first heading, not <body>.
+  const dismiss = useCallback(() => {
+    dismissBanner();
+    area.current?.parentElement?.querySelector<HTMLElement>("h3")?.focus();
+  }, [dismissBanner]);
   const closeSteps = useCallback(() => {
     setSteps(false);
-    dismissBanner();
-  }, [dismissBanner]);
+    dismiss();
+  }, [dismiss]);
 
   const install = async () => {
     if (platform === "ios") {
@@ -35,7 +43,7 @@ export function InstallBanner() {
       {isPhone && banner && (
         <section
           aria-label="Install the app"
-          className="mb-5 flex items-center gap-2 rounded-sm border border-accent-soft bg-accent-tint py-1.5 pl-3.5 pr-1.5"
+          className="mt-8 flex items-center gap-2 rounded-sm border border-accent-soft bg-accent-tint py-1.5 pl-3.5 pr-1.5"
         >
           <p className="min-w-0 flex-1 text-[14px] leading-snug text-ink">
             <span className="font-semibold">Install Habit Journal</span> — open it from your home
@@ -47,7 +55,7 @@ export function InstallBanner() {
           <button
             type="button"
             aria-label="Dismiss"
-            onClick={dismissBanner}
+            onClick={dismiss}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink"
           >
             <CloseIcon className="h-[18px] w-[18px]" />
@@ -55,7 +63,7 @@ export function InstallBanner() {
         </section>
       )}
       {/* The sheet renders inside Today's swipe area: a swipe on it must not change the day. */}
-      <div data-no-swipe>
+      <div ref={area} data-no-swipe>
         <IosInstallSheet open={steps} onClose={closeSteps} />
       </div>
     </>

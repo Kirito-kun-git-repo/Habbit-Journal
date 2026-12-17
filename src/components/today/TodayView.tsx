@@ -102,10 +102,11 @@ export function TodayView({
       {...swipe}
       className="mx-auto w-full max-w-2xl px-4 py-6 max-md:min-h-full max-md:[touch-action:pan-y_pinch-zoom] sm:px-6 sm:py-8"
     >
-      <InstallBanner />
       <section>
         <div className="flex items-baseline justify-between gap-4 pb-3">
-          <h3 className={HEADING}>{isToday ? "Due today" : "Due this day"}</h3>
+          <h3 tabIndex={-1} className={`${HEADING} outline-none`}>
+            {isToday ? "Due today" : "Due this day"}
+          </h3>
           <p className="tabular text-[14px] text-muted">
             {total.due === 0 ? (
               "Nothing due"
@@ -170,6 +171,7 @@ export function TodayView({
           )}
         </section>
       )}
+      <InstallBanner />
     </div>
   );
 }

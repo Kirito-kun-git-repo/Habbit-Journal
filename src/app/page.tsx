@@ -38,7 +38,7 @@ function SessionGate() {
         session = await store.getUser();
       } catch (error) {
         networkError = isNetworkError(error);
-        if (!networkError) console.error(error);
+        if (!networkError && navigator.onLine) console.error(error);
       }
       const cachedUser = session ? null : await store.getCachedUser().catch(() => null);
       if (cancelled) return;

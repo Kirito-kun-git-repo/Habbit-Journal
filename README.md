@@ -299,11 +299,14 @@ Habit Journal installs as an app: its own icon on the home screen, full
 screen, no browser bar. It is the same website. A manifest and a service
 worker make it installable.
 
-- **Android (Chrome)** — More → **Install app**. From the third day you open
-  the site, Today also shows a banner with **Install**. Chrome's own menu →
-  *Install app* works too.
+- **Android (Chrome)** — More → **Install app** (Look → **Install app** at
+  tablet width). From the third day you open the site, Today also shows a
+  banner at its end with **Install**. Chrome's own menu → *Install app* works
+  too.
 - **iPhone and iPad (Safari)** — Safari has no install prompt. More →
-  **Install app** shows the three taps: Share → *Add to Home Screen* → *Add*.
+  **Install app** (Look → **Install app** at tablet width) shows the three
+  taps: Share → *Add to Home Screen* → *Add*. On an iPhone, the same banner
+  shows from the third day, with **How** in place of **Install**.
 - **Desktop (Chrome, Edge)** — Look → **Install app**, or the install icon in
   the address bar.
 
@@ -313,14 +316,17 @@ it away for good. A visit counts once per day, so three reloads in a minute
 are one visit.
 
 **Offline, in this version.** The app opens with no network, because the
-service worker keeps the last page and its scripts. If the session cannot be
-checked, it shows "You're offline" with **Retry** instead of the sign-in
+service worker keeps the last page and its scripts. If you are signed in on
+this device and the session cannot be checked, it shows "You're offline" with **Retry** instead of the sign-in
 page, and it retries by itself when the network returns. While the app runs
 offline, a banner says changes won't save, and saves fail with their usual
 error toast. Offline logging with sync comes in the next piece.
 
 **Updates.** Every deploy serves a new `sw.js`, stamped with its version:
-`VERCEL_GIT_COMMIT_SHA` on Vercel, else `BUILD_ID`, else the build time.
+`VERCEL_DEPLOYMENT_ID` on Vercel, else `VERCEL_GIT_COMMIT_SHA`, else the
+`BUILD_ID` environment variable (for hosts other than Vercel), else the build
+time. Each Vercel deployment has its own id, so a redeploy of the same commit
+also shows the toast.
 The browser downloads the new worker in the background, and the app shows
 **New version ready** with **Reload**. That toast stays until you press
 Reload or ✕. Ignore it, and the new version starts the next time the app
@@ -337,8 +343,9 @@ The worker handles same-origin GET requests only:
 
 The worker registers only in production builds, so `npm run dev` never
 starts one. A worker from a production run stays in that browser for that
-origin. Unregister it in DevTools → Application → Service workers before you
-use `npm run dev` on the same port.
+origin. The dev build unregisters it on its first load. Reload once. If
+chunks still look stale, unregister it in DevTools → Application → Service
+workers.
 
 **Icons.** `src/app/icon.svg` and `scripts/icons/maskable.svg` are the
 sources. `npm run icons` renders `public/icons/*.png` and
@@ -380,8 +387,8 @@ An empty variable in the shell wins over the files.
 boundaries across months and years, the quick-tick merge and the untick rule,
 last session, PRs, volume and lift points, the normalizers that read old rows,
 the swipe rule, week pages, the rest-timer maths and store, haptics, the
-service worker's version line, the offline gate, the install rules and the
-update watch. The suite needs Node ^20.19 or >=22.12, because Vite 7, which
+service worker's version line, the manifest (`manifest.test.ts`), the
+saved-session read (`storedUser.test.ts`), the offline gate, the install rules and the update watch. The suite needs Node ^20.19 or >=22.12, because Vite 7, which
 Vitest runs on, needs it. The UI has no automated tests. Check it in demo mode
 in a browser, at desktop and phone width. Check the service worker on a
 production build (see *Phone app (PWA)*).

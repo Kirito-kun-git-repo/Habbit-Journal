@@ -103,7 +103,7 @@ type InstallState = {
 - **Look menu (desktop):** the same row, at the bottom.
 - **iOS steps sheet** (`src/components/pwa/IosInstallSheet.tsx`): "1. Tap the Share button (□↑) in Safari's
   toolbar. 2. Scroll and tap **Add to Home Screen**. 3. Tap **Add**." Close button.
-- **Today banner** (`src/components/pwa/InstallBanner.tsx`): a slim card at the top of Today when
+- **Today banner** (`src/components/pwa/InstallBanner.tsx`): a slim card at the end of Today (after the last section, so a late `beforeinstallprompt` never moves a row under a tap) when
   `shouldShowBanner`: "Install Habit Journal — open it from your home screen, full screen." with **Install**
   (or **How** on iOS) and a ✕ that sets `dismissed`. Not shown on desktop widths ≥ 768 px.
 
@@ -114,8 +114,8 @@ type InstallState = {
 - `export const dynamic = "force-static"`; returns the worker source as `application/javascript` with
   `Cache-Control: no-cache` and `Service-Worker-Allowed: /`.
 - The source starts with `const VERSION = "<build id>"`, where the build id is
-  `process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.BUILD_ID ?? <build timestamp>`. Every deploy therefore
-  produces a byte-different `sw.js`, which is how browsers detect an update.
+  `process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.BUILD_ID ?? <build timestamp>`.
+  Every Vercel deployment, including a redeploy of the same commit, therefore produces a byte-different `sw.js`, which is how browsers detect an update.
 - The worker body lives in `src/lib/pwa/swSource.ts` as a template string (plain JS, ~120 lines), so the
   route only concatenates the version line and the body.
 
