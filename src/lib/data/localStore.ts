@@ -7,8 +7,9 @@
  * This is a development/demo backend. Configure Supabase for anything real.
  */
 import type { ISODate } from "@/lib/dates";
-import { normalizeEntry } from "./normalize";
+import { normalizeEntry, normalizeHabit } from "./normalize";
 import {
+  DEFAULT_SETTINGS,
   StoreError,
   type EntryDraft,
   type Habit,
@@ -130,7 +131,8 @@ export const localStore: HabitStore = {
     const userId = currentUserId();
     return read()
       .habits.filter((h) => h.user_id === userId && h.is_active)
-      .sort((a, b) => a.position - b.position);
+      .sort((a, b) => a.position - b.position)
+      .map(normalizeHabit);
   },
 
   async createHabit(name, color: string, imagePath: string | null = null) {
@@ -145,12 +147,13 @@ export const localStore: HabitStore = {
       image_path: imagePath,
       position: mine.reduce((max, h) => Math.max(max, h.position), -1) + 1,
       is_active: true,
+      ...DEFAULT_SETTINGS,
       created_at: now(),
       updated_at: now(),
     };
     db.habits.push(habit);
     write(db);
-    return habit;
+    return normalizeHabit(habit);
   },
 
   async renameHabit(id, name) {

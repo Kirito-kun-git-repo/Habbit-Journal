@@ -1,5 +1,8 @@
 import type { ISODate } from "@/lib/dates";
 
+export type Schedule = "daily" | "weekly" | "weekdays";
+export type Tracking = "check" | "amount" | "workout";
+
 export type Habit = {
   id: string;
   user_id: string;
@@ -9,8 +12,28 @@ export type Habit = {
   color: string;
   /** Identifying picture for the habit itself, not a per-day photo. */
   image_path: string | null;
+  /** When the habit is due. */
+  schedule: Schedule;
+  /** Due days for `weekdays`: 0 = Monday … 6 = Sunday. */
+  weekdays: number[];
+  tracking: Tracking;
+  /** Per day for daily/weekday amounts; per week for weekly habits. */
+  target: number | null;
+  /** Label for amounts, e.g. "questions". */
+  unit: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type HabitSettings = Pick<Habit, "schedule" | "weekdays" | "tracking" | "target" | "unit">;
+
+/** How every habit behaved before schedules existed: due daily, one tick. */
+export const DEFAULT_SETTINGS: HabitSettings = {
+  schedule: "daily",
+  weekdays: [],
+  tracking: "check",
+  target: null,
+  unit: null,
 };
 
 export type Subtask = {
@@ -22,6 +45,18 @@ export type Subtask = {
   image_path: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type Exercise = { id: string; user_id: string; name: string; created_at: string; updated_at: string };
+
+/** kg; null = bodyweight. */
+export type WorkoutSet = { weight: number | null; reps: number };
+export type WorkoutBlock = {
+  /** The split; null when the habit has no subtasks. */
+  subtask_id: string | null;
+  exercise_id: string;
+  /** Only confirmed sets are ever stored. */
+  sets: WorkoutSet[];
 };
 
 /** Subtask id → the storage path of that subtask's photo for one day. */
@@ -38,6 +73,10 @@ export type HabitEntry = {
   /** Any number of photos for the day, in the order they were added. */
   photo_paths: string[];
   subtask_photos: SubtaskPhotos;
+  /** The number logged for an amount habit, e.g. 4 questions. */
+  amount: number | null;
+  /** Exercise blocks for a workout habit; [] for every other habit. */
+  workout: WorkoutBlock[];
   created_at: string;
   updated_at: string;
 };
@@ -50,6 +89,8 @@ export type EntryDraft = {
   note: string | null;
   photo_paths: string[];
   subtask_photos: SubtaskPhotos;
+  amount: number | null;
+  workout: WorkoutBlock[];
 };
 
 export type SessionUser = { id: string; email: string | null };

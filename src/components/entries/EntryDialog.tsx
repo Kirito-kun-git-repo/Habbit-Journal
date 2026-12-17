@@ -174,6 +174,9 @@ export function EntryDialog({
       note: trimmed ? trimmed : null,
       photo_paths: photos,
       subtask_photos: keptSubtaskPhotos,
+      // Carried through untouched until the dialog can edit them.
+      amount: entry?.amount ?? null,
+      workout: entry?.workout ?? [],
     });
     setSaving(false);
     if (!ok) return;

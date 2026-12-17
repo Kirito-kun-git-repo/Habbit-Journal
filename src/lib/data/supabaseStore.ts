@@ -1,6 +1,6 @@
 import { supabaseClient } from "@/lib/supabase/client";
 import type { ISODate } from "@/lib/dates";
-import { normalizeEntry } from "./normalize";
+import { normalizeEntry, normalizeHabit } from "./normalize";
 import {
   StoreError,
   type EntryDraft,
@@ -55,7 +55,7 @@ export const supabaseStore: HabitStore = {
       .eq("is_active", true)
       .order("position", { ascending: true });
     if (error) fail("Could not load habits", error);
-    return (data ?? []) as Habit[];
+    return ((data ?? []) as Habit[]).map(normalizeHabit);
   },
 
   async createHabit(name, color: string, imagePath: string | null = null) {
@@ -68,7 +68,7 @@ export const supabaseStore: HabitStore = {
       .select()
       .single();
     if (error || !data) fail("Could not add the habit", error);
-    return data as Habit;
+    return normalizeHabit(data as Habit);
   },
 
   async renameHabit(id, name) {

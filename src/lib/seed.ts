@@ -130,6 +130,8 @@ export async function seedDemoData(days = 38) {
         note: wantsNote ? noteOptions[Math.floor(rand(seed + 0.9) * noteOptions.length)] : null,
         photo_paths: photoPath ? [photoPath] : [],
         subtask_photos: {},
+        amount: null,
+        workout: [],
       });
     }
   }
