@@ -6,6 +6,7 @@ import {
   type EntryDraft,
   type Habit,
   type HabitEntry,
+  type HabitSettings,
   type HabitStore,
   type Subtask,
 } from "./types";
@@ -58,13 +59,14 @@ export const supabaseStore: HabitStore = {
     return ((data ?? []) as Habit[]).map(normalizeHabit);
   },
 
-  async createHabit(name, color: string, imagePath: string | null = null) {
+  async createHabit(name, color: string, imagePath: string | null = null, settings?: HabitSettings) {
     const userId = await requireUserId();
     const existing = await this.listHabits();
     const position = existing.reduce((max, h) => Math.max(max, h.position), -1) + 1;
     const { data, error } = await supabaseClient()
       .from("habits")
-      .insert({ user_id: userId, name, position, color, image_path: imagePath })
+      // Absent settings fall to the column defaults: a daily tick habit.
+      .insert({ user_id: userId, name, position, color, image_path: imagePath, ...settings })
       .select()
       .single();
     if (error || !data) fail("Could not add the habit", error);
@@ -87,6 +89,15 @@ export const supabaseStore: HabitStore = {
       .update({ image_path: path })
       .eq("id", id);
     if (error) fail("Could not update the habit image", error);
+  },
+
+  async updateHabitSettings(id, settings) {
+    const { schedule, weekdays, tracking, target, unit } = settings;
+    const { error } = await supabaseClient()
+      .from("habits")
+      .update({ schedule, weekdays, tracking, target, unit })
+      .eq("id", id);
+    if (error) fail("Could not save the habit settings", error);
   },
 
   async listSubtasks() {

@@ -7,6 +7,7 @@ import {
   type EntryDraft,
   type Habit,
   type HabitEntry,
+  type HabitSettings,
   type Subtask,
 } from "@/lib/data";
 import { nextColorForPosition } from "@/lib/colors";
@@ -160,12 +161,13 @@ export function useHabitData(onError: (message: string) => void) {
   );
 
   const addHabit = useCallback(
-    async (name: string, color?: string, imagePath?: string | null) => {
+    async (name: string, color?: string, imagePath?: string | null, settings?: HabitSettings) => {
       try {
         const habit = await store.createHabit(
           name.trim(),
           color ?? nextColorForPosition(habits.length),
           imagePath ?? null,
+          settings,
         );
         setHabits((current) => [...current, habit]);
         return habit;
@@ -186,6 +188,22 @@ export function useHabitData(onError: (message: string) => void) {
       } catch (error) {
         setHabits(previous);
         onError(errorMessage(error, "Could not change the colour."));
+      }
+    },
+    [habits, onError],
+  );
+
+  // Settings change how history is scored, never what is stored in it, so the
+  // optimistic update is the whole story: every view re-scores from `habits`.
+  const updateHabitSettings = useCallback(
+    async (id: string, settings: HabitSettings) => {
+      const previous = habits;
+      setHabits((current) => current.map((h) => (h.id === id ? { ...h, ...settings } : h)));
+      try {
+        await store.updateHabitSettings(id, settings);
+      } catch (error) {
+        setHabits(previous);
+        onError(errorMessage(error, "Could not save the habit settings."));
       }
     },
     [habits, onError],
@@ -347,6 +365,7 @@ export function useHabitData(onError: (message: string) => void) {
     addHabit,
     renameHabit,
     recolorHabit,
+    updateHabitSettings,
     setHabitImage,
     deleteHabit,
     moveHabit,

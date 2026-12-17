@@ -135,7 +135,7 @@ export const localStore: HabitStore = {
       .map(normalizeHabit);
   },
 
-  async createHabit(name, color: string, imagePath: string | null = null) {
+  async createHabit(name, color: string, imagePath: string | null = null, settings = DEFAULT_SETTINGS) {
     const userId = currentUserId();
     const db = read();
     const mine = db.habits.filter((h) => h.user_id === userId);
@@ -147,7 +147,7 @@ export const localStore: HabitStore = {
       image_path: imagePath,
       position: mine.reduce((max, h) => Math.max(max, h.position), -1) + 1,
       is_active: true,
-      ...DEFAULT_SETTINGS,
+      ...settings,
       created_at: now(),
       updated_at: now(),
     };
@@ -183,6 +183,16 @@ export const localStore: HabitStore = {
     if (!habit) throw new StoreError("That habit no longer exists.");
     habit.image_path = path;
     habit.updated_at = now();
+    write(db);
+  },
+
+  async updateHabitSettings(id, settings) {
+    const userId = currentUserId();
+    const db = read();
+    const habit = db.habits.find((h) => h.id === id && h.user_id === userId);
+    if (!habit) throw new StoreError("That habit no longer exists.");
+    const { schedule, weekdays, tracking, target, unit } = settings;
+    Object.assign(habit, { schedule, weekdays, tracking, target, unit, updated_at: now() });
     write(db);
   },
 

@@ -109,7 +109,15 @@ export interface HabitStore {
   signOut(): Promise<void>;
 
   listHabits(): Promise<Habit[]>;
-  createHabit(name: string, color: string, imagePath?: string | null): Promise<Habit>;
+  /** Without settings, the habit is due daily and takes a single tick. */
+  createHabit(
+    name: string,
+    color: string,
+    imagePath?: string | null,
+    settings?: HabitSettings,
+  ): Promise<Habit>;
+  /** Schedule, tracking, target and unit, saved together. History is re-scored, not rewritten. */
+  updateHabitSettings(id: string, settings: HabitSettings): Promise<void>;
   renameHabit(id: string, name: string): Promise<void>;
   recolorHabit(id: string, color: string): Promise<void>;
   setHabitImage(id: string, path: string | null): Promise<void>;
