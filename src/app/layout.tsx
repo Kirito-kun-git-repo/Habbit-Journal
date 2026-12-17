@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Courier_Prime, Inter, Lexend, Montserrat, Poppins } from "next/font/google";
+import { ServiceWorkerSetup } from "@/components/pwa/ServiceWorkerSetup";
 import { THEME_COLORS } from "@/lib/themeColors";
 import "./globals.css";
 
@@ -72,7 +73,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: NO_FLASH }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <ServiceWorkerSetup />
+      </body>
     </html>
   );
 }
