@@ -5,19 +5,41 @@ import { useEffect, useRef } from "react";
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
 
+export type ModalVariant = "drawer" | "full";
+
+// "drawer" is a bottom sheet below 640 px and a side drawer from 640 px.
+// "full" is a full-height sheet below 768 px (a phone) and the same side
+// drawer from 768 px. Its children own the scrolling: a header and a footer
+// that stay put around a body that scrolls.
+const LAYOUT: Record<ModalVariant, { frame: string; panel: string }> = {
+  drawer: {
+    frame: "fixed inset-0 z-50 flex items-end justify-center sm:items-stretch sm:justify-end",
+    panel:
+      "anim-rise relative flex max-h-[92vh] w-full flex-col overflow-y-auto rounded-t-md border border-line bg-surface shadow-[0_-4px_24px_rgba(38,35,31,0.1)] sm:anim-slide sm:max-h-none sm:h-full sm:w-[460px] sm:rounded-none sm:border-y-0 sm:border-r-0 sm:shadow-[-4px_0_24px_rgba(38,35,31,0.08)] quiet-scroll",
+  },
+  full: {
+    frame: "fixed inset-0 z-50 flex items-stretch justify-center md:justify-end",
+    panel:
+      "anim-rise relative flex h-[100dvh] w-full flex-col overflow-hidden bg-surface md:anim-slide md:h-full md:w-[460px] md:overflow-y-auto md:border-l md:border-line md:shadow-[-4px_0_24px_rgba(38,35,31,0.08)] quiet-scroll",
+  },
+};
+
 /**
- * A side drawer on desktop, a bottom sheet on mobile. Traps focus, restores it
+ * A side drawer on desktop and a bottom sheet on a narrow screen; with
+ * `variant="full"`, a full-height sheet on a phone. Traps focus, restores it
  * on close, and closes on Escape or backdrop click.
  */
 export function Modal({
   open,
   onClose,
   labelledBy,
+  variant = "drawer",
   children,
 }: {
   open: boolean;
   onClose: () => void;
   labelledBy: string;
+  variant?: ModalVariant;
   children: React.ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -68,8 +90,9 @@ export function Modal({
 
   if (!open) return null;
 
+  const layout = LAYOUT[variant];
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-stretch sm:justify-end">
+    <div className={layout.frame}>
       <div
         className="anim-fade absolute inset-0 bg-[rgba(38,35,31,0.28)]"
         onClick={onClose}
@@ -80,7 +103,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
-        className="anim-rise relative flex max-h-[92vh] w-full flex-col overflow-y-auto rounded-t-md border border-line bg-surface shadow-[0_-4px_24px_rgba(38,35,31,0.1)] sm:anim-slide sm:max-h-none sm:h-full sm:w-[460px] sm:rounded-none sm:border-y-0 sm:border-r-0 sm:shadow-[-4px_0_24px_rgba(38,35,31,0.08)] quiet-scroll"
+        className={layout.panel}
       >
         {children}
       </div>

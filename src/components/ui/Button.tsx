@@ -3,7 +3,7 @@
 import type { ButtonHTMLAttributes } from "react";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
-type Size = "sm" | "md";
+type Size = "sm" | "md" | "lg";
 
 const base =
   "inline-flex items-center justify-center gap-2 rounded-sm font-medium transition-colors duration-150 " +
@@ -19,6 +19,8 @@ const variants: Record<Variant, string> = {
 const sizes: Record<Size, string> = {
   sm: "h-8 px-2.5 text-[13.5px]",
   md: "h-9 px-3.5 text-[14.5px]",
+  // A phone's 44 px touch target.
+  lg: "h-11 px-4 text-[15px]",
 };
 
 export function Button({
