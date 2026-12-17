@@ -22,6 +22,10 @@ import { cellState, formatAmount, isOffDay, isWeekly, weekProgress } from "@/lib
 // and a 42 px week column. Nothing scrolls sideways.
 const PHONE_COLUMNS = "96px repeat(7, minmax(0, 1fr)) 42px";
 
+/** One line holds "15/15" in the 42 px week column; anything longer stacks. */
+const stackWeek = (week: { done: number; total: number }) =>
+  `${formatAmount(week.done)}/${formatAmount(week.total)}`.length > 5;
+
 export function WeeklyView({
   habits,
   weekStartISO,
@@ -170,7 +174,17 @@ export function WeeklyView({
                       {cell.kind === "check" ? (
                         <CheckIcon className="h-[18px] w-[18px]" style={{ color }} />
                       ) : cell.kind === "label" ? (
-                        <span className="tabular text-[12.5px] font-semibold" style={{ color }}>
+                        <span
+                          className={`tabular font-semibold ${
+                            // A 32 px column holds four digits at 11 px; five need a smaller step.
+                            !isPhone
+                              ? "text-[12.5px]"
+                              : (cell.label?.length ?? 0) > 4
+                                ? "text-[9.5px] tracking-tight"
+                                : "text-[11px]"
+                          }`}
+                          style={{ color }}
+                        >
                           {cell.label}
                         </span>
                       ) : cell.kind === "empty" && (weekly || off) ? null : (
@@ -196,12 +210,23 @@ export function WeeklyView({
                 >
                   {week && (
                     <>
-                      <span
-                        className={`tabular font-semibold ${isPhone ? "text-[12px]" : "text-[13px]"}`}
-                        style={{ color }}
-                      >
-                        {formatAmount(week.done)}/{formatAmount(week.total)}
-                      </span>
+                      {isPhone && stackWeek(week) ? (
+                        // "120/300" is wider than the 42 px column: done over total, like a fraction.
+                        <span
+                          className="tabular flex flex-col items-center text-[11px] font-semibold leading-[1.15]"
+                          style={{ color }}
+                        >
+                          <span>{formatAmount(week.done)}</span>
+                          <span className="border-t border-current">{formatAmount(week.total)}</span>
+                        </span>
+                      ) : (
+                        <span
+                          className={`tabular font-semibold ${isPhone ? "text-[12px]" : "text-[13px]"}`}
+                          style={{ color }}
+                        >
+                          {formatAmount(week.done)}/{formatAmount(week.total)}
+                        </span>
+                      )}
                       {/* 42 px holds "15/15" but not the tick beside it; done ≥ total says it. */}
                       {week.complete && !isPhone && (
                         <CheckIcon className="h-[15px] w-[15px]" style={{ color }} />
