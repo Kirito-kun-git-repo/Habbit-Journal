@@ -36,6 +36,7 @@ export function QuickPopover({
   onClose: () => void;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const flushAmount = useRef<(() => void) | null>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const placed = pos !== null;
   const color = habitColor(habit.color);
@@ -106,6 +107,7 @@ export function QuickPopover({
           unit={amountUnit(habit)}
           onQuick={onQuick}
           compact
+          flushRef={flushAmount}
         />
       ) : subtasks.length > 0 ? (
         <div className="flex flex-wrap gap-1.5">
@@ -131,6 +133,8 @@ export function QuickPopover({
       <button
         type="button"
         onClick={() => {
+          // Save a pending amount first, so the entry opens with it.
+          flushAmount.current?.();
           onClose();
           onOpen(habit.id, date);
         }}

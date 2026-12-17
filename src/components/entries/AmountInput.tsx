@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MinusIcon, PlusIcon } from "@/components/ui/icons";
+import { createDebouncer } from "@/lib/debounce";
 
 /** Never below zero, rounded to 2 dp: the only amounts the app stores. */
 function clampAmount(value: number): number {
@@ -94,7 +95,8 @@ export function AmountInput({
 
 /**
  * A local amount that saves itself after `delay` ms without a change, so five
- * taps on + send one write. A change still pending when the control goes away
+ * taps on + send one write. `flush` saves a pending change now, for a caller
+ * about to open the entry. A change still pending when the control goes away
  * is saved then, not lost. While nothing is pending, the value follows `saved`,
  * so an Undo or a save from elsewhere shows up here.
  */
@@ -102,39 +104,35 @@ export function useDebouncedAmount(
   saved: number,
   commit: (value: number) => void,
   delay = 600,
-): readonly [value: number, change: (value: number) => void] {
+): readonly [value: number, change: (value: number) => void, flush: () => void] {
   const [value, setValue] = useState(saved);
-  const pending = useRef<{ timer: number; value: number } | null>(null);
   const commitRef = useRef(commit);
   commitRef.current = commit;
+  const pendingRef = useRef(false);
+
+  const debouncer = useMemo(
+    () =>
+      createDebouncer<number>((next) => {
+        pendingRef.current = false;
+        commitRef.current(next);
+      }, delay),
+    [delay],
+  );
 
   useEffect(() => {
-    if (!pending.current) setValue(saved);
+    if (!pendingRef.current) setValue(saved);
   }, [saved]);
 
   const change = useCallback(
     (next: number) => {
       setValue(next);
-      if (pending.current) window.clearTimeout(pending.current.timer);
-      const timer = window.setTimeout(() => {
-        pending.current = null;
-        commitRef.current(next);
-      }, delay);
-      pending.current = { timer, value: next };
+      pendingRef.current = true;
+      debouncer.change(next);
     },
-    [delay],
+    [debouncer],
   );
 
-  useEffect(
-    () => () => {
-      const waiting = pending.current;
-      if (!waiting) return;
-      window.clearTimeout(waiting.timer);
-      pending.current = null;
-      commitRef.current(waiting.value);
-    },
-    [],
-  );
+  useEffect(() => () => debouncer.flush(), [debouncer]);
 
-  return [value, change] as const;
+  return [value, change, debouncer.flush] as const;
 }

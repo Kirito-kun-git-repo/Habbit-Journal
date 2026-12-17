@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { QuickAmount, QuickChip, amountUnit } from "@/components/entries/QuickControls";
 import { CheckIcon, ChevronRightIcon } from "@/components/ui/icons";
 import type { Habit, HabitEntry, Subtask } from "@/lib/data";
@@ -176,6 +176,12 @@ function DayCard({
   onOpen: OpenHandler;
 }) {
   const color = habitColor(habit.color);
+  const flushAmount = useRef<(() => void) | null>(null);
+  // Save a pending quick amount first, so the entry opens with it.
+  const open = (focus?: string) => {
+    flushAmount.current?.();
+    onOpen(habit.id, dateISO, focus);
+  };
   const progress = dayProgressFor(habit, entry, subtasks);
   const amount = habit.tracking === "amount";
   const chips = !amount && subtasks.length > 0;
@@ -184,7 +190,7 @@ function DayCard({
 
   return (
     <li
-      onClick={(event) => openFromCard(event, () => onOpen(habit.id, dateISO))}
+      onClick={(event) => openFromCard(event, () => open())}
       className={`${CARD} ${offDay ? "opacity-70" : ""}`}
     >
       <div className="flex items-center gap-3">
@@ -205,7 +211,7 @@ function DayCard({
         <div className="min-w-0 flex-1">
           <button
             type="button"
-            onClick={() => onOpen(habit.id, dateISO)}
+            onClick={() => open()}
             className="block max-w-full truncate text-left text-[15px] font-medium text-ink hover:underline"
           >
             {habit.name}
@@ -223,6 +229,7 @@ function DayCard({
             entry={entry}
             unit={amountUnit(habit)}
             onQuick={onQuick}
+            flushRef={flushAmount}
           />
         </div>
       )}
@@ -239,7 +246,7 @@ function DayCard({
           ))}
         </div>
       )}
-      <LogLinks habit={habit} dateISO={dateISO} entry={entry} subtasks={subtasks} onOpen={onOpen} />
+      <LogLinks habit={habit} entry={entry} subtasks={subtasks} onOpen={open} />
     </li>
   );
 }
@@ -263,6 +270,12 @@ function WeekCard({
   onOpen: OpenHandler;
 }) {
   const color = habitColor(habit.color);
+  const flushAmount = useRef<(() => void) | null>(null);
+  // Save a pending quick amount first, so the entry opens with it.
+  const open = (focus?: string) => {
+    flushAmount.current?.();
+    onOpen(habit.id, dateISO, focus);
+  };
   const start = weekStart(dateISO);
   const lookup = (date: ISODate) => entries?.[date];
   const week = weekProgress(habit, start, lookup, subtasks);
@@ -272,11 +285,11 @@ function WeekCard({
   const dayWord = isToday ? "today" : weekdayShort(dateISO);
 
   return (
-    <li onClick={(event) => openFromCard(event, () => onOpen(habit.id, dateISO))} className={CARD}>
+    <li onClick={(event) => openFromCard(event, () => open())} className={CARD}>
       <div className="flex items-baseline justify-between gap-3">
         <button
           type="button"
-          onClick={() => onOpen(habit.id, dateISO)}
+          onClick={() => open()}
           className="min-w-0 truncate text-left text-[15px] font-medium text-ink hover:underline"
         >
           {habit.name}
@@ -314,6 +327,7 @@ function WeekCard({
             entry={entry}
             unit={`${habit.unit ?? ""} ${dayWord}`.trim()}
             onQuick={onQuick}
+            flushRef={flushAmount}
           />
         ) : subtasks.length > 0 ? (
           subtasks.map((subtask) => {
@@ -340,7 +354,7 @@ function WeekCard({
           />
         )}
       </div>
-      <LogLinks habit={habit} dateISO={dateISO} entry={entry} subtasks={subtasks} onOpen={onOpen} />
+      <LogLinks habit={habit} entry={entry} subtasks={subtasks} onOpen={open} />
     </li>
   );
 }
@@ -348,16 +362,14 @@ function WeekCard({
 /** "Log exercises ›" for each split of a workout habit ticked on the selected day. */
 function LogLinks({
   habit,
-  dateISO,
   entry,
   subtasks,
   onOpen,
 }: {
   habit: Habit;
-  dateISO: ISODate;
   entry: HabitEntry | undefined;
   subtasks: Subtask[];
-  onOpen: OpenHandler;
+  onOpen: (focus: string) => void;
 }) {
   if (habit.tracking !== "workout" || !entry) return null;
   const ticked = subtasks.filter((s) => entry.completed_subtasks.includes(s.id));
@@ -378,7 +390,7 @@ function LogLinks({
         <button
           key={link.focus}
           type="button"
-          onClick={() => onOpen(habit.id, dateISO, link.focus)}
+          onClick={() => onOpen(link.focus)}
           className="inline-flex items-center gap-0.5 text-[13.5px] font-medium text-accent-strong hover:underline"
         >
           {link.label}

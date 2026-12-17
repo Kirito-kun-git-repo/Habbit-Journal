@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import { CheckIcon } from "@/components/ui/icons";
 import type { Habit, HabitEntry } from "@/lib/data";
 import type { ISODate } from "@/lib/dates";
@@ -66,7 +66,8 @@ export function QuickChip({
 /**
  * The day's amount, saved 600 ms after the last change, so five taps on + are
  * one write. Key it on the date: unmounting flushes a pending value to the day
- * it was typed for.
+ * it was typed for. A parent that opens the entry calls `flushRef.current()`
+ * first, so the dialog starts from the amount just typed.
  */
 export function QuickAmount({
   habit,
@@ -75,6 +76,7 @@ export function QuickAmount({
   unit,
   onQuick,
   compact,
+  flushRef,
 }: {
   habit: Habit;
   date: ISODate;
@@ -82,15 +84,24 @@ export function QuickAmount({
   unit: string | null;
   onQuick: (habit: Habit, date: ISODate, change: QuickChange) => void;
   compact?: boolean;
+  flushRef?: MutableRefObject<(() => void) | null>;
 }) {
   const saved = entry?.amount ?? 0;
   const savedRef = useRef(saved);
   savedRef.current = saved;
 
-  const [value, change] = useDebouncedAmount(saved, (next) => {
+  const [value, change, flush] = useDebouncedAmount(saved, (next) => {
     // A + then a − inside the window lands where it started: nothing to save.
     if (next !== savedRef.current) onQuick(habit, date, { kind: "amount", value: next });
   });
+
+  useEffect(() => {
+    if (!flushRef) return;
+    flushRef.current = flush;
+    return () => {
+      flushRef.current = null;
+    };
+  }, [flushRef, flush]);
 
   return (
     <AmountInput
