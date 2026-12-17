@@ -70,7 +70,9 @@ export function CalendarHeader({
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 pb-3 pt-2.5 sm:px-6">
         {periodLabel === null && (
-          <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-ink">All entries</h2>
+          <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-ink">
+            {view === "lifts" ? "Lifts" : "All entries"}
+          </h2>
         )}
 
         {periodLabel !== null && (
@@ -104,7 +106,7 @@ export function CalendarHeader({
           <MonthSelector year={year} month={month} onChange={onMonthChange} />
         )}
 
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
           {gridMode && <GridModeSwitcher value={gridMode} onChange={onGridModeChange} />}
           <ViewSwitcher value={view} onChange={onViewChange} hidden={hiddenViews} />
           <Button size="sm" variant="secondary" onClick={onManageHabits}>

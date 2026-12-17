@@ -8,6 +8,7 @@ import { EntryDialog, type EntryTarget } from "@/components/entries/EntryDialog"
 import { EmptyState } from "@/components/habits/EmptyState";
 import { HabitManager } from "@/components/habits/HabitManager";
 import { JournalView } from "@/components/journal/JournalView";
+import { LiftsView } from "@/components/lifts/LiftsView";
 import { GridSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { VIEWS, type ViewKey } from "@/components/ui/ViewSwitcher";
@@ -42,9 +43,10 @@ const INITIAL_FORWARD = 40;
 const CHUNK = 60;
 const MAX_DAYS = 900;
 
-// Tabs not on offer yet. A saved tab that is hidden, or no longer exists,
-// falls back to the first tab that is on offer.
-const HIDDEN_VIEWS: readonly ViewKey[] = ["lifts"];
+// Lifts is on offer only while some habit tracks workouts. A saved tab that is
+// hidden, or no longer exists, falls back to the first tab that is on offer.
+const LIFTS_HIDDEN: readonly ViewKey[] = ["lifts"];
+const NONE_HIDDEN: readonly ViewKey[] = [];
 
 function visibleView(saved: ViewKey, hidden: readonly ViewKey[]): ViewKey {
   if (VIEWS.includes(saved) && !hidden.includes(saved)) return saved;
@@ -56,7 +58,11 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const onError = useCallback((message: string) => notify(message, "error"), [notify]);
   const data = useHabitData(onError);
   const { gridMode, setGridMode, view: savedView, setView } = useSettings();
-  const view = visibleView(savedView, HIDDEN_VIEWS);
+  // A saved "lifts" shows Today while no habit tracks workouts. The saved value
+  // stays, so the tab returns with the first workout habit.
+  const hasWorkouts = data.habits.some((h) => h.tracking === "workout");
+  const hiddenViews = hasWorkouts ? NONE_HIDDEN : LIFTS_HIDDEN;
+  const view = visibleView(savedView, hiddenViews);
 
   const [target, setTarget] = useState<EntryTarget | null>(null);
   const [managerOpen, setManagerOpen] = useState(false);
@@ -152,7 +158,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const isWeekly = view === "weekly";
   const isGridLike = view === "grid" || view === "consistency";
   const periodLabel =
-    view === "journal"
+    view === "journal" || view === "lifts"
       ? null
       : isDayView
         ? formatLongDate(dayISO)
@@ -219,7 +225,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
       <CalendarHeader
         view={view}
         onViewChange={setView}
-        hiddenViews={HIDDEN_VIEWS}
+        hiddenViews={hiddenViews}
         periodLabel={periodLabel}
         showMonthSelector={isGridLike}
         year={anchorYear}
@@ -295,6 +301,14 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
                 entryMap={data.entryMap}
                 subtasksByHabit={data.subtasksByHabit}
                 onOpenCell={openCell}
+              />
+            ) : view === "lifts" ? (
+              <LiftsView
+                habits={data.habits}
+                subtasksByHabit={data.subtasksByHabit}
+                entries={data.entryList}
+                exercises={data.exercises}
+                onRename={data.renameExercise}
               />
             ) : (
               <ConsistencyView

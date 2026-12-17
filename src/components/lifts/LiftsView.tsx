@@ -1,0 +1,354 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { LiftChart } from "@/components/lifts/LiftChart";
+import { PencilIcon } from "@/components/ui/icons";
+import { useToast } from "@/components/ui/Toast";
+import {
+  exerciseKey,
+  type Exercise,
+  type Habit,
+  type HabitEntry,
+  type Subtask,
+} from "@/lib/data";
+import { habitColor } from "@/lib/colors";
+import { addDays, formatShortDate, today, type ISODate } from "@/lib/dates";
+import {
+  exerciseHistory,
+  formatKg,
+  formatSets,
+  liftGroups,
+  liftPoints,
+  markPRs,
+  personalBests,
+  priorBest,
+  splitName,
+  type LiftItem,
+  type PersonalBest,
+} from "@/lib/workout";
+
+const RANGES = ["3m", "6m", "1y", "all"] as const;
+type RangeKey = (typeof RANGES)[number];
+
+const RANGE_LABELS: Record<RangeKey, string> = {
+  "3m": "3 months",
+  "6m": "6 months",
+  "1y": "1 year",
+  all: "All",
+};
+
+/** How far back each range reaches; `null` keeps everything. */
+const RANGE_DAYS: Record<RangeKey, number | null> = { "3m": 91, "6m": 182, "1y": 365, all: null };
+
+const sectionTitle = "text-[12.5px] font-semibold uppercase tracking-[0.08em] text-muted";
+
+/** "Dec 14", or "Dec 14, 2025" for another year. */
+function sessionDate(date: ISODate, todayISO: ISODate) {
+  return date.slice(0, 4) === todayISO.slice(0, 4)
+    ? formatShortDate(date)
+    : `${formatShortDate(date)}, ${date.slice(0, 4)}`;
+}
+
+function bestLabel(best: PersonalBest) {
+  return best.weight !== null
+    ? `${formatKg(best.weight)} kg`
+    : `${best.bodyweightReps ?? 0} reps`;
+}
+
+/**
+ * Progress per exercise. Sets are read by exercise id across every workout
+ * habit and split, so removing a split or renaming an exercise never loses
+ * history.
+ */
+export function LiftsView({
+  habits,
+  subtasksByHabit,
+  entries,
+  exercises,
+  onRename,
+}: {
+  habits: Habit[];
+  subtasksByHabit: Record<string, Subtask[]>;
+  entries: HabitEntry[];
+  exercises: Exercise[];
+  onRename: (id: string, name: string) => Promise<boolean>;
+}) {
+  const { notify } = useToast();
+  const todayISO = today();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [range, setRange] = useState<RangeKey>("3m");
+  const [editing, setEditing] = useState(false);
+  const [draftName, setDraftName] = useState("");
+
+  const groups = useMemo(
+    () => liftGroups(entries, exercises, habits, subtasksByHabit),
+    [entries, exercises, habits, subtasksByHabit],
+  );
+  const bests = useMemo(() => personalBests(entries, exercises), [entries, exercises]);
+  const names = useMemo(() => new Map(exercises.map((e) => [e.id, e.name])), [exercises]);
+
+  const items = groups.flatMap((group) => group.items);
+  // Until something is picked, open on the lift logged most recently.
+  const selected =
+    items.find((item) => item.exercise.id === selectedId) ??
+    items.reduce<LiftItem | null>(
+      (latest, item) => (latest === null || item.last.date > latest.last.date ? item : latest),
+      null,
+    );
+  const exerciseId = selected?.exercise.id ?? null;
+
+  const points = useMemo(() => {
+    if (!exerciseId) return [];
+    const days = RANGE_DAYS[range];
+    return liftPoints(entries, exerciseId, days === null ? null : addDays(todayISO, -days));
+  }, [entries, exerciseId, range, todayISO]);
+
+  // Newest first, each flagged when one of its sets beat every earlier date.
+  const history = useMemo(() => {
+    if (!exerciseId) return [];
+    return [...exerciseHistory(entries, exerciseId)].reverse().map((session) => ({
+      session,
+      pr: markPRs(session.sets, priorBest(entries, exerciseId, session.date)).some(Boolean),
+    }));
+  }, [entries, exerciseId]);
+
+  if (!selected) {
+    return (
+      <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+        <p className="rounded-md border border-dashed border-line-strong px-5 py-10 text-center text-[15px] text-muted">
+          No lifts logged yet. Tick a split on a workout habit, then log its exercises in the
+          entry.
+        </p>
+      </div>
+    );
+  }
+
+  const color = habitColor(habits.find((h) => h.id === selected.last.habitId)?.color);
+
+  const select = (id: string) => {
+    setSelectedId(id);
+    setEditing(false);
+  };
+
+  const startRename = () => {
+    // The default pick is the latest lift, with ties broken by list order. A
+    // rename re-sorts the list, so pin this one or the view jumps to another.
+    setSelectedId(selected.exercise.id);
+    setDraftName(selected.exercise.name);
+    setEditing(true);
+  };
+
+  const commitRename = () => {
+    const name = draftName.trim();
+    setEditing(false);
+    if (!name || name === selected.exercise.name) return;
+    // Checked here as well as in the store, so a clash never flashes the
+    // taken name in the list before the optimistic rename reverts.
+    const taken = exercises.some(
+      (e) => e.id !== selected.exercise.id && exerciseKey(e.name) === exerciseKey(name),
+    );
+    if (taken) {
+      notify("You already have an exercise with that name.", "error");
+      return;
+    }
+    void onRename(selected.exercise.id, name);
+  };
+
+  return (
+    <div className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-8">
+      <nav
+        aria-label="Exercises"
+        className="quiet-scroll max-h-64 overflow-auto rounded-sm border border-line bg-surface lg:max-h-none lg:self-start"
+      >
+        {groups.map((group) => (
+          <section key={group.key} className="pb-1.5">
+            <h3 className="sticky top-0 bg-surface px-3 pb-1 pt-3 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
+              {group.label}
+            </h3>
+            <ul>
+              {group.items.map((item) => {
+                const active = item.exercise.id === selected.exercise.id;
+                return (
+                  <li key={item.exercise.id}>
+                    <button
+                      type="button"
+                      onClick={() => select(item.exercise.id)}
+                      aria-current={active ? "true" : undefined}
+                      className={`flex w-full items-baseline justify-between gap-3 px-3 py-1.5 text-left transition-colors duration-150 ${
+                        active ? "bg-accent-tint" : "hover:bg-sunken"
+                      }`}
+                    >
+                      <span className="min-w-0">
+                        <span
+                          className={`block truncate text-[14.5px] text-ink ${
+                            active ? "font-semibold" : ""
+                          }`}
+                        >
+                          {item.exercise.name}
+                        </span>
+                        <span className="block text-[12.5px] text-muted">
+                          {sessionDate(item.last.date, todayISO)}
+                        </span>
+                      </span>
+                      <span className="tabular shrink-0 text-[13px] text-ink-soft">
+                        ★ {bestLabel(item.best)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </nav>
+
+      <div className="min-w-0 space-y-9">
+        <section>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {editing ? (
+              <input
+                autoFocus
+                value={draftName}
+                maxLength={80}
+                aria-label={`Rename ${selected.exercise.name}`}
+                onChange={(event) => setDraftName(event.target.value)}
+                onBlur={commitRename}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") commitRename();
+                  if (event.key === "Escape") setEditing(false);
+                }}
+                className="min-w-0 flex-1 rounded-sm border border-line-strong bg-surface px-3 py-1.5 text-[17px] font-semibold text-ink transition-colors duration-150 focus:border-accent"
+              />
+            ) : (
+              <h2 className="flex min-w-0 items-center gap-1 text-[19px] font-semibold tracking-[-0.015em] text-ink">
+                <span className="truncate">{selected.exercise.name}</span>
+                <button
+                  type="button"
+                  onClick={startRename}
+                  aria-label={`Rename ${selected.exercise.name}`}
+                  title="Rename"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink"
+                >
+                  <PencilIcon className="h-[16px] w-[16px]" />
+                </button>
+              </h2>
+            )}
+
+            <div
+              role="group"
+              aria-label="Chart range"
+              className="inline-flex rounded-sm border border-line-strong bg-sunken p-0.5"
+            >
+              {RANGES.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={range === key}
+                  onClick={() => setRange(key)}
+                  className={`rounded-xs px-2.5 py-1 text-[13px] font-medium transition-colors duration-150 ${
+                    range === key
+                      ? "bg-surface text-ink shadow-[0_1px_2px_rgba(38,35,31,0.08)]"
+                      : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {RANGE_LABELS[key]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <p className="mt-1 text-[14px] text-muted">
+            Best <span className="tabular font-semibold text-ink">{bestLabel(selected.best)}</span>{" "}
+            on {sessionDate(selected.best.date, todayISO)}
+          </p>
+
+          <div className="mt-4 rounded-sm border border-line bg-surface p-4">
+            <LiftChart points={points} color={color} />
+          </div>
+        </section>
+
+        <section>
+          <h3 className={sectionTitle}>History</h3>
+          <table className="mt-3 w-full text-left text-[14px]">
+            <thead>
+              <tr className="border-b border-line text-[12.5px] text-muted">
+                <th scope="col" className="py-2 pr-4 font-medium">
+                  Date
+                </th>
+                <th scope="col" className="py-2 pr-4 font-medium">
+                  Split
+                </th>
+                <th scope="col" className="py-2 font-medium">
+                  Sets
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {history.map(({ session, pr }, index) => (
+                <tr key={`${session.date}-${index}`}>
+                  <td className="tabular whitespace-nowrap py-2 pr-4 align-top text-ink-soft">
+                    {sessionDate(session.date, todayISO)}
+                  </td>
+                  <td className="whitespace-nowrap py-2 pr-4 align-top text-ink-soft">
+                    {splitName(habits, subtasksByHabit, session.habitId, session.subtaskId)}
+                  </td>
+                  <td className="tabular py-2 text-ink">
+                    {formatSets(session.sets)}
+                    {pr && (
+                      <span className="ml-2 whitespace-nowrap text-[12.5px] font-semibold text-accent-strong">
+                        ★ PR
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        <section>
+          <h3 className={sectionTitle}>Personal bests</h3>
+          <table className="mt-3 w-full text-left text-[14px]">
+            <thead>
+              <tr className="border-b border-line text-[12.5px] text-muted">
+                <th scope="col" className="py-2 pr-4 font-medium">
+                  Exercise
+                </th>
+                <th scope="col" className="py-2 pr-4 font-medium">
+                  Best
+                </th>
+                <th scope="col" className="py-2 font-medium">
+                  Date
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {bests.map((best) => (
+                <tr
+                  key={best.exerciseId}
+                  className={best.exerciseId === selected.exercise.id ? "bg-accent-tint" : ""}
+                >
+                  <td className="py-1 pr-4">
+                    <button
+                      type="button"
+                      onClick={() => select(best.exerciseId)}
+                      className="-mx-1 rounded-xs px-1 py-1 text-left text-ink transition-colors duration-150 hover:text-accent-strong"
+                    >
+                      {names.get(best.exerciseId)}
+                    </button>
+                  </td>
+                  <td className="tabular whitespace-nowrap py-2 pr-4 text-ink">
+                    {bestLabel(best)}
+                  </td>
+                  <td className="tabular whitespace-nowrap py-2 text-ink-soft">
+                    {sessionDate(best.date, todayISO)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </div>
+  );
+}

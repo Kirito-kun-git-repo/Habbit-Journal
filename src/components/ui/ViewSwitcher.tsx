@@ -26,7 +26,7 @@ export function ViewSwitcher({
     <div
       role="tablist"
       aria-label="View"
-      className="inline-flex rounded-sm border border-line-strong bg-sunken p-0.5"
+      className="quiet-scroll inline-flex max-w-full overflow-x-auto rounded-sm border border-line-strong bg-sunken p-0.5"
     >
       {VIEWS.filter((view) => !hidden.includes(view)).map((view) => {
         const active = view === value;

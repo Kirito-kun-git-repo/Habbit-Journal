@@ -108,3 +108,12 @@ export function StarIcon({ className = "", style }: IconProps) {
     </svg>
   );
 }
+
+export function PencilIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <path d="M13.6 3.9a1.8 1.8 0 0 1 2.5 2.5L7.5 15 4 16l1-3.5 8.6-8.6Z" {...stroke} />
+      <path d="m12 5.5 2.5 2.5" {...stroke} />
+    </svg>
+  );
+}
