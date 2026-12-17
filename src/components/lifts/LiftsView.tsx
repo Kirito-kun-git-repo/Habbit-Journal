@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { ExercisePicker } from "@/components/lifts/ExercisePicker";
 import { LiftChart } from "@/components/lifts/LiftChart";
 import { PencilIcon } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/Toast";
@@ -12,10 +13,12 @@ import {
   type Subtask,
 } from "@/lib/data";
 import { habitColor } from "@/lib/colors";
-import { addDays, formatShortDate, today, type ISODate } from "@/lib/dates";
+import { addDays, today } from "@/lib/dates";
+import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import {
   exerciseHistory,
-  formatKg,
+  formatBest,
+  formatSessionDate,
   formatSets,
   liftGroups,
   liftPoints,
@@ -24,7 +27,6 @@ import {
   priorBest,
   splitName,
   type LiftItem,
-  type PersonalBest,
 } from "@/lib/workout";
 
 const RANGES = ["3m", "6m", "1y", "all"] as const;
@@ -42,23 +44,11 @@ const RANGE_DAYS: Record<RangeKey, number | null> = { "3m": 91, "6m": 182, "1y":
 
 const sectionTitle = "text-[12.5px] font-semibold uppercase tracking-[0.08em] text-muted";
 
-/** "Dec 14", or "Dec 14, 2025" for another year. */
-function sessionDate(date: ISODate, todayISO: ISODate) {
-  return date.slice(0, 4) === todayISO.slice(0, 4)
-    ? formatShortDate(date)
-    : `${formatShortDate(date)}, ${date.slice(0, 4)}`;
-}
-
-function bestLabel(best: PersonalBest) {
-  return best.weight !== null
-    ? `${formatKg(best.weight)} kg`
-    : `${best.bodyweightReps ?? 0} reps`;
-}
-
 /**
  * Progress per exercise. Sets are read by exercise id across every workout
  * habit and split, so removing a split or renaming an exercise never loses
- * history.
+ * history. On a phone the exercise list is a sheet behind one button, the
+ * range buttons sit under the chart, and History and Personal bests stack.
  */
 export function LiftsView({
   habits,
@@ -74,6 +64,7 @@ export function LiftsView({
   onRename: (id: string, name: string) => Promise<boolean>;
 }) {
   const { notify } = useToast();
+  const isPhone = useIsPhone();
   const todayISO = today();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [range, setRange] = useState<RangeKey>("3m");
@@ -154,53 +145,88 @@ export function LiftsView({
     void onRename(selected.exercise.id, name);
   };
 
+  // Beside the title on a desktop; full width under the chart on a phone.
+  const rangeButtons = (
+    <div
+      role="group"
+      aria-label="Chart range"
+      className={
+        isPhone
+          ? "mt-3 flex w-full rounded-sm border border-line-strong bg-sunken p-0.5"
+          : "inline-flex rounded-sm border border-line-strong bg-sunken p-0.5"
+      }
+    >
+      {RANGES.map((key) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={range === key}
+          onClick={() => setRange(key)}
+          className={`rounded-xs text-[13px] font-medium transition-colors duration-150 ${
+            isPhone ? "h-11 flex-1" : "px-2.5 py-1"
+          } ${
+            range === key
+              ? "bg-surface text-ink shadow-[0_1px_2px_rgba(38,35,31,0.08)]"
+              : "text-muted hover:text-ink"
+          }`}
+        >
+          {RANGE_LABELS[key]}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-8">
-      <nav
-        aria-label="Exercises"
-        className="quiet-scroll max-h-64 overflow-auto rounded-sm border border-line bg-surface lg:max-h-none lg:self-start"
-      >
-        {groups.map((group) => (
-          <section key={group.key} className="pb-1.5">
-            <h3 className="sticky top-0 bg-surface px-3 pb-1 pt-3 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
-              {group.label}
-            </h3>
-            <ul>
-              {group.items.map((item) => {
-                const active = item.exercise.id === selected.exercise.id;
-                return (
-                  <li key={item.exercise.id}>
-                    <button
-                      type="button"
-                      onClick={() => select(item.exercise.id)}
-                      aria-current={active ? "true" : undefined}
-                      className={`flex w-full items-baseline justify-between gap-3 px-3 py-1.5 text-left transition-colors duration-150 ${
-                        active ? "bg-accent-tint" : "hover:bg-sunken"
-                      }`}
-                    >
-                      <span className="min-w-0">
-                        <span
-                          className={`block truncate text-[14.5px] text-ink ${
-                            active ? "font-semibold" : ""
-                          }`}
-                        >
-                          {item.exercise.name}
+      {isPhone ? (
+        <ExercisePicker groups={groups} selectedId={selected.exercise.id} onSelect={select} />
+      ) : (
+        <nav
+          aria-label="Exercises"
+          className="quiet-scroll max-h-64 overflow-auto rounded-sm border border-line bg-surface lg:max-h-none lg:self-start"
+        >
+          {groups.map((group) => (
+            <section key={group.key} className="pb-1.5">
+              <h3 className="sticky top-0 bg-surface px-3 pb-1 pt-3 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
+                {group.label}
+              </h3>
+              <ul>
+                {group.items.map((item) => {
+                  const active = item.exercise.id === selected.exercise.id;
+                  return (
+                    <li key={item.exercise.id}>
+                      <button
+                        type="button"
+                        onClick={() => select(item.exercise.id)}
+                        aria-current={active ? "true" : undefined}
+                        className={`flex w-full items-baseline justify-between gap-3 px-3 py-1.5 text-left transition-colors duration-150 ${
+                          active ? "bg-accent-tint" : "hover:bg-sunken"
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <span
+                            className={`block truncate text-[14.5px] text-ink ${
+                              active ? "font-semibold" : ""
+                            }`}
+                          >
+                            {item.exercise.name}
+                          </span>
+                          <span className="block text-[12.5px] text-muted">
+                            {formatSessionDate(item.last.date, todayISO)}
+                          </span>
                         </span>
-                        <span className="block text-[12.5px] text-muted">
-                          {sessionDate(item.last.date, todayISO)}
+                        <span className="tabular shrink-0 text-[13px] text-ink-soft">
+                          ★ {formatBest(item.best)}
                         </span>
-                      </span>
-                      <span className="tabular shrink-0 text-[13px] text-ink-soft">
-                        ★ {bestLabel(item.best)}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))}
-      </nav>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </nav>
+      )}
 
       <div className="min-w-0 space-y-9">
         <section>
@@ -227,126 +253,158 @@ export function LiftsView({
                   onClick={startRename}
                   aria-label={`Rename ${selected.exercise.name}`}
                   title="Rename"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink"
+                  className={`flex shrink-0 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink ${
+                    isPhone ? "h-11 w-11" : "h-8 w-8"
+                  }`}
                 >
                   <PencilIcon className="h-[16px] w-[16px]" />
                 </button>
               </h2>
             )}
 
-            <div
-              role="group"
-              aria-label="Chart range"
-              className="inline-flex rounded-sm border border-line-strong bg-sunken p-0.5"
-            >
-              {RANGES.map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={range === key}
-                  onClick={() => setRange(key)}
-                  className={`rounded-xs px-2.5 py-1 text-[13px] font-medium transition-colors duration-150 ${
-                    range === key
-                      ? "bg-surface text-ink shadow-[0_1px_2px_rgba(38,35,31,0.08)]"
-                      : "text-muted hover:text-ink"
-                  }`}
-                >
-                  {RANGE_LABELS[key]}
-                </button>
-              ))}
-            </div>
+            {!isPhone && rangeButtons}
           </div>
 
           <p className="mt-1 text-[14px] text-muted">
-            Best <span className="tabular font-semibold text-ink">{bestLabel(selected.best)}</span>{" "}
-            on {sessionDate(selected.best.date, todayISO)}
+            Best <span className="tabular font-semibold text-ink">{formatBest(selected.best)}</span>{" "}
+            on {formatSessionDate(selected.best.date, todayISO)}
           </p>
 
-          <div className="mt-4 rounded-sm border border-line bg-surface p-4">
+          <div className={`mt-4 rounded-sm border border-line bg-surface ${isPhone ? "p-3" : "p-4"}`}>
             <LiftChart points={points} color={color} />
           </div>
+
+          {isPhone && rangeButtons}
         </section>
 
         <section>
           <h3 className={sectionTitle}>History</h3>
-          <table className="mt-3 w-full text-left text-[14px]">
-            <thead>
-              <tr className="border-b border-line text-[12.5px] text-muted">
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Date
-                </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Split
-                </th>
-                <th scope="col" className="py-2 font-medium">
-                  Sets
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
+          {isPhone ? (
+            // Date and split on one line, the sets under them: no table to scroll sideways.
+            <ul className="mt-3 divide-y divide-line border-t border-line">
               {history.map(({ session, pr }, index) => (
-                <tr key={`${session.date}-${index}`}>
-                  <td className="tabular whitespace-nowrap py-2 pr-4 align-top text-ink-soft">
-                    {sessionDate(session.date, todayISO)}
-                  </td>
-                  <td className="whitespace-nowrap py-2 pr-4 align-top text-ink-soft">
+                <li key={`${session.date}-${index}`} className="py-2.5">
+                  <p className="text-[13.5px] text-ink-soft">
+                    <span className="tabular">{formatSessionDate(session.date, todayISO)}</span>
+                    {" · "}
                     {splitName(habits, subtasksByHabit, session.habitId, session.subtaskId)}
-                  </td>
-                  <td className="tabular py-2 text-ink">
+                  </p>
+                  <p className="tabular mt-0.5 text-[14.5px] text-ink">
                     {formatSets(session.sets)}
                     {pr && (
                       <span className="ml-2 whitespace-nowrap text-[12.5px] font-semibold text-accent-strong">
                         ★ PR
                       </span>
                     )}
-                  </td>
-                </tr>
+                  </p>
+                </li>
               ))}
-            </tbody>
-          </table>
+            </ul>
+          ) : (
+            <table className="mt-3 w-full text-left text-[14px]">
+              <thead>
+                <tr className="border-b border-line text-[12.5px] text-muted">
+                  <th scope="col" className="py-2 pr-4 font-medium">
+                    Date
+                  </th>
+                  <th scope="col" className="py-2 pr-4 font-medium">
+                    Split
+                  </th>
+                  <th scope="col" className="py-2 font-medium">
+                    Sets
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {history.map(({ session, pr }, index) => (
+                  <tr key={`${session.date}-${index}`}>
+                    <td className="tabular whitespace-nowrap py-2 pr-4 align-top text-ink-soft">
+                      {formatSessionDate(session.date, todayISO)}
+                    </td>
+                    <td className="whitespace-nowrap py-2 pr-4 align-top text-ink-soft">
+                      {splitName(habits, subtasksByHabit, session.habitId, session.subtaskId)}
+                    </td>
+                    <td className="tabular py-2 text-ink">
+                      {formatSets(session.sets)}
+                      {pr && (
+                        <span className="ml-2 whitespace-nowrap text-[12.5px] font-semibold text-accent-strong">
+                          ★ PR
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </section>
 
         <section>
           <h3 className={sectionTitle}>Personal bests</h3>
-          <table className="mt-3 w-full text-left text-[14px]">
-            <thead>
-              <tr className="border-b border-line text-[12.5px] text-muted">
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Exercise
-                </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Best
-                </th>
-                <th scope="col" className="py-2 font-medium">
-                  Date
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {bests.map((best) => (
-                <tr
-                  key={best.exerciseId}
-                  className={best.exerciseId === selected.exercise.id ? "bg-accent-tint" : ""}
-                >
-                  <td className="py-1 pr-4">
+          {isPhone ? (
+            <ul className="mt-3 divide-y divide-line border-t border-line">
+              {bests.map((best) => {
+                const active = best.exerciseId === selected.exercise.id;
+                return (
+                  <li key={best.exerciseId}>
                     <button
                       type="button"
                       onClick={() => select(best.exerciseId)}
-                      className="-mx-1 rounded-xs px-1 py-1 text-left text-ink transition-colors duration-150 hover:text-accent-strong"
+                      aria-current={active ? "true" : undefined}
+                      className={`flex min-h-11 w-full flex-col items-start justify-center px-2 py-2 text-left transition-colors duration-150 ${
+                        active ? "bg-accent-tint" : "hover:bg-sunken"
+                      }`}
                     >
-                      {names.get(best.exerciseId)}
+                      <span className="text-[14.5px] text-ink">{names.get(best.exerciseId)}</span>
+                      <span className="tabular text-[13.5px] text-ink-soft">
+                        {formatBest(best)} · {formatSessionDate(best.date, todayISO)}
+                      </span>
                     </button>
-                  </td>
-                  <td className="tabular whitespace-nowrap py-2 pr-4 text-ink">
-                    {bestLabel(best)}
-                  </td>
-                  <td className="tabular whitespace-nowrap py-2 text-ink-soft">
-                    {sessionDate(best.date, todayISO)}
-                  </td>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <table className="mt-3 w-full text-left text-[14px]">
+              <thead>
+                <tr className="border-b border-line text-[12.5px] text-muted">
+                  <th scope="col" className="py-2 pr-4 font-medium">
+                    Exercise
+                  </th>
+                  <th scope="col" className="py-2 pr-4 font-medium">
+                    Best
+                  </th>
+                  <th scope="col" className="py-2 font-medium">
+                    Date
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {bests.map((best) => (
+                  <tr
+                    key={best.exerciseId}
+                    className={best.exerciseId === selected.exercise.id ? "bg-accent-tint" : ""}
+                  >
+                    <td className="py-1 pr-4">
+                      <button
+                        type="button"
+                        onClick={() => select(best.exerciseId)}
+                        className="-mx-1 rounded-xs px-1 py-1 text-left text-ink transition-colors duration-150 hover:text-accent-strong"
+                      >
+                        {names.get(best.exerciseId)}
+                      </button>
+                    </td>
+                    <td className="tabular whitespace-nowrap py-2 pr-4 text-ink">
+                      {formatBest(best)}
+                    </td>
+                    <td className="tabular whitespace-nowrap py-2 text-ink-soft">
+                      {formatSessionDate(best.date, todayISO)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </section>
       </div>
     </div>

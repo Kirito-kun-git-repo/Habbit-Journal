@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { Exercise, Habit, HabitEntry, Subtask, WorkoutBlock } from "./data/types";
-import { liftGroups, liftPoints, personalBests, splitName } from "./workout";
+import { formatShortDate } from "./dates";
+import {
+  formatBest,
+  formatSessionDate,
+  liftGroups,
+  liftPoints,
+  personalBests,
+  splitName,
+} from "./workout";
 
 const STAMP = "2026-12-01T08:00:00.000Z";
 
@@ -231,5 +239,29 @@ describe("liftGroups", () => {
       ["Legs", ["Back Squat"]],
       ["Shoulders", ["Bench Press"]],
     ]);
+  });
+});
+
+describe("formatBest", () => {
+  it("prints a weight in kg", () => {
+    expect(formatBest({ weight: 102.5, bodyweightReps: null })).toBe("102.5 kg");
+    expect(formatBest({ weight: 60, bodyweightReps: null })).toBe("60 kg");
+  });
+
+  it("prints a bodyweight best in reps", () => {
+    expect(formatBest({ weight: null, bodyweightReps: 15 })).toBe("15 reps");
+  });
+});
+
+describe("formatSessionDate", () => {
+  // Compared with formatShortDate itself, so the test holds in any locale.
+  it("leaves the year off a date in this year", () => {
+    expect(formatSessionDate("2026-12-14", "2026-12-17")).toBe(formatShortDate("2026-12-14"));
+  });
+
+  it("adds the year to a date in another year", () => {
+    expect(formatSessionDate("2025-12-14", "2026-12-17")).toBe(
+      `${formatShortDate("2025-12-14")}, 2025`,
+    );
   });
 });
