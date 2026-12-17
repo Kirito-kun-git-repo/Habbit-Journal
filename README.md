@@ -131,8 +131,9 @@ Existing habits are daily ticks and behave exactly as before.
   *Workout log*.
 
 The amount field keeps exactly what you type, including leading zeros and
-decimals. Weekly amount totals round to 2 decimals before they are compared to
-the target, so 0.1 + 0.2 counts as 0.3.
+decimals. The app stores the value rounded to 2 decimals. Weekly amount totals
+round to 2 decimals before they are compared to the target, so 0.1 + 0.2 counts
+as 0.3.
 
 A weekly habit is complete when:
 
@@ -164,8 +165,8 @@ Changing a habit's settings re-scores its history. No stored data changes.
 - The ⤢ corner button opens the full entry. It shows on hover in Compact mode
   and always in Detailed mode. On touch, a 500 ms long-press does the same.
 - Every quick change raises a toast with **Undo** for 5 seconds. A habit has one
-  live Undo toast per day. It restores the entry as it was before the latest
-  quick change.
+  live Undo toast per habit and day. It restores the entry as it was before the
+  latest quick change.
 - Writes to one entry are queued per habit and day, so fast double taps settle
   in order.
 - An amount saves 600 ms after the last tap, so tapping + five times sends one
@@ -195,8 +196,10 @@ session, and one row per set: weight in kg (− / + in 2.5 kg steps), reps, ✓,
 - **Volume** is Σ weight × reps: 60×10 + 65×8 + 70×6 = 1,540 kg.
 - Exercises live in their own table, so one name is shared across splits and
   days. Sets live as JSON in the entry row, so one upsert saves the whole day or
-  nothing. Removing a split hides its blocks in the entry but keeps them in
-  storage, so lift history survives.
+  nothing. Deleting a split in the Habits panel hides its blocks in the entry
+  but keeps them in storage, so lift history survives. Unticking a split — in
+  the entry or with a quick tick — drops that day's sets for it; a quick untick
+  can be undone from its toast.
 
 ## Lifts
 
@@ -214,7 +217,6 @@ goes while the tab is open, the app falls back to Today.
   date it was first reached.
 - The pencil renames an exercise. Entries store the exercise id, so history
   follows the new name. A name that is already taken is refused with a toast.
-
 
 ## Views
 
@@ -268,9 +270,9 @@ An empty variable in the shell wins over the files.
 `src/lib`. They cover the pure logic: schedule scoring and streaks, week
 boundaries across months and years, the quick-tick merge and the untick rule,
 last session, PRs, volume and lift points, and the normalizers that read old
-rows. The suite needs Node ^20.19 or >=22.12, because Vitest 3 and Vite 7 do
-not run on older versions. The UI has no automated tests. Check it in demo mode in a browser, at
-desktop and phone width.
+rows. The suite needs Node ^20.19 or >=22.12, because Vite 7, which Vitest runs
+on, needs it. The UI has no automated tests. Check it in demo mode in a
+browser, at desktop and phone width.
 
 ## Connecting Supabase
 
@@ -298,14 +300,11 @@ No secrets are committed; the anon key is public by design and every table is
 protected by RLS.
 
 Run each new migration in the SQL editor **before** you deploy the code that
-needs it. For this version that is `0006_schedules_amounts_workouts.sql`. Every
-new column has a default, so the version already deployed keeps working on the
-new schema.
-
-The reverse does not hold. Run `0006` **before** you deploy this code. From its
-first commit, entry saves send `amount` and `workout`, and the journal load
-reads `exercises`. On a database that is not migrated, entries fail to save and
-the app fails to load.
+needs it. For this version that is `0006_schedules_amounts_workouts.sql`. Old
+code works on the new schema, because every new column has a default. New code
+fails on the old schema: saves send `amount` and `workout`, and the initial
+load reads `exercises`. On a database that is not migrated, entries fail to
+save and the app fails to load.
 
 ## Layout
 
@@ -315,8 +314,8 @@ src/
   components/
     calendar/              CalendarGrid, CalendarHeader, HabitCell, DayTotalChart,
                            QuickPopover, MonthSelector
-    entries/               EntryDialog, AmountInput, WorkoutLog, PhotoUploader,
-                           NotesEditor, EntryPhoto
+    entries/               EntryDialog, AmountInput, QuickControls, WorkoutLog,
+                           PhotoUploader, NotesEditor, EntryPhoto
     habits/                HabitManager, ScheduleEditor, EmptyState
     today/                 TodayView
     lifts/                 LiftsView, LiftChart
@@ -327,6 +326,8 @@ src/
     progress.ts            one day's fraction for a habit and its subtasks
     schedule.ts            due days, week progress, schedule-aware % and streaks
     quick.ts               one-tap merge and the untick rule
+    keyedQueue.ts          runs writes for one habit and day in order
+    debounce.ts            the 600 ms save delay of quick amounts, with a flush
     workout.ts             last session, PRs, volume, lift points
     stats.ts               completion percentage, current streak, best streak
     *.test.ts              Vitest unit tests, next to the code they cover
