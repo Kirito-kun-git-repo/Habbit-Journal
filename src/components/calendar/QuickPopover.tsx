@@ -37,6 +37,7 @@ export function QuickPopover({
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const placed = pos !== null;
   const color = habitColor(habit.color);
 
   // Measure first, then place: the panel's height depends on what it holds.
@@ -54,9 +55,16 @@ export function QuickPopover({
     setPos({ top, left });
   }, [anchor]);
 
+  // The panel is hidden until it is placed, and a browser will not focus
+  // anything inside a hidden subtree. Wait for the second render.
   useEffect(() => {
-    const restore = document.activeElement as HTMLElement | null;
+    if (!placed) return;
     panel.current?.querySelector<HTMLElement>("button, input")?.focus({ preventScroll: true });
+  }, [placed]);
+
+  useEffect(() => {
+    // Captured on the first commit, before focus moves into the panel.
+    const restore = document.activeElement as HTMLElement | null;
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;

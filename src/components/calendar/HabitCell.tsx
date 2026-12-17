@@ -316,7 +316,9 @@ function HabitCellBase({
           className={`absolute right-[3px] top-[3px] z-[1] flex h-[18px] w-[18px] items-center justify-center rounded-xs bg-surface text-muted shadow-[0_0_0_1px_var(--color-line-strong)] transition-opacity duration-150 hover:text-ink ${
             detailed
               ? ""
-              : "opacity-0 focus-visible:opacity-100 group-hover/cell:opacity-100 group-has-[:focus-visible]/cell:opacity-100"
+              : // Inert while hidden: a touch screen has no hover, and a tap in this
+                // corner must tick the cell rather than open the dialog.
+                "pointer-events-none opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/cell:pointer-events-auto group-hover/cell:opacity-100 group-has-[:focus-visible]/cell:pointer-events-auto group-has-[:focus-visible]/cell:opacity-100"
           }`}
         >
           <ExpandIcon className="h-[12px] w-[12px]" />
