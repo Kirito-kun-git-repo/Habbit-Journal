@@ -9,8 +9,10 @@
  * the Supabase client, and this file has to load in unit tests.
  */
 import type { EntryDraft, Habit, HabitEntry, Subtask } from "@/lib/data/types";
-import { WEEKDAY_LABELS, fromISODate, weekDays, type ISODate } from "@/lib/dates";
+import { habitColor } from "@/lib/colors";
+import { WEEKDAY_LABELS, addDays, fromISODate, weekDays, weekStart, type ISODate } from "@/lib/dates";
 import { dayProgress, derivedCompleted, type DayProgress } from "@/lib/progress";
+import { bestStreak, currentStreak } from "@/lib/stats";
 
 export type EntryLookup = (date: ISODate) => HabitEntry | undefined;
 
@@ -187,4 +189,140 @@ export function habitSubtitle(habit: Habit, week: DayProgress | null): string | 
     return [formatAmount(habit.target), habit.unit, "a day"].filter(Boolean).join(" ");
   }
   return null;
+}
+
+// --- totals across habits, and over time ---------------------------------------
+
+export type DaySegment = { habitId: string; color: string; share: number };
+export type DayTotal = { fraction: number; done: number; due: number; segments: DaySegment[] };
+
+/**
+ * How much of one day got done, over the habits due that day. Each due habit
+ * owns 1/due of the bar, scaled by its own fraction, so the stack height is the
+ * day's completion and each band shows who earned it. Weekly habits are never
+ * due on a day, so they never appear here; a day with nothing due has no bar.
+ */
+export function dayTotal(
+  habits: Habit[],
+  date: ISODate,
+  entryMap: Record<string, Record<ISODate, HabitEntry>>,
+  subtasksByHabit: Record<string, Subtask[]>,
+): DayTotal {
+  const due = habits.filter((habit) => isDue(habit, date));
+  if (due.length === 0) return { fraction: 0, done: 0, due: 0, segments: [] };
+
+  const share = 1 / due.length;
+  let sum = 0;
+  let done = 0;
+  const segments: DaySegment[] = [];
+  for (const habit of due) {
+    const progress = dayProgressFor(habit, entryMap[habit.id]?.[date], subtasksByHabit[habit.id] ?? []);
+    sum += progress.fraction;
+    if (progress.complete) done += 1;
+    if (progress.fraction > 0) {
+      segments.push({ habitId: habit.id, color: habitColor(habit.color), share: progress.fraction * share });
+    }
+  }
+  return { fraction: sum / due.length, done, due: due.length, segments };
+}
+
+/**
+ * A habit's month as a 0–100 integer.
+ *
+ * Daily and weekday habits average their day fractions over the scheduled days
+ * so far. Weekly habits average their week fractions over the weeks that touch
+ * the month, so a week across two months counts in both. The current week only
+ * counts once it is complete: on a Tuesday it can't be a bad week yet.
+ */
+export function monthPercent(
+  habit: Habit,
+  monthDaysISO: ISODate[],
+  lookup: EntryLookup,
+  subtasks: Subtask[],
+  todayISO: ISODate,
+): number {
+  let fractions: number[];
+  if (isWeekly(habit)) {
+    const weeks = [...new Set(monthDaysISO.map(weekStart))].filter((week) => week <= todayISO);
+    fractions = weeks
+      .map((week) => ({ week, progress: weekProgress(habit, week, lookup, subtasks) }))
+      .filter(({ week, progress }) => addDays(week, 6) < todayISO || progress.complete)
+      .map(({ progress }) => progress.fraction);
+  } else {
+    fractions = monthDaysISO
+      .filter((date) => date <= todayISO && isDue(habit, date))
+      .map((date) => dayProgressFor(habit, lookup(date), subtasks).fraction);
+  }
+  if (fractions.length === 0) return 0;
+  return Math.round((fractions.reduce((sum, f) => sum + f, 0) / fractions.length) * 100);
+}
+
+/** The nearest scheduled day before (-1) or after (1) `date`. Needs at least one weekday. */
+function stepScheduled(habit: Habit, date: ISODate, direction: -1 | 1): ISODate {
+  let cursor = addDays(date, direction);
+  while (!isDue(habit, cursor)) cursor = addDays(cursor, direction);
+  return cursor;
+}
+
+/** The longest chain in `sorted` where each item is `next` of the one before it. */
+function longestRun(sorted: ISODate[], next: (date: ISODate) => ISODate): number {
+  let best = 0;
+  let run = 0;
+  let prev: ISODate | null = null;
+  for (const date of sorted) {
+    run = prev !== null && next(prev) === date ? run + 1 : 1;
+    if (run > best) best = run;
+    prev = date;
+  }
+  return best;
+}
+
+/**
+ * Current and best runs: of complete days (daily), of complete scheduled days
+ * (weekdays — off-day logs neither count nor break), or of complete weeks
+ * (weekly). The present never breaks a run: an unfinished scheduled today is
+ * skipped, and so is an unfinished current week.
+ */
+export function streaks(
+  habit: Habit,
+  lookup: EntryLookup,
+  entryDates: ISODate[],
+  subtasks: Subtask[],
+  todayISO: ISODate,
+): { current: number; best: number; unit: "day" | "week" } {
+  if (isWeekly(habit)) {
+    if (entryDates.length === 0) return { current: 0, best: 0, unit: "week" };
+    const first = weekStart(entryDates.reduce((min, date) => (date < min ? date : min)));
+    const thisWeek = weekStart(todayISO);
+    const complete = new Set<ISODate>();
+    for (let week = first; week <= thisWeek; week = addDays(week, 7)) {
+      if (weekProgress(habit, week, lookup, subtasks).complete) complete.add(week);
+    }
+    let cursor = complete.has(thisWeek) ? thisWeek : addDays(thisWeek, -7);
+    let current = 0;
+    while (complete.has(cursor)) {
+      current += 1;
+      cursor = addDays(cursor, -7);
+    }
+    const best = longestRun([...complete].sort(), (week) => addDays(week, 7));
+    return { current, best, unit: "week" };
+  }
+
+  const complete = new Set(
+    entryDates.filter((date) => isDue(habit, date) && dayProgressFor(habit, lookup(date), subtasks).complete),
+  );
+  if (habit.schedule === "daily") {
+    return { current: currentStreak(complete, todayISO), best: bestStreak(complete), unit: "day" };
+  }
+  if (habit.weekdays.length === 0 || complete.size === 0) return { current: 0, best: 0, unit: "day" };
+
+  let cursor = isDue(habit, todayISO) ? todayISO : stepScheduled(habit, todayISO, -1);
+  if (cursor === todayISO && !complete.has(cursor)) cursor = stepScheduled(habit, cursor, -1);
+  let current = 0;
+  while (complete.has(cursor)) {
+    current += 1;
+    cursor = stepScheduled(habit, cursor, -1);
+  }
+  const best = longestRun([...complete].sort(), (date) => stepScheduled(habit, date, 1));
+  return { current, best, unit: "day" };
 }
