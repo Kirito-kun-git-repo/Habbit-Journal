@@ -29,6 +29,15 @@ describe("gateFor", () => {
   it("shows sign-in when the server answers that the stored session is no longer good", () => {
     expect(gateFor({ online: true, user: null, cachedUser: ana, networkError: false })).toBe("auth");
   });
+
+  it("opens the journal from the phone's copy when the server cannot be asked", () => {
+    expect(gateFor({ online: false, user: null, cachedUser: ana, networkError: false, hasSnapshot: true })).toBe("app");
+    expect(gateFor({ online: true, user: null, cachedUser: ana, networkError: true, hasSnapshot: true })).toBe("app");
+  });
+
+  it("still asks for a sign-in when the server answers that the session ended", () => {
+    expect(gateFor({ online: true, user: null, cachedUser: ana, networkError: false, hasSnapshot: true })).toBe("auth");
+  });
 });
 
 describe("isNetworkError", () => {

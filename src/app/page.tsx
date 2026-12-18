@@ -8,7 +8,7 @@ import { HabitTracker } from "@/components/HabitTracker";
 import { OfflineScreen } from "@/components/pwa/OfflineScreen";
 import { ToastProvider } from "@/components/ui/Toast";
 import { GridSkeleton } from "@/components/ui/Skeleton";
-import { store, type SessionUser } from "@/lib/data";
+import { offlineStore, store, type SessionUser } from "@/lib/data";
 import { gateFor, isNetworkError } from "@/lib/pwa/offlineGate";
 
 export default function Page() {
@@ -31,7 +31,38 @@ function SessionGate() {
 
   useEffect(() => {
     let cancelled = false;
+
+    // The journal is already open from the phone's copy; ask the server behind it.
+    const confirm = async (cachedUser: SessionUser) => {
+      let session: SessionUser | null;
+      try {
+        session = await store.getUser();
+      } catch (error) {
+        // No answer: stay in the journal. The sync engine tries again later.
+        if (navigator.onLine && !isNetworkError(error)) console.error(error);
+        return;
+      }
+      if (cancelled) return;
+      if (session) {
+        if (session.id !== cachedUser.id) setUser(session);
+        return;
+      }
+      // The session ended. With changes waiting, the journal stays open and
+      // the sync badge asks for a new sign-in; with none, sign in as before.
+      if ((await offlineStore.pendingCount(cachedUser.id)) === 0 && !cancelled) setUser(null);
+    };
+
     const check = async () => {
+      const cachedUser = await store.getCachedUser().catch(() => null);
+      const hasSnapshot = cachedUser ? await offlineStore.hasSnapshot(cachedUser.id).catch(() => false) : false;
+      if (cancelled) return;
+      if (cachedUser && hasSnapshot) {
+        setUser(cachedUser);
+        setOffline(false);
+        setChecking(false);
+        void confirm(cachedUser);
+        return;
+      }
       let session: SessionUser | null = null;
       let networkError = false;
       try {
@@ -40,10 +71,9 @@ function SessionGate() {
         networkError = isNetworkError(error);
         if (!networkError && navigator.onLine) console.error(error);
       }
-      const cachedUser = session ? null : await store.getCachedUser().catch(() => null);
       if (cancelled) return;
-      const gate = gateFor({ online: navigator.onLine, user: session, cachedUser, networkError });
-      setUser(session);
+      const gate = gateFor({ online: navigator.onLine, user: session, cachedUser, networkError, hasSnapshot });
+      setUser(gate === "app" ? (session ?? cachedUser) : null);
       setOffline(gate === "offline");
       setChecking(false);
     };

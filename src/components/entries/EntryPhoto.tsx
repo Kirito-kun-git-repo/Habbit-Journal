@@ -1,15 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { store } from "@/lib/data";
+import { useOnline } from "@/lib/hooks/useOnline";
 
 // Signed URLs are valid for an hour; resolving each path once per session keeps
-// the journal from re-signing the same photo on every render.
+// the journal from re-signing the same photo on every render. A miss is not
+// kept: offline it only means the photo is not on this phone.
 const cache = new Map<string, Promise<string | null>>();
 
 function resolve(path: string) {
-  if (!cache.has(path)) cache.set(path, store.photoUrl(path));
-  return cache.get(path)!;
+  let found = cache.get(path);
+  if (!found) {
+    found = store.photoUrl(path).then((url) => {
+      if (!url) cache.delete(path);
+      return url;
+    });
+    cache.set(path, found);
+  }
+  return found;
 }
 
 export function EntryPhoto({
@@ -23,8 +32,12 @@ export function EntryPhoto({
   className?: string;
   fit?: "cover" | "contain";
 }) {
+  const online = useOnline();
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  // A photo that could not show offline gets one more try when the network returns.
+  const missedOffline = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,19 +46,29 @@ export function EntryPhoto({
     void resolve(path).then((value) => {
       if (cancelled) return;
       if (value) setUrl(value);
-      else setFailed(true);
+      else {
+        setFailed(true);
+        missedOffline.current = !navigator.onLine;
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [path]);
+  }, [path, attempt]);
+
+  useEffect(() => {
+    if (online && missedOffline.current) {
+      missedOffline.current = false;
+      setAttempt((n) => n + 1);
+    }
+  }, [online]);
 
   if (failed) {
     return (
       <div
         className={`flex items-center justify-center bg-sunken text-[13px] text-muted ${className}`}
       >
-        Photo unavailable
+        {online ? "Photo unavailable" : "Photo shows when you're online"}
       </div>
     );
   }

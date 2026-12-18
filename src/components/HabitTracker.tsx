@@ -75,7 +75,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     window.addEventListener("appinstalled", onInstalled);
     return () => window.removeEventListener("appinstalled", onInstalled);
   }, [notify]);
-  const data = useHabitData(onError);
+  const data = useHabitData(user.id, onError);
   const { gridMode, setGridMode, view: savedView, setView } = useSettings();
   // A saved "lifts" shows Today while no habit tracks workouts. The saved value
   // stays, so the tab returns with the first workout habit.
