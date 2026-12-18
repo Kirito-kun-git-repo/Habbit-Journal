@@ -266,3 +266,137 @@ describe("a tap while the engine sends", () => {
     store.stopSync();
   });
 });
+
+/** The fake server holds its answer to `method` until `deliver()`. The rows are read when the call starts. */
+function holdRead(method: "listAllEntries" | "listEntries" | "listExercises" | "listHabits") {
+  const original = fake.remote[method] as (...args: unknown[]) => Promise<unknown>;
+  let deliver = () => {};
+  let asked = () => {};
+  const waiting = new Promise<void>((resolve) => (asked = resolve));
+  Object.assign(fake.remote, {
+    [method]: async (...args: unknown[]) => {
+      const rows = await original(...args);
+      asked();
+      return new Promise((answer) => (deliver = () => answer(rows)));
+    },
+  });
+  return { asked: waiting, deliver: () => deliver() };
+}
+
+describe("a read or a setup write in flight at sign-out", () => {
+  it("does not bring the journal copy back", async () => {
+    await store.listHabits();
+    const held = holdRead("listAllEntries");
+    const reading = store.listAllEntries();
+    await held.asked;
+    await store.signOut();
+    held.deliver();
+    await reading;
+    expect(await db.getSnapshot(USER)).toBeNull();
+  });
+
+  it("does not bring the copy back after a habit change", async () => {
+    const habit = await store.createHabit("Swim", "#0ea5e9");
+    const rename = fake.remote.renameHabit;
+    let land = () => {};
+    let asked = () => {};
+    const sent = new Promise<void>((resolve) => (asked = resolve));
+    fake.remote.renameHabit = async (id, name) => {
+      await rename(id, name);
+      asked();
+      await new Promise<void>((resolve) => (land = resolve));
+    };
+    const renaming = store.renameHabit(habit.id, "Pool");
+    await sent;
+    await store.signOut();
+    land();
+    await renaming;
+    expect(await db.getSnapshot(USER)).toBeNull();
+  });
+});
+
+describe("a refresh answered before a send landed", () => {
+  it("keeps the row the engine wrote", async () => {
+    const habit = await fake.remote.createHabit("Gym", "#e11d48");
+    await store.listAllEntries();
+    await store.upsertEntry(draft(habit.id));
+    const held = holdRead("listAllEntries");
+    const reading = store.listAllEntries();
+    await held.asked;
+    const engine = store.startSync(USER);
+    await engine.syncNow();
+    store.stopSync();
+    expect(await db.listOps(USER)).toEqual([]);
+    held.deliver();
+    expect(await reading).toHaveLength(1);
+    expect((await db.getSnapshot(USER))?.entries).toMatchObject([{ habit_id: habit.id, completed: true }]);
+  });
+
+  it("keeps the row in the month it refreshes", async () => {
+    const habit = await fake.remote.createHabit("Gym", "#e11d48");
+    await store.listAllEntries();
+    await store.upsertEntry(draft(habit.id));
+    const held = holdRead("listEntries");
+    const reading = store.listEntries("2026-12-01", "2026-12-31");
+    await held.asked;
+    const engine = store.startSync(USER);
+    await engine.syncNow();
+    store.stopSync();
+    held.deliver();
+    expect(await reading).toHaveLength(1);
+    expect((await db.getSnapshot(USER))?.entries).toHaveLength(1);
+  });
+
+  it("keeps an exercise the engine created", async () => {
+    await store.listExercises();
+    const exercise = await store.createExercise("Bench press");
+    const held = holdRead("listExercises");
+    const reading = store.listExercises();
+    await held.asked;
+    const engine = store.startSync(USER);
+    await engine.syncNow();
+    store.stopSync();
+    expect(fake.exercises.map((e) => e.id)).toEqual([exercise.id]);
+    held.deliver();
+    expect((await reading).map((e) => e.id)).toEqual([exercise.id]);
+    expect((await db.getSnapshot(USER))?.exercises.map((e) => e.id)).toEqual([exercise.id]);
+  });
+
+  it("keeps the server's exercise when another device made it first", async () => {
+    await store.listExercises();
+    const phone = await store.createExercise("Bench press");
+    const held = holdRead("listExercises");
+    const reading = store.listExercises();
+    await held.asked;
+    // Another device adds the same exercise after the server answered; the engine meets it and aliases.
+    const twin = await fake.remote.createExercise("bench press");
+    const engine = store.startSync(USER);
+    await engine.syncNow();
+    store.stopSync();
+    held.deliver();
+    expect((await reading).map((e) => e.id)).toEqual([twin.id]);
+    expect((await db.getSnapshot(USER))?.exercises.map((e) => e.id)).toEqual([twin.id]);
+    expect(phone.id).not.toBe(twin.id);
+  });
+});
+
+describe("deleting an entry that has photos", () => {
+  it("leaves no photo in storage when the entry goes first and the photos after, as the app does it", async () => {
+    const habit = await fake.remote.createHabit("Gym", "#e11d48");
+    const a = `${USER}/${habit.id}/${DAY}-a.jpg`;
+    const b = `${USER}/${habit.id}/${DAY}-b.jpg`;
+    fake.photos.set(a, new Blob(["jpeg"]));
+    fake.photos.set(b, new Blob(["jpeg"]));
+    await fake.remote.upsertEntry(draft(habit.id, { photo_paths: [a, b] }));
+    await store.listAllEntries();
+    const engine = store.startSync(USER);
+    await engine.syncNow();
+    await store.deleteEntry(habit.id, DAY);
+    await Promise.all([a, b].map((path) => store.removePhoto(path)));
+    await engine.syncNow();
+    store.stopSync();
+    expect(fake.entries.has(entryKey(habit.id, DAY))).toBe(false);
+    expect([...fake.photos.keys()]).toEqual([]);
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+});

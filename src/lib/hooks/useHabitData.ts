@@ -161,12 +161,15 @@ export function useHabitData(onError: (message: string) => void) {
         return next;
       });
       const { seq, done } = writes.current.run(k, async () => {
+        // Queue the delete first: the engine sends a photo removal only after
+        // the entry op of its day, so a removal queued earlier could be skipped
+        // while the row still names the photo, and the file would stay.
+        await store.deleteEntry(habitId, date);
         if (previous) {
           await Promise.all(
             entryPhotoPaths(previous).map((path) => store.removePhoto(path).catch(() => {})),
           );
         }
-        await store.deleteEntry(habitId, date);
       });
       try {
         await done;

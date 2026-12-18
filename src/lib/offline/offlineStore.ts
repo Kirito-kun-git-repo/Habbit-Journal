@@ -4,6 +4,7 @@ import {
   StoreError,
   type Exercise,
   type Habit,
+  type HabitEntry,
   type HabitStore,
   type RemoteStore,
   type Subtask,
@@ -14,11 +15,13 @@ import {
   applyPending,
   entryFromDraft,
   entryKey,
+  isEntryOp,
   mergeEntryOp,
   photoKey,
   type EntryOp,
   type Op,
   type Snapshot,
+  type StoredOp,
   type View,
 } from "./ops";
 import { classifyError, createSyncEngine, type SyncEngine, type SyncEvent } from "./sync";
@@ -69,6 +72,8 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
   const listeners = new Set<(event: SyncEvent) => void>();
   let engine: SyncEngine | null = null;
   let unbind = () => {};
+  /** Counts sign-outs: a request that began before one must not write the copy it deleted. */
+  let session = 0;
 
   const kick = () => void engine?.kick();
 
@@ -83,6 +88,27 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
     return applyPending((await db.getSnapshot(uid)) ?? emptySnapshot(uid), await db.listOps(uid));
   }
 
+  /**
+   * The server's answer must not undo what the engine wrote while the request
+   * was out. A key or exercise that had an op waiting when the request started
+   * keeps the copy's current version: the engine's write puts the fresh row there.
+   */
+  function keepPending(current: Snapshot, next: Snapshot, pending: StoredOp[]): Snapshot {
+    const keys = new Set(pending.flatMap((op) => (isEntryOp(op) ? [op.key] : [])));
+    const ids = new Set(
+      pending.flatMap((op) =>
+        op.type === "exercise.create" ? [op.id, ...(current.exerciseAliases[op.id] ? [current.exerciseAliases[op.id]] : [])] : [],
+      ),
+    );
+    if (keys.size === 0 && ids.size === 0) return next;
+    const keyOf = (e: HabitEntry) => entryKey(e.habit_id, e.date);
+    return {
+      ...next,
+      entries: [...next.entries.filter((e) => !keys.has(keyOf(e))), ...current.entries.filter((e) => keys.has(keyOf(e)))],
+      exercises: [...next.exercises.filter((e) => !ids.has(e.id)), ...current.exercises.filter((e) => ids.has(e.id))],
+    };
+  }
+
   /** Asks the server and keeps its answer; answers from the copy when the network is gone. */
   async function read<T>(
     fetchRows: () => Promise<T>,
@@ -90,10 +116,14 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
     pick: (view: View) => T,
   ): Promise<T> {
     const uid = await userId();
+    const asked = session;
+    const pending = await db.listOps(uid);
     let snapshot: Snapshot | null;
     try {
       const rows = await fetchRows();
-      snapshot = await db.updateSnapshot(uid, (s) => ({ ...save(s, rows), savedAt: now() }));
+      // Sign-out deleted the copy while the request was out: answer, but do not write it back.
+      if (session !== asked) return pick(applyPending(save(emptySnapshot(uid), rows), await db.listOps(uid)));
+      snapshot = await db.updateSnapshot(uid, (s) => ({ ...keepPending(s, save(s, rows), pending), savedAt: now() }));
     } catch (error) {
       if (classifyError(error) !== "network") throw error;
       snapshot = await db.getSnapshot(uid);
@@ -105,11 +135,10 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
   /** Habit setup: the server first, then the copy. */
   async function setup<T>(write: () => Promise<T>, patch?: (snapshot: Snapshot, result: T) => Snapshot): Promise<T> {
     if (!isOnline()) throw new StoreError(NEEDS_CONNECTION, { status: 0 });
+    const uid = patch ? await userId() : null;
+    const asked = session;
     const result = await write();
-    if (patch) {
-      const uid = await userId();
-      await db.updateSnapshot(uid, (s) => patch(s, result));
-    }
+    if (patch && uid && session === asked) await db.updateSnapshot(uid, (s) => patch(s, result));
     return result;
   }
 
@@ -129,6 +158,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
       const user = await remote.getCachedUser();
       await remote.signOut();
       store.stopSync();
+      session += 1;
       // The journal goes; the waiting changes stay for this user's next sign-in here.
       if (user) await db.deleteSnapshot(user.id);
     },
