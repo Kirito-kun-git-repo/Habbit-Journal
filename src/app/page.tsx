@@ -49,7 +49,9 @@ function SessionGate() {
       }
       // The session ended. With changes waiting, the journal stays open and
       // the sync badge asks for a new sign-in; with none, sign in as before.
-      if ((await offlineStore.pendingCount(cachedUser.id)) === 0 && !cancelled) setUser(null);
+      // A storage failure counts as "changes wait": the safe side.
+      const waiting = await offlineStore.pendingCount(cachedUser.id).catch(() => 1);
+      if (waiting === 0 && !cancelled) setUser(null);
     };
 
     const check = async () => {

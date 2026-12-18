@@ -220,6 +220,27 @@ describe("createSyncEngine", () => {
     expect(await db.listOps(USER)).toEqual([]);
   });
 
+  it("logs a storage failure inside a send, which the badge alone would hide", async () => {
+    await queue(put());
+    const failure = new StoreError("This phone's offline storage could not read or write.", {
+      code: "storage",
+      cause: new DOMException("The quota has been exceeded.", "QuotaExceededError"),
+    });
+    // The server write lands, then the phone cannot keep the row.
+    const updateSnapshot = db.updateSnapshot;
+    db.updateSnapshot = async () => {
+      db.updateSnapshot = updateSnapshot;
+      throw failure;
+    };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    await engine.syncNow();
+    expect(logged).toHaveBeenCalledWith(expect.any(String), failure);
+    logged.mockRestore();
+    expect(fake.entries.has(KEY)).toBe(true);
+    expect(await db.listOps(USER)).toHaveLength(1);
+    expect(lastState()).toMatchObject({ state: "offline" });
+  });
+
   it("waits while the browser is offline", async () => {
     online = false;
     await queue(put());
@@ -425,7 +446,10 @@ describe("createSyncEngine", () => {
       db.getPhoto = getPhoto;
       throw new StoreError("This phone's offline storage could not read or write.", { code: "storage" });
     };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     await engine.syncNow();
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
     expect(fired("photoFailed")).toEqual([]);
     expect(lastState()).toMatchObject({ state: "offline" });
     expect(await db.getPhoto(PHOTO)).not.toBeNull();

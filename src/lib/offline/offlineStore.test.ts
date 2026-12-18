@@ -456,6 +456,70 @@ describe("deleting an entry that has photos", () => {
   });
 });
 
+/** A store whose next outbox write waits for `commit()`. `writing` resolves when the write starts. */
+function holdNextOutboxWrite() {
+  let commit = () => {};
+  let started = () => {};
+  const writing = new Promise<void>((resolve) => (started = resolve));
+  const gate = new Promise<void>((resolve) => (commit = resolve));
+  let held = false;
+  const slow: OfflineDb = {
+    ...db,
+    async changeOps(edit) {
+      if (!held) {
+        held = true;
+        started();
+        await gate;
+      }
+      return db.changeOps(edit);
+    },
+  };
+  store = createOfflineStore(fake.remote, { db: slow, isOnline: () => online });
+  return { writing, commit };
+}
+
+describe("a refresh that starts while a tap's op is still being written", () => {
+  it("keeps the row the engine sends", async () => {
+    const habit = await fake.remote.createHabit("Gym", "#e11d48");
+    await store.listAllEntries();
+    const write = holdNextOutboxWrite();
+    const tap = store.upsertEntry(draft(habit.id));
+    await write.writing;
+    // The refresh lists the outbox before the op is in it.
+    const held = holdRead("listAllEntries");
+    const reading = store.listAllEntries();
+    await held.asked;
+    write.commit();
+    await tap;
+    const engine = store.startSync(USER);
+    await engine.syncNow();
+    store.stopSync();
+    expect(fake.entries.has(entryKey(habit.id, DAY))).toBe(true);
+    held.deliver();
+    await reading;
+    expect((await db.getSnapshot(USER))?.entries).toMatchObject([{ habit_id: habit.id, completed: true }]);
+  });
+
+  it("keeps the exercise the engine creates", async () => {
+    await store.listExercises();
+    const write = holdNextOutboxWrite();
+    const creating = store.createExercise("Bench press");
+    await write.writing;
+    const held = holdRead("listExercises");
+    const reading = store.listExercises();
+    await held.asked;
+    write.commit();
+    const exercise = await creating;
+    const engine = store.startSync(USER);
+    await engine.syncNow();
+    store.stopSync();
+    expect(fake.exercises.map((e) => e.id)).toEqual([exercise.id]);
+    held.deliver();
+    await reading;
+    expect((await db.getSnapshot(USER))?.exercises.map((e) => e.id)).toEqual([exercise.id]);
+  });
+});
+
 describe("a tap made during a slow refresh", () => {
   it("keeps the row when the engine sent it before the answer came", async () => {
     const habit = await fake.remote.createHabit("Gym", "#e11d48");

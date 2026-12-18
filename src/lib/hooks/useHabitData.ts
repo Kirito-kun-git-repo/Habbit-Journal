@@ -68,6 +68,9 @@ export function useHabitData(userId: string, onError: (message: string) => void)
 
   /** Shows a view of the journal, except for keys a write is still changing. */
   const applyView = useCallback((view: View) => {
+    // Read the keys now, not in the updater: React runs it at render, and a
+    // delete that ends before then drops its key and lets the view's stale row back.
+    const pending = [...pendingWrites.current.keys()];
     setHabits(view.habits);
     setSubtasks(view.subtasks);
     setExercises(view.exercises);
@@ -75,7 +78,7 @@ export function useHabitData(userId: string, onError: (message: string) => void)
       const next: Record<string, HabitEntry> = Object.fromEntries(
         view.entries.map((e) => [key(e.habit_id, e.date), e]),
       );
-      for (const k of pendingWrites.current.keys()) {
+      for (const k of pending) {
         if (current[k]) next[k] = current[k];
         else delete next[k];
       }

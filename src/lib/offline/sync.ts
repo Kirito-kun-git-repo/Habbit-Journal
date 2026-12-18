@@ -308,6 +308,10 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
         failures = 0;
       } catch (error) {
         const kind = classifyError(error);
+        // The badge shows a storage fault as "waiting", so log it here, with the DOMException as its cause.
+        if (error instanceof StoreError && error.code === "storage") {
+          console.error("Sync could not use this phone's storage", error);
+        }
         if (kind === "network") {
           stop = "offline";
           break;

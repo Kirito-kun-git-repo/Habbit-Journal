@@ -260,7 +260,6 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
       const uid = await writerId();
       const key = entryKey(draft.habit_id, draft.date);
       const saved = await outbox.run(async () => {
-        markQueued(queuedEntryKeys, key);
         // Read the copy in the same lock section that merges: the engine rebases queued ops under this lock, so a read before it could start from a stale stamp.
         const snapshot = await db.getSnapshot(uid);
         const aliases = snapshot?.exerciseAliases ?? {};
@@ -282,6 +281,8 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
           status: "queued",
         };
         await db.changeOps(mergeEntryOp(await db.listOps(uid), op, engine?.inFlight() ?? null));
+        // After the commit: a read that lists the outbox before this finds the mark, and one after it finds the op.
+        markQueued(queuedEntryKeys, key);
         return entryFromDraft(clean, row, uid, editedAt);
       });
       kick();
@@ -292,7 +293,6 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
       const uid = await writerId();
       const key = entryKey(habitId, date);
       await outbox.run(async () => {
-        markQueued(queuedEntryKeys, key);
         const row = (await db.getSnapshot(uid))?.entries.find((e) => entryKey(e.habit_id, e.date) === key);
         const editedAt = now();
         const op: EntryOp = {
@@ -307,6 +307,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
           status: "queued",
         };
         await db.changeOps(mergeEntryOp(await db.listOps(uid), op, engine?.inFlight() ?? null));
+        markQueued(queuedEntryKeys, key);
       });
       kick();
     },
@@ -318,8 +319,8 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
       if (known) return known;
       const at = now();
       const exercise: Exercise = { id: id ?? crypto.randomUUID(), user_id: uid, name: clean, created_at: at, updated_at: at };
-      markQueued(queuedExerciseIds, exercise.id);
       await queue({ type: "exercise.create", id: exercise.id, name: clean, userId: uid, createdAt: at, status: "queued" });
+      markQueued(queuedExerciseIds, exercise.id);
       return exercise;
     },
 
