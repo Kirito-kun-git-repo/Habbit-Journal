@@ -137,16 +137,31 @@ On phones `CalendarHeader` renders one row:
   `anchor` the desktop Grid already reports. ‹ › scroll 7 days (smooth) from the
   leftmost day (`stepTarget` in `src/lib/dayStrip.ts`). **Today** scrolls this
   week's Monday to the left edge; the Grid opens there too, first time and on
-  every return to the tab.
+  every return to the tab. On a phone, ‹ › and Today do not set the label
+  first: the strip's scroll reports drive it, so it never names the target week
+  before the strip gets there. (The desktop names the target month at once.)
+- **Consistency follows the Grid:** the Grid's leftmost day is `anchor`, and
+  Consistency shows `anchor`'s month, so after the Grid it shows the month of
+  the Grid's leftmost day. That is how the desktop already works; we keep it.
 - **Loading more days:** near the right end, as on the desktop. Near the left
-  end, only once the strip is at rest (`scrollend`, or 150 ms without a scroll
-  event where `scrollend` is missing), within a wider margin (`REST_EDGE_PX`,
+  end, only once the strip is at rest (`scrollend`, or, where `scrollend` is
+  missing, 150 ms without a scroll event and with no finger on the strip, since
+  a finger that holds the strip still sends no scroll events either), within a
+  wider margin (`REST_EDGE_PX`,
   1800 px, about 43 days at 390 px). After the prepend the hook scrolls the
   remembered leftmost day back to the left edge. Both rules exist because the
   browser animates the strip to its snap point after every drag, toward a fixed
   `scrollLeft`: a correction made during that animation was undone (the strip
   leapt 60 days), and when the strip was at rest Chrome sometimes re-snapped to
-  the same day by itself, so a relative `+= added × width` counted twice.
+  the same day by itself, so a relative `+= added × width` counted twice. The
+  scroll listener reads the days from a ref that changes in the same commit as
+  the restore, so the restore's scroll event never indexes the old days.
+
+  The cost of loading only at rest: two quick flings toward the past can reach
+  the first loaded day before the strip stops, and the strip stops there; the
+  next 60 days load at once and the place is kept, with no jump. We accept this
+  hard stop, about once per 60 days of fast scrolling back, because a load made
+  while the snap animation runs gets undone, which is a 60-day jump.
 - **Shared scroll hook:** `src/lib/hooks/useDayScroller.ts` holds what both
   grids do: keep the place on a prepend, report the leftmost visible day, ask
   for more days near either end, and `scrollToDate`. Its maths is pure and

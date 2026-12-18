@@ -14,8 +14,9 @@ header names whichever month is at the left edge.
 
 The window starts at ~100 days around today and grows by 60 at whichever edge
 you approach, capped at 900 days so a long pan can't grow the DOM forever.
-Prepending offsets `scrollLeft` by exactly what was added, so the day under your
-cursor doesn't jump. **"This month"** snaps back to the 1st of the current month
+On the desktop, prepending offsets `scrollLeft` by exactly what was added, so the
+day under your cursor doesn't jump (the phone puts the day back by date instead,
+see *Phone*). **"This month"** snaps back to the 1st of the current month
 whenever you drift. A phone gets the same stream, seven days to a screen (see
 *Phone*).
 
@@ -262,8 +263,8 @@ so the two agree. At 768 px and wider nothing changes.
   snaps so a whole day sits against the habit column. The header names the
   seven days on screen. ‹ › move seven days; Today, and every return to the
   tab, put this week's Monday at the left edge. More days load near either end
-  without a jump: earlier days load once the strip is at rest, because a snap
-  in progress would undo the correction. Weekly habits show this week's tally
+  without a jump: earlier days load once the strip is at rest (no finger on it,
+  no snap running), because a snap in progress would undo the correction. Weekly habits show this week's tally
   and a result pill on each Sunday. One tap ticks a plain habit; a habit with
   splits or an amount opens a small sheet; a 500 ms long-press opens the entry;
   a drag only scrolls. The Detailed grid is desktop only.
