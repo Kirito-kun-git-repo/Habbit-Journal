@@ -9,6 +9,19 @@ const hanging = vi.fn(
     }),
 );
 
+/**
+ * Headers at once, then a body that never ends, as when the link drops
+ * mid-answer. An abort errors the body, as it does in a real fetch.
+ */
+const stalling = async (_input: RequestInfo | URL, init?: RequestInit) =>
+  new Response(
+    new ReadableStream({
+      start(body) {
+        init?.signal?.addEventListener("abort", () => body.error(init.signal?.reason));
+      },
+    }),
+  );
+
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
@@ -44,18 +57,38 @@ describe("withTimeout", () => {
     expect(settled).toBe(true);
   });
 
+  it("gives up on a body that stalls after the headers, at the same 10 s", async () => {
+    const response = await withTimeout(stalling)("https://db.test/rest/v1/habits");
+    let failure: unknown;
+    void response.text().catch((error: unknown) => (failure = error));
+    await vi.advanceTimersByTimeAsync(DATA_TIMEOUT_MS - 1);
+    expect(failure).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(failure).toMatchObject({ name: "TimeoutError" });
+  });
+
   it("still stops when the caller aborts", async () => {
     const caller = new AbortController();
     const request = withTimeout(hanging)("https://db.test/rest/v1/habits", { signal: caller.signal });
-    const outcome = expect(request).rejects.toBeDefined();
+    const outcome = expect(request).rejects.toMatchObject({ name: "AbortError" });
     caller.abort();
     await outcome;
   });
 
-  it("passes an answer through and clears its timer", async () => {
+  it("passes an answer through, and its deadline does nothing once the body is read", async () => {
     const answer = new Response("ok");
-    const request = withTimeout(async () => answer)("https://db.test/rest/v1/habits");
-    expect(await request).toBe(answer);
+    const response = await withTimeout(async () => answer)("https://db.test/rest/v1/habits");
+    expect(response).toBe(answer);
+    expect(await response.text()).toBe("ok");
+    await vi.advanceTimersByTimeAsync(DATA_TIMEOUT_MS);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("clears its deadline when the request fails", async () => {
+    const request = withTimeout(async () => {
+      throw new TypeError("Failed to fetch");
+    })("https://db.test/rest/v1/habits");
+    await expect(request).rejects.toThrow("Failed to fetch");
     expect(vi.getTimerCount()).toBe(0);
   });
 });

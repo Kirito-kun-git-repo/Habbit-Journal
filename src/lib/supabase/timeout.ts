@@ -25,13 +25,19 @@ export function withTimeout(fetchImpl: typeof fetch): typeof fetch {
     const forward = () => controller.abort(outer?.reason);
     if (outer?.aborted) forward();
     else outer?.addEventListener("abort", forward, { once: true });
+    // One deadline for the whole answer, body included: on a weak signal the
+    // headers can arrive and the link drop before the body. An abort after the
+    // body is read does nothing. The cost: a large list on a very slow link
+    // fails at the deadline too, and the app answers from the phone's copy.
     const timer = setTimeout(
       () => controller.abort(new DOMException("The request timed out.", "TimeoutError")),
       timeoutFor(input, init),
     );
-    return fetchImpl(input, { ...init, signal: controller.signal }).finally(() => {
-      clearTimeout(timer);
-      outer?.removeEventListener("abort", forward);
-    });
+    return fetchImpl(input, { ...init, signal: controller.signal })
+      .catch((error: unknown) => {
+        clearTimeout(timer);
+        throw error;
+      })
+      .finally(() => outer?.removeEventListener("abort", forward));
   };
 }
