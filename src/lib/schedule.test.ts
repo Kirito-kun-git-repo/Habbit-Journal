@@ -251,6 +251,37 @@ describe("gridWeeks", () => {
     expect(weeks.pills.meditate).toBeUndefined();
     expect(weeks.thisWeek.meditate).toBeUndefined();
   });
+
+  it("scores a started week across the year end as one week, on its Sunday 3 January", () => {
+    // Today is Wednesday 6 January 2027. Mon 28 Dec – Sun 3 Jan has 6 on 30 Dec and 4 on 2 Jan.
+    const yearEnd = {
+      dsa: {
+        "2026-12-30": makeEntry("dsa", "2026-12-30", { amount: 6 }),
+        "2027-01-02": makeEntry("dsa", "2027-01-02", { amount: 4 }),
+      },
+    };
+    const result = gridWeeks([dsa], dateRange("2026-12-21", "2027-01-10"), yearEnd, {}, "2027-01-06");
+    expect(Object.keys(result.pills.dsa)).toEqual(["2026-12-27", "2027-01-03", "2027-01-10"]);
+    expect(result.pills.dsa["2027-01-03"]).toMatchObject({ done: 10, total: 15, complete: false });
+    // The weeks on either side count neither entry; this week (from Mon 4 Jan) is empty.
+    expect(result.pills.dsa["2026-12-27"].done).toBe(0);
+    expect(result.pills.dsa["2027-01-10"].done).toBe(0);
+    expect(result.thisWeek.dsa.done).toBe(0);
+  });
+
+  it("scores a started week across a month end as one week", () => {
+    // Mon 30 Nov – Sun 6 Dec 2026: 5 on the last day of November, 7 on 2 December.
+    const monthEnd = {
+      dsa: {
+        "2026-11-30": makeEntry("dsa", "2026-11-30", { amount: 5 }),
+        "2026-12-02": makeEntry("dsa", "2026-12-02", { amount: 7 }),
+      },
+    };
+    const result = gridWeeks([dsa], dateRange("2026-11-23", "2026-12-13"), monthEnd, {}, TODAY);
+    expect(result.pills.dsa["2026-12-06"]).toMatchObject({ done: 12, total: 15, complete: false });
+    expect(result.pills.dsa["2026-11-29"].done).toBe(0);
+    expect(result.pills.dsa["2026-12-13"].done).toBe(0);
+  });
 });
 
 describe("firstDayTicked", () => {

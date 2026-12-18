@@ -140,17 +140,25 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     });
   }, []);
 
-  /** Scroll to `date`, widening the window first if it falls outside it. */
-  const goToDate = useCallback((date: ISODate, align: "start" | "center" = "start") => {
-    setRange((current) => {
-      const from = date < current.from ? addDays(date, -CHUNK) : current.from;
-      const to = date > current.to ? addDays(date, CHUNK) : current.to;
-      return from === current.from && to === current.to ? current : { from, to };
-    });
-    setAnchor(date);
-    // Wait for the widened range to render before scrolling to it.
-    requestAnimationFrame(() => gridApi.current?.scrollToDate(date, "smooth", align));
-  }, []);
+  /**
+   * Scroll to `date`, widening the window first if it falls outside it. The
+   * desktop header names the target month at once. On a phone the strip's own
+   * scroll reports name the days on screen, so the header never names the
+   * target week before the strip gets there.
+   */
+  const goToDate = useCallback(
+    (date: ISODate, align: "start" | "center" = "start") => {
+      setRange((current) => {
+        const from = date < current.from ? addDays(date, -CHUNK) : current.from;
+        const to = date > current.to ? addDays(date, CHUNK) : current.to;
+        return from === current.from && to === current.to ? current : { from, to };
+      });
+      if (!isPhone) setAnchor(date);
+      // Wait for the widened range to render before scrolling to it.
+      requestAnimationFrame(() => gridApi.current?.scrollToDate(date, "smooth", align));
+    },
+    [isPhone],
+  );
 
   const openCell = useCallback(
     (habitId: string, date: ISODate, focus?: string) => {

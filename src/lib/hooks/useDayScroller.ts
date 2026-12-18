@@ -4,7 +4,10 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, t
 import { REST_EDGE_PX, nearEdge, scrollLeftFor, visibleDayIndex } from "@/lib/dayStrip";
 import { daysBetween, type ISODate } from "@/lib/dates";
 
-/** Without `scrollend`, how long a snapping strip must be still before it asks for earlier days. */
+/**
+ * Without `scrollend`: how long a snapping strip must be still, with no finger
+ * on it, before it asks for earlier days.
+ */
 const REST_MS = 150;
 
 export type GridApi = {
@@ -74,6 +77,10 @@ export function useDayScroller({
 
   // The leftmost day as of the last scroll frame.
   const leftDay = useRef<ISODate | null>(null);
+  // The days the scroll listener reads. They change in the same commit as a
+  // prepend's restore, so the scroll event that restore sends reads the new
+  // days: the old array, at the new index, names a day 60 days later.
+  const daysRef = useRef(days);
 
   // Prepending days would visually yank the grid sideways, so put back what was
   // on screen. A free strip (the desktop) offsets the scroll by exactly what was
@@ -83,6 +90,7 @@ export function useDayScroller({
   // that day back to the left edge instead, which is right either way.
   const prevFirst = useRef<ISODate | undefined>(days[0]);
   useLayoutEffect(() => {
+    daysRef.current = days;
     const el = scroller.current;
     if (!el || !days[0]) return;
     if (prevFirst.current && days[0] !== prevFirst.current) {
@@ -102,24 +110,38 @@ export function useDayScroller({
     if (!el) return;
     let frame = 0;
     let rest = 0;
+    let fingerDown = false;
     // A snapping strip asks for earlier days only at rest, with a wider margin.
     // After a drag the browser animates it to a snap point, and that animation
     // aims at a fixed scrollLeft, so it would undo a prepend's correction made
     // in the meantime: the strip would leap 60 days back. `scrollend` fires once
-    // the finger is up and the snap is done; where it is missing, a quiet spell
-    // stands in. Later days add nothing on the left, so they load at any time.
+    // the finger is up and the snap is done. Where it is missing, a quiet spell
+    // with no finger on the strip stands in: a finger that holds the strip still
+    // sends no scroll events either. Later days add nothing on the left, so they
+    // load at any time.
     const restWaits = snaps && !("onscrollend" in window);
     const askAtRest = () => {
-      if (nearEdge(el, REST_EDGE_PX) === "start") reportRef.current.onNeedMore("start");
+      if (!fingerDown && nearEdge(el, REST_EDGE_PX) === "start") reportRef.current.onNeedMore("start");
+    };
+    const waitForRest = () => {
+      window.clearTimeout(rest);
+      if (!fingerDown) rest = window.setTimeout(askAtRest, REST_MS);
+    };
+    const onTouchStart = () => {
+      fingerDown = true;
+      window.clearTimeout(rest);
+    };
+    const onTouchEnd = (event: TouchEvent) => {
+      if (event.touches.length > 0) return;
+      fingerDown = false;
+      waitForRest();
     };
     const onScroll = () => {
-      if (restWaits) {
-        window.clearTimeout(rest);
-        rest = window.setTimeout(askAtRest, REST_MS);
-      }
+      if (restWaits) waitForRest();
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
+        const days = daysRef.current;
         const date = days[visibleDayIndex(el.scrollLeft, columnWidth(), days.length)];
         if (date) {
           leftDay.current = date;
@@ -130,14 +152,23 @@ export function useDayScroller({
       });
     };
     el.addEventListener("scroll", onScroll, { passive: true });
-    if (snaps && !restWaits) el.addEventListener("scrollend", askAtRest);
+    if (restWaits) {
+      el.addEventListener("touchstart", onTouchStart, { passive: true });
+      el.addEventListener("touchend", onTouchEnd, { passive: true });
+      el.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    } else if (snaps) {
+      el.addEventListener("scrollend", askAtRest);
+    }
     return () => {
       el.removeEventListener("scroll", onScroll);
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchEnd);
       el.removeEventListener("scrollend", askAtRest);
       if (frame) cancelAnimationFrame(frame);
       window.clearTimeout(rest);
     };
-  }, [columnWidth, days, snaps]);
+  }, [columnWidth, snaps]);
 
   return scroller;
 }
