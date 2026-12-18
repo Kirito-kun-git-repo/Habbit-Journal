@@ -29,7 +29,7 @@ gym, checking progress, and managing habits.
 | App approach (whole roadmap) | Installable web app (PWA), later wrapped for Google Play as a Trusted Web Activity |
 | Order | 1 mobile website → 2 PWA → 3 offline + sync → 4 reminders → 5 Play Store |
 | Phone navigation | Bottom tab bar: Today · Grid · Lifts · Journal · More |
-| Phone Grid | Week pages: 7 columns fill the screen, swipe for weeks |
+| Phone Grid | A day strip: 7 columns fill the screen, scroll with momentum, snap to a whole day |
 | Extras in this piece | Swipe between days, haptic ticks, rest timer (auto-start) |
 | Rest timer | Starts when ✓ logs a set; default 90 s; chips 60/90/120/180 s, remembered |
 | Detailed grid on phones | Not offered |
@@ -76,7 +76,7 @@ A bottom sheet (the existing `Modal`) with, in order:
 On phones `CalendarHeader` renders one row:
 
 - Left: ‹ period › where the period is the selected day on Today
-  ("Thu, Dec 17"), the week on Grid ("Dec 14 – 20"), the week on Weekly,
+  ("Thu, Dec 17"), the 7 days on screen on Grid ("Dec 16 – 22"), the week on Weekly,
   the month on Consistency, and a plain title on Journal and Lifts.
 - Right: **Today**.
 - Gone on phones: the "Habit Journal" title row, the month and year selects,
@@ -118,26 +118,60 @@ On phones `CalendarHeader` renders one row:
 - The ‹ › buttons and **Today** keep working.
 - Ticks call `haptic("tick")` (section 4).
 
-### Grid → week pages — `src/components/calendar/WeekGrid.tsx`
+### Grid → day strip — `src/components/calendar/PhoneGrid.tsx`
 
-- Shows **one Monday–Sunday week**; the 7 day columns share the width left of a
-  ~100 px habit column.
-- **Week maths** in `src/lib/dates.ts`: `weekPage(dateISO): { start, days }`,
-  `shiftWeek(startISO, delta)`; tested across month and year ends.
-- Swipe (same `classifySwipe`) or ‹ › changes week; **Today** returns to the week
-  holding today. Today's column keeps its accent treatment.
+- **One long strip of days** with native momentum scrolling, the same range the
+  desktop Grid uses (`range`, `growRange`, `goToDate` in `HabitTracker`). Seven
+  day columns share the width left of a fixed ~100 px habit column: each is
+  `calc((100cqw - 100px) / 7)`, and the scroller is a size container, so 390 px
+  and 412 px phones both show 7 whole days. The day row stays fixed on top
+  while the strip scrolls vertically.
+- **Snap:** `scroll-snap-type: x mandatory` on the scroller and
+  `scroll-padding-left: 100px`, so when a scroll ends the left edge of the day
+  area is a whole day. The snap targets are invisible full-height marks, one
+  per day, not the sticky day row: in Chrome the sticky row stopped snapping
+  once the rows scrolled up past its unstuck place (about 50 px), so Chrome
+  seems to skip a target that is off screen on the other axis.
+- **Header:** the 7 days on screen, `formatWeekShort(leftmost visible day)`
+  ("Dec 16 – 22"), updating as the strip scrolls; the leftmost day is the
+  `anchor` the desktop Grid already reports. ‹ › scroll 7 days (smooth) from the
+  leftmost day (`stepTarget` in `src/lib/dayStrip.ts`). **Today** scrolls this
+  week's Monday to the left edge; the Grid opens there too, first time and on
+  every return to the tab.
+- **Loading more days:** near the right end, as on the desktop. Near the left
+  end, only once the strip is at rest (`scrollend`, or 150 ms without a scroll
+  event where `scrollend` is missing), within a wider margin (`REST_EDGE_PX`,
+  1800 px, about 43 days at 390 px). After the prepend the hook scrolls the
+  remembered leftmost day back to the left edge. Both rules exist because the
+  browser animates the strip to its snap point after every drag, toward a fixed
+  `scrollLeft`: a correction made during that animation was undone (the strip
+  leapt 60 days), and when the strip was at rest Chrome sometimes re-snapped to
+  the same day by itself, so a relative `+= added × width` counted twice.
+- **Shared scroll hook:** `src/lib/hooks/useDayScroller.ts` holds what both
+  grids do: keep the place on a prepend, report the leftmost visible day, ask
+  for more days near either end, and `scrollToDate`. Its maths is pure and
+  tested in `src/lib/dayStrip.ts`. The desktop's mouse drag-to-pan stays in
+  `CalendarGrid`, and the desktop path is unchanged.
 - Habit column: picture (28 px) or colour dot, a truncated name, and a second
-  line with **that week's** result for weekly habits ("2/4", "9/15") or the
-  existing subtitle for others. The Sunday week pill is not drawn on week pages.
+  line with **this week's** result for weekly habits ("2/4", "9/15") or the
+  existing subtitle for others. Each Sunday cell of a weekly habit shows that
+  week's result pill, as on the desktop (`gridWeeks` in `src/lib/schedule.ts`).
 - Cells reuse `HabitCell` in compact mode (marks, fills, off-day hatching).
   - One tap: plain check habit → toggle (with Undo, as now).
   - Habits with splits or an amount → **QuickSheet**: the same chips /
-    `AmountInput` / "Open entry" as `QuickPopover`, in a small bottom sheet.
+    `AmountInput` / "Open entry" as `QuickPopover`, in a small bottom sheet,
+    outside the scroller.
   - Long-press (500 ms) → full entry. The ⤢ corner button is not rendered on
     phones.
+  - A drag never ticks a cell or opens an entry: the browser sends no click
+    once a finger pans, and the long-press timer stops on `pointercancel` or a
+    move over 8 px.
   - Future days open the entry, as now.
-- The day-total chart sits below with 7 bars at a fixed 120 px height; the
-  resize handle is not rendered on phones.
+- `touch-action: pan-x pan-y pinch-zoom` on the scroller and
+  `overscroll-behavior-x: contain`; the document never scrolls sideways.
+- The day-total chart sits below, spans every day and scrolls with the
+  columns, at a fixed 120 px height; its "Day total" label stays fixed on the
+  left. The resize handle is not rendered on phones.
 
 ### Entry dialog
 
@@ -218,8 +252,10 @@ because desktops cannot vibrate).
 
 - **Vitest (pure logic):**
   - `classifySwipe`: thresholds, diagonal drags, slow drags, both directions.
-  - `weekPage` / `shiftWeek`: Monday start, a week across 31 Dec → 1 Jan 2027,
-    a week across a month end.
+  - `weekStart` / `weekDays` / `shiftWeek`: Monday start, a week across
+    31 Dec → 1 Jan 2027, a week across a month end.
+  - The day strip (`dayStrip.ts`): leftmost visible day, scroll targets, edge
+    margins, the ‹ › step; `gridWeeks` for the weekly pills.
   - `remaining` / `isDone` / `format`, `addThirty` maths.
   - `haptic`: calls `navigator.vibrate` with the right pattern when on; no call
     when off; no throw when `vibrate` is missing (stubbed `navigator`).
@@ -227,8 +263,11 @@ because desktops cannot vibrate).
   Pixel 7 (412 × 915) and iPhone 14 (390 × 844), `hasTouch`, `isMobile`:
   - bottom bar tabs and More sheet; Lifts/Weekly slot swap;
   - Today swipe (CDP touch events) changes the day; vertical scroll does not;
-  - Grid week pages: swipe weeks, tap tick + Undo, QuickSheet for Gym and DSA,
-    long-press opens the entry;
+  - Grid day strip: a slow drag and a fling settle on a whole day, the header
+    names the 7 days, ‹ › move 7 days, Today and a return to the tab land on
+    Monday, more days load at both ends without a jump, a drag from a cell
+    neither ticks nor opens it, vertical scroll keeps the day row on top; tap
+    tick + Undo, QuickSheet for Gym and DSA, long-press opens the entry;
   - entry sheet: header and footer stay fixed while the body scrolls; log a set
     → the rest timer pill appears and counts; +30 s; Stop;
   - Lifts exercise sheet and stacked history;
@@ -245,7 +284,8 @@ because desktops cannot vibrate).
 New: `src/lib/hooks/useIsPhone.ts`, `src/lib/gestures.ts`,
 `src/lib/haptics.ts`, `src/lib/restTimer.ts`, `src/lib/store/restTimer.ts`,
 `src/components/ui/BottomTabBar.tsx`, `src/components/ui/MoreSheet.tsx`,
-`src/components/calendar/WeekGrid.tsx`, `src/components/calendar/QuickSheet.tsx`,
+`src/components/calendar/PhoneGrid.tsx` (first `WeekGrid.tsx`), `src/lib/dayStrip.ts`,
+`src/lib/hooks/useDayScroller.ts`, `src/components/calendar/QuickSheet.tsx`,
 `src/components/entries/RestTimerPill.tsx`, `src/components/lifts/ExercisePicker.tsx`,
 with tests next to the pure modules.
 
@@ -264,7 +304,7 @@ No database change; shipping is a merge.
 1. `useIsPhone`, safe areas, base phone CSS, theme-color.
 2. Bottom tab bar, More sheet, compact header.
 3. Today swipe, haptics, Vibration setting.
-4. Grid week pages and QuickSheet.
+4. Grid week pages and QuickSheet (the week pages later became the day strip).
 5. Full-height entry sheet, keypads, bigger set controls.
 6. Rest timer.
 7. Lifts phone layout.

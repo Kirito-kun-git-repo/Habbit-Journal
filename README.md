@@ -16,7 +16,8 @@ The window starts at ~100 days around today and grows by 60 at whichever edge
 you approach, capped at 900 days so a long pan can't grow the DOM forever.
 Prepending offsets `scrollLeft` by exactly what was added, so the day under your
 cursor doesn't jump. **"This month"** snaps back to the 1st of the current month
-whenever you drift.
+whenever you drift. A phone gets the same stream, seven days to a screen (see
+*Phone*).
 
 ## Day total
 
@@ -256,16 +257,22 @@ so the two agree. At 768 px and wider nothing changes.
   Consistency, Manage habits, the Look settings, the phone switches, Install
   app (see *Phone app (PWA)*) and Sign out. The header is one row: ‹ period ›
   and Today.
-- **Week pages** — the Grid shows one Monday–Sunday week, seven columns across
-  the screen. Swipe or ‹ › for another week. One tap ticks a plain habit; a
-  habit with splits or an amount opens a small sheet; a 500 ms long-press opens
-  the entry. The Detailed grid is desktop only.
+- **Day strip** — the Grid is one long strip of days, seven to a screen beside
+  a fixed habit column. It scrolls sideways with momentum, and when it stops it
+  snaps so a whole day sits against the habit column. The header names the
+  seven days on screen. ‹ › move seven days; Today, and every return to the
+  tab, put this week's Monday at the left edge. More days load near either end
+  without a jump: earlier days load once the strip is at rest, because a snap
+  in progress would undo the correction. Weekly habits show this week's tally
+  and a result pill on each Sunday. One tap ticks a plain habit; a habit with
+  splits or an amount opens a small sheet; a 500 ms long-press opens the entry;
+  a drag only scrolls. The Detailed grid is desktop only.
 - **Swipe** — on Today a sideways swipe moves one day: left is the next day,
   right the previous one. A swipe counts when the finger moves at least 60 px,
   at least 1.5 times as far sideways as up or down, within 600 ms. Anything
   else is a scroll. A swipe that starts in a text field, or on a row of chips
-  or an amount control, is ignored; one that starts on a card or a cell
-  counts, and never presses it.
+  or an amount control, is ignored; one that starts on a card counts, and never
+  presses it.
 - **Entry sheet** — the entry opens full height. The header and the Save row
   stay put while the body scrolls. Set rows have 44 px − / + and ✓ buttons,
   and the weight and reps fields open number keypads.
@@ -386,7 +393,8 @@ An empty variable in the shell wins over the files.
 `src/lib`. They cover the pure logic: schedule scoring and streaks, week
 boundaries across months and years, the quick-tick merge and the untick rule,
 last session, PRs, volume and lift points, the normalizers that read old rows,
-the swipe rule, week pages, the rest-timer maths and store, haptics, the
+the swipe rule, the day strip's scroll maths, the Grid's weekly pills, the
+rest-timer maths and store, haptics, the
 service worker's version line, the manifest (`manifest.test.ts`), the
 saved-session read (`storedUser.test.ts`), the offline gate, the install rules and the update watch. The suite needs Node ^20.19 or >=22.12, because Vite 7, which
 Vitest runs on, needs it. The UI has no automated tests. Check it in demo mode
@@ -433,7 +441,7 @@ src/
                            manifest.ts, sw.js/route.ts (serves the worker)
   components/
     calendar/              CalendarGrid, CalendarHeader, HabitCell, DayTotalChart,
-                           QuickPopover, MonthSelector, WeekGrid, QuickSheet
+                           QuickPopover, MonthSelector, PhoneGrid, QuickSheet
     entries/               EntryDialog, AmountInput, QuickControls, WorkoutLog,
                            PhotoUploader, NotesEditor, EntryPhoto, RestTimerPill
     habits/                HabitManager, ScheduleEditor, EmptyState
@@ -445,7 +453,8 @@ src/
     pwa/                   ServiceWorkerSetup, UpdatePrompt, OfflineScreen,
                            InstallRow, InstallBanner, IosInstallSheet
   lib/
-    dates.ts               calendar-day helpers (ISO strings, never timestamps), week pages
+    dates.ts               calendar-day helpers (ISO strings, never timestamps)
+    dayStrip.ts            the Grid's strip: leftmost day, scroll targets, edge margins, ‹ › steps
     progress.ts            one day's fraction for a habit and its subtasks
     schedule.ts            due days, week progress, schedule-aware % and streaks
     quick.ts               one-tap merge and the untick rule
@@ -462,6 +471,7 @@ src/
     data/                  HabitStore interface + Supabase and browser-local impls
     hooks/useHabitData.ts  habits, entries, exercises; optimistic writes, in-memory lookup
     hooks/useIsPhone.ts    true below 768 px, false on the first render
+    hooks/useDayScroller.ts  both Grids' scrolling: keeps the place, names the day, loads more
     hooks/useSwipe.ts      touch handlers that feed the swipe rule
     hooks/useOnline.ts     online or offline, for the offline banner
     hooks/useInstall.ts    the install prompt, iPhone steps, banner visit days

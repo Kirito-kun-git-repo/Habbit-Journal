@@ -120,10 +120,10 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
           className="relative grid w-max"
           style={{ gridTemplateColumns: `${HABIT_COL}px repeat(${days.length}, ${DAY_COL})` }}
         >
-          {/* Snap marks: one per day, as tall as the grid. The browser snaps only
-              to a mark that is on screen vertically too, and it judges the sticky
-              day row by its unstuck place, which leaves the screen once the rows
-              scroll up. Out of the grid's flow, so the cells place as before. */}
+          {/* Snap marks: one per day, as tall as the grid. Chrome stops snapping
+              to the sticky day row once the rows scroll up past its unstuck
+              place; a mark that runs the full height is always on screen. Out
+              of the grid's flow, so the cells place as before. */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 grid"
