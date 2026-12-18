@@ -16,6 +16,7 @@ import { nextColorForPosition } from "@/lib/colors";
 import type { ISODate } from "@/lib/dates";
 import { createKeyedQueue } from "@/lib/keyedQueue";
 import type { View } from "@/lib/offline/ops";
+import { classifyError } from "@/lib/offline/sync";
 import { applyQuick, draftFromEntry, emptyDraft, type QuickChange } from "@/lib/quick";
 
 export type EntryMap = Record<string, Record<ISODate, HabitEntry>>;
@@ -108,15 +109,24 @@ export function useHabitData(userId: string, onError: (message: string) => void)
           store.listExercises(),
         ]);
         loadedAll.current = true;
-        applyView({ habits: nextHabits, subtasks: nextSubtasks, exercises: nextExercises, entries: allEntries });
+        // Each list read the outbox when it answered, so a tap queued after the
+        // entries answered and finished before the slowest list would drop off
+        // the screen. The copy now holds the server's rows with every waiting
+        // change over them; a sign-out during the reload leaves only the lists.
+        const view = await offlineStore.readSnapshotView(userId).catch(() => null);
+        applyView(view ?? { habits: nextHabits, subtasks: nextSubtasks, exercises: nextExercises, entries: allEntries });
       } catch (error) {
-        // Behind the phone's copy, a failed refresh changes nothing on screen.
-        if (!quiet) onError(errorMessage(error, "Could not load your journal."));
+        // Behind the phone's copy, a lost network or an ended session changes
+        // nothing on screen: SessionGate and the sync badge ask for a sign-in.
+        const kind = classifyError(error);
+        if (quiet && (kind === "network" || kind === "auth")) return;
+        if (quiet) console.error(error);
+        onError(errorMessage(error, "Could not load your journal."));
       } finally {
         setLoading(false);
       }
     },
-    [applyView, onError],
+    [applyView, onError, userId],
   );
 
   useEffect(() => {
