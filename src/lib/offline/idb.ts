@@ -64,25 +64,60 @@ function committed(tx: IDBTransaction): Promise<void> {
 export function createOfflineDb(factory: () => IDBFactory = () => indexedDB): OfflineDb {
   let opening: Promise<IDBDatabase> | null = null;
 
-  const open = () =>
-    (opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = factory().open(DB_NAME, DB_VERSION);
+  const open = () => {
+    if (opening) return opening;
+    const attempt = new Promise<IDBDatabase>((resolve, reject) => {
+      const unavailable = () => {
+        reject(new StoreError("This phone's offline storage is unavailable."));
+      };
+      let request: IDBOpenDBRequest;
+      try {
+        request = factory().open(DB_NAME, DB_VERSION);
+      } catch {
+        unavailable();
+        return;
+      }
       request.onupgradeneeded = () => {
         const db = request.result;
         db.createObjectStore(SNAPSHOTS, { keyPath: "userId" });
         db.createObjectStore(OUTBOX, { keyPath: "seq", autoIncrement: true }).createIndex("userId", "userId");
         db.createObjectStore(PHOTOS, { keyPath: "path" });
       };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => {
-        // Private browsing can refuse storage. The next call tries again.
-        opening = null;
-        reject(new StoreError("This phone's offline storage is unavailable."));
+      request.onsuccess = () => {
+        const db = request.result;
+        // The browser can close the connection (a phone short of memory). Open a new one on the next call.
+        db.onclose = () => {
+          opening = null;
+        };
+        // Let another tab upgrade the database.
+        db.onversionchange = () => {
+          db.close();
+          opening = null;
+        };
+        resolve(db);
       };
-    }));
+      request.onerror = unavailable;
+    });
+    opening = attempt;
+    // Private browsing or blocked site data can refuse storage. The next call tries again.
+    attempt.catch(() => {
+      if (opening === attempt) opening = null;
+    });
+    return attempt;
+  };
 
   const begin = async (name: string, mode: IDBTransactionMode) => {
-    const tx = (await open()).transaction(name, mode);
+    let db = await open();
+    let tx: IDBTransaction;
+    try {
+      tx = db.transaction(name, mode);
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== "InvalidStateError") throw error;
+      // The connection closed since it opened. Reopen once.
+      opening = null;
+      db = await open();
+      tx = db.transaction(name, mode);
+    }
     return { tx, store: tx.objectStore(name) };
   };
 

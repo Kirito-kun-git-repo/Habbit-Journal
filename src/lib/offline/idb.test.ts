@@ -1,6 +1,6 @@
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Habit } from "@/lib/data/types";
+import { StoreError, type Habit } from "@/lib/data/types";
 import { createOfflineDb, emptySnapshot, type OfflineDb } from "./idb";
 import type { Op } from "./ops";
 
@@ -86,5 +86,33 @@ describe("photos", () => {
     expect(await photo?.blob.text()).toBe("jpeg bytes");
     await db.deletePhoto("ana/gym/2026-12-18-a.jpg");
     expect(await db.getPhoto("ana/gym/2026-12-18-a.jpg")).toBeNull();
+  });
+});
+
+describe("opening the database", () => {
+  it("works again after the browser closes the connection", async () => {
+    let connection: IDBDatabase | undefined;
+    const spying = {
+      open: (name: string, version?: number) => {
+        const request = factory.open(name, version);
+        request.addEventListener("success", () => (connection = request.result));
+        return request;
+      },
+    } as unknown as IDBFactory;
+    const phone = createOfflineDb(() => spying);
+    await phone.changeOps({ add: [tick("ana", "a")] });
+    // A closed connection makes transaction() throw InvalidStateError, as mobile Safari does after it reclaims memory.
+    connection?.close();
+    expect(await phone.listOps("ana")).toHaveLength(1);
+  });
+
+  it("reports unavailable storage as a StoreError, and tries again on the next call", async () => {
+    let calls = 0;
+    const phone = createOfflineDb(() => {
+      if (calls++ === 0) throw new DOMException("blocked", "SecurityError");
+      return factory;
+    });
+    await expect(phone.listOps("ana")).rejects.toBeInstanceOf(StoreError);
+    expect(await phone.listOps("ana")).toEqual([]);
   });
 });
