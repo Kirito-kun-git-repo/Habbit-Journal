@@ -1,0 +1,157 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StoreError } from "./types";
+
+// A real supabase-js client on a fake network: the tests check the requests
+// the store sends and how it reads each answer, with no server.
+const net = vi.hoisted(() => ({ client: null as unknown as SupabaseClient }));
+vi.mock("@/lib/supabase/client", () => ({ supabaseClient: () => net.client, isSupabaseConfigured: true }));
+
+import { supabaseStore } from "./supabaseStore";
+
+type Call = { method: string; url: URL; body: unknown };
+const calls: Call[] = [];
+let answer: (call: Call) => Response | Promise<Response>;
+
+const USER = { id: "11111111-2222-4333-8444-555555555555", email: "ana@example.com" };
+const json = (value: unknown, status = 200) =>
+  new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
+const userReply = () =>
+  json({ ...USER, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" });
+
+const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+/** An unsigned JWT that expires in an hour. The client only decodes it. */
+function accessToken() {
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  return `${base64url({ alg: "none", typ: "JWT" })}.${base64url({ sub: USER.id, exp, aud: "authenticated", role: "authenticated" })}.sig`;
+}
+
+function newClient() {
+  const fakeFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : init?.body;
+    const call = { method: (init?.method ?? "GET").toUpperCase(), url, body };
+    calls.push(call);
+    return answer(call);
+  };
+  return createClient("http://db.test", "anon-key", {
+    global: { fetch: fakeFetch as typeof fetch },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+const ENTRY = {
+  id: "row-1",
+  user_id: USER.id,
+  habit_id: "habit-gym",
+  date: "2026-12-18",
+  completed: true,
+  completed_subtasks: [],
+  note: null,
+  photo_paths: [],
+  subtask_photos: {},
+  amount: null,
+  workout: [],
+  created_at: "2026-12-18T08:00:00+00:00",
+  updated_at: "2026-12-18T10:00:05.123456+00:00",
+};
+const DRAFT = { habit_id: "habit-gym", date: "2026-12-18", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, amount: null, workout: [] };
+
+beforeEach(async () => {
+  answer = (call) => (call.url.pathname === "/auth/v1/user" ? userReply() : json([]));
+  net.client = newClient();
+  await net.client.auth.setSession({ access_token: accessToken(), refresh_token: "refresh" });
+  calls.length = 0;
+});
+
+afterEach(() => vi.useRealTimers());
+
+describe("getEntry", () => {
+  it("asks for one habit and day and returns the row", async () => {
+    answer = () => json([ENTRY]);
+    expect(await supabaseStore.getEntry("habit-gym", "2026-12-18")).toMatchObject({ id: "row-1", updated_at: ENTRY.updated_at });
+    const { url } = calls[0];
+    expect(url.pathname).toBe("/rest/v1/habit_entries");
+    expect(url.searchParams.get("habit_id")).toBe("eq.habit-gym");
+    expect(url.searchParams.get("date")).toBe("eq.2026-12-18");
+  });
+
+  it("returns null when the server has no row", async () => {
+    answer = () => json([]);
+    expect(await supabaseStore.getEntry("habit-gym", "2026-12-18")).toBeNull();
+  });
+});
+
+describe("createExercise with the phone's id", () => {
+  it("inserts the row under that id", async () => {
+    answer = (call) => {
+      if (call.url.pathname === "/auth/v1/user") return userReply();
+      if (call.method === "POST") return json({ id: "ex-phone", user_id: USER.id, name: "Bench press", created_at: "x", updated_at: "x" }, 201);
+      return json([]);
+    };
+    const exercise = await supabaseStore.createExercise("Bench press", "ex-phone");
+    expect(exercise.id).toBe("ex-phone");
+    const insert = calls.find((c) => c.method === "POST" && c.url.pathname === "/rest/v1/exercises");
+    expect(insert?.body).toMatchObject({ id: "ex-phone", name: "Bench press", user_id: USER.id });
+  });
+
+  it("returns the server's twin when another device added the name first", async () => {
+    let lists = 0;
+    answer = (call) => {
+      if (call.url.pathname === "/auth/v1/user") return userReply();
+      if (call.method === "POST") return json({ code: "23505", message: "duplicate key value", details: null, hint: null }, 409);
+      lists += 1;
+      return json(lists === 1 ? [] : [{ id: "ex-server", user_id: USER.id, name: "bench press", created_at: "x", updated_at: "x" }]);
+    };
+    expect((await supabaseStore.createExercise("Bench press", "ex-phone")).id).toBe("ex-server");
+  });
+});
+
+describe("uploadPhotoAt", () => {
+  const path = `${USER.id}/habit-gym/2026-12-18-abc.jpg`;
+
+  it("uploads to the given path", async () => {
+    answer = (call) => (call.url.pathname === "/auth/v1/user" ? userReply() : json({ Key: `habit-photos/${path}` }));
+    await supabaseStore.uploadPhotoAt(path, new Blob(["x"], { type: "image/jpeg" }), "image/jpeg");
+    expect(calls.some((c) => c.method === "POST" && c.url.pathname === `/storage/v1/object/habit-photos/${path}`)).toBe(true);
+  });
+
+  it("counts a file already at the path as uploaded: the first try's answer was lost", async () => {
+    answer = () => json({ statusCode: "409", error: "Duplicate", message: "The resource already exists" }, 400);
+    await expect(supabaseStore.uploadPhotoAt(path, new Blob(["x"]), "image/jpeg")).resolves.toBeUndefined();
+  });
+
+  it("throws any other refusal with its status", async () => {
+    answer = () => json({ statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy" }, 403);
+    await expect(supabaseStore.uploadPhotoAt(path, new Blob(["x"]), "image/jpeg")).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe("errors keep their cause", () => {
+  it("passes on the Postgres code and the HTTP status", async () => {
+    answer = (call) =>
+      call.url.pathname === "/auth/v1/user"
+        ? userReply()
+        : json({ code: "23503", message: "insert or update on table violates foreign key constraint", details: "", hint: "" }, 409);
+    const error = await supabaseStore.upsertEntry(DRAFT).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(StoreError);
+    expect(error).toMatchObject({ code: "23503", status: 409 });
+  });
+
+  it("gives status 0 when the request never reached the server", async () => {
+    answer = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    // postgrest-js retries a failed read three times, 1 s, 2 s and 4 s apart.
+    vi.useFakeTimers();
+    const read = expect(supabaseStore.listHabits()).rejects.toMatchObject({ status: 0 });
+    await vi.advanceTimersByTimeAsync(7_000);
+    await read;
+    await expect(supabaseStore.upsertEntry(DRAFT)).rejects.toMatchObject({ status: 0 });
+  });
+
+  it("gives status 401 when nobody is signed in", async () => {
+    net.client = newClient();
+    await expect(supabaseStore.upsertEntry(DRAFT)).rejects.toMatchObject({ status: 401 });
+  });
+});

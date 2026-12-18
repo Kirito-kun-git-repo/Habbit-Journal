@@ -91,3 +91,37 @@ describe("localStore cached user", () => {
     expect(await localStore.getCachedUser()).toBeNull();
   });
 });
+
+describe("localStore for the sync engine", () => {
+  const draft = {
+    habit_id: "habit-1",
+    date: "2026-12-18",
+    completed: true,
+    completed_subtasks: [],
+    note: null,
+    photo_paths: [],
+    subtask_photos: {},
+    amount: null,
+    workout: [],
+  };
+
+  it("reads one entry, or null", async () => {
+    const habit = await localStore.createHabit("Gym", "#e11d48");
+    expect(await localStore.getEntry(habit.id, "2026-12-18")).toBeNull();
+    const saved = await localStore.upsertEntry({ ...draft, habit_id: habit.id });
+    expect(await localStore.getEntry(habit.id, "2026-12-18")).toEqual(saved);
+  });
+
+  it("creates an exercise under the phone's id", async () => {
+    expect((await localStore.createExercise("Bench press", "ex-phone")).id).toBe("ex-phone");
+  });
+
+  it("marks a missing habit as a foreign-key error, like Postgres", async () => {
+    await expect(localStore.upsertEntry(draft)).rejects.toMatchObject({ code: "23503" });
+  });
+
+  it("marks a signed-out call with status 401", async () => {
+    memory.delete(SESSION_KEY);
+    await expect(localStore.listHabits()).rejects.toMatchObject({ status: 401 });
+  });
+});

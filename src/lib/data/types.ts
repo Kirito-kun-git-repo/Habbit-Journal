@@ -141,8 +141,11 @@ export interface HabitStore {
   deleteEntry(habitId: string, date: ISODate): Promise<void>;
 
   listExercises(): Promise<Exercise[]>;
-  /** Returns the existing row when the name clashes (case and outer spaces ignored). */
-  createExercise(name: string): Promise<Exercise>;
+  /**
+   * Returns the existing row when the name clashes (case and outer spaces
+   * ignored). `id` is the ID a phone chose offline, so a retry finds its own row.
+   */
+  createExercise(name: string, id?: string): Promise<Exercise>;
   /** Throws StoreError("You already have an exercise with that name.") on a clash. */
   renameExercise(id: string, name: string): Promise<void>;
 
@@ -153,4 +156,30 @@ export interface HabitStore {
   photoUrl(path: string): Promise<string | null>;
 }
 
-export class StoreError extends Error {}
+/** What the sync engine needs from a backend. */
+export interface SyncRemote {
+  /** One entry, or null when the server has no row for that habit and day. */
+  getEntry(habitId: string, date: ISODate): Promise<HabitEntry | null>;
+  upsertEntry(draft: EntryDraft): Promise<HabitEntry>;
+  deleteEntry(habitId: string, date: ISODate): Promise<void>;
+  createExercise(name: string, id?: string): Promise<Exercise>;
+  /** Uploads to a path chosen in advance. A file already there counts as done: the op may be a retry. */
+  uploadPhotoAt(path: string, file: Blob, contentType: string): Promise<void>;
+  removePhoto(path: string): Promise<void>;
+}
+
+/** A backend: what the app calls, and what the sync engine calls. */
+export type RemoteStore = HabitStore & SyncRemote;
+
+export class StoreError extends Error {
+  /** The Postgres error code, e.g. "23503" for a foreign key. */
+  readonly code?: string;
+  /** The HTTP status; 0 when the request never reached the server. */
+  readonly status?: number;
+
+  constructor(message: string, options: { code?: string; status?: number; cause?: unknown } = {}) {
+    super(message, { cause: options.cause });
+    this.code = options.code;
+    this.status = options.status;
+  }
+}

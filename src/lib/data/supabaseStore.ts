@@ -1,7 +1,9 @@
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
+import { isNetworkError } from "@/lib/pwa/offlineGate";
 import { supabaseClient } from "@/lib/supabase/client";
 import type { ISODate } from "@/lib/dates";
 import { exerciseKey, normalizeEntry, normalizeHabit } from "./normalize";
+import { photoPath } from "./photoPath";
 import {
   StoreError,
   type EntryDraft,
@@ -9,20 +11,35 @@ import {
   type Habit,
   type HabitEntry,
   type HabitSettings,
-  type HabitStore,
+  type RemoteStore,
   type SessionUser,
   type Subtask,
 } from "./types";
 
 const BUCKET = "habit-photos";
 
-function fail(message: string, error: { message?: string } | null): never {
-  throw new StoreError(error?.message ? `${message}: ${error.message}` : message);
+type ApiError = { message?: string; code?: unknown; status?: number; name?: string } | null;
+
+// What a request that never reached the server says, in each browser and in supabase-js.
+const UNREACHED = /Failed to fetch|NetworkError|Load failed|AbortError|TimeoutError/;
+
+function fail(message: string, error: ApiError, status?: number): never {
+  const code = typeof error?.code === "string" && error.code ? error.code : undefined;
+  let httpStatus = status ?? error?.status;
+  // storage-js reports a request that never got an answer as StorageUnknownError.
+  if (error?.name === "StorageUnknownError" || (!httpStatus && UNREACHED.test(error?.message ?? ""))) httpStatus = 0;
+  throw new StoreError(error?.message ? `${message}: ${error.message}` : message, {
+    code,
+    status: httpStatus,
+    cause: error,
+  });
 }
 
 async function requireUserId(): Promise<string> {
-  const { data } = await supabaseClient().auth.getUser();
-  if (!data.user) throw new StoreError("You are signed out. Sign in again to continue.");
+  const { data, error } = await supabaseClient().auth.getUser();
+  // No answer is not "signed out": the sync engine waits and tries again.
+  if (error && isNetworkError(error)) throw new StoreError("You're offline.", { status: 0, cause: error });
+  if (!data.user) throw new StoreError("You are signed out. Sign in again to continue.", { status: 401 });
   return data.user.id;
 }
 
@@ -50,7 +67,7 @@ export async function readStoredUser(auth: unknown): Promise<SessionUser | null>
   }
 }
 
-export const supabaseStore: HabitStore = {
+export const supabaseStore: RemoteStore = {
   kind: "supabase",
 
   async getUser() {
@@ -87,12 +104,12 @@ export const supabaseStore: HabitStore = {
   },
 
   async listHabits() {
-    const { data, error } = await supabaseClient()
+    const { data, error, status } = await supabaseClient()
       .from("habits")
       .select("*")
       .eq("is_active", true)
       .order("position", { ascending: true });
-    if (error) fail("Could not load habits", error);
+    if (error) fail("Could not load habits", error, status);
     return ((data ?? []) as Habit[]).map(normalizeHabit);
   },
 
@@ -100,49 +117,49 @@ export const supabaseStore: HabitStore = {
     const userId = await requireUserId();
     const existing = await this.listHabits();
     const position = existing.reduce((max, h) => Math.max(max, h.position), -1) + 1;
-    const { data, error } = await supabaseClient()
+    const { data, error, status } = await supabaseClient()
       .from("habits")
       // Absent settings fall to the column defaults: a daily tick habit.
       .insert({ user_id: userId, name, position, color, image_path: imagePath, ...settings })
       .select()
       .single();
-    if (error || !data) fail("Could not add the habit", error);
+    if (error || !data) fail("Could not add the habit", error, status);
     return normalizeHabit(data as Habit);
   },
 
   async renameHabit(id, name) {
-    const { error } = await supabaseClient().from("habits").update({ name }).eq("id", id);
-    if (error) fail("Could not rename the habit", error);
+    const { error, status } = await supabaseClient().from("habits").update({ name }).eq("id", id);
+    if (error) fail("Could not rename the habit", error, status);
   },
 
   async recolorHabit(id, color: string) {
-    const { error } = await supabaseClient().from("habits").update({ color }).eq("id", id);
-    if (error) fail("Could not change the colour", error);
+    const { error, status } = await supabaseClient().from("habits").update({ color }).eq("id", id);
+    if (error) fail("Could not change the colour", error, status);
   },
 
   async setHabitImage(id, path) {
-    const { error } = await supabaseClient()
+    const { error, status } = await supabaseClient()
       .from("habits")
       .update({ image_path: path })
       .eq("id", id);
-    if (error) fail("Could not update the habit image", error);
+    if (error) fail("Could not update the habit image", error, status);
   },
 
   async updateHabitSettings(id, settings) {
     const { schedule, weekdays, tracking, target, unit } = settings;
-    const { error } = await supabaseClient()
+    const { error, status } = await supabaseClient()
       .from("habits")
       .update({ schedule, weekdays, tracking, target, unit })
       .eq("id", id);
-    if (error) fail("Could not save the habit settings", error);
+    if (error) fail("Could not save the habit settings", error, status);
   },
 
   async listSubtasks() {
-    const { data, error } = await supabaseClient()
+    const { data, error, status } = await supabaseClient()
       .from("habit_subtasks")
       .select("*")
       .order("position", { ascending: true });
-    if (error) fail("Could not load subtasks", error);
+    if (error) fail("Could not load subtasks", error, status);
     return (data ?? []) as Subtask[];
   },
 
@@ -154,36 +171,36 @@ export const supabaseStore: HabitStore = {
       .eq("habit_id", habitId);
     const positions = ((siblings ?? []) as { position: number }[]).map((s) => s.position);
     const position = positions.reduce((max, n) => Math.max(max, n), -1) + 1;
-    const { data, error } = await supabaseClient()
+    const { data, error, status } = await supabaseClient()
       .from("habit_subtasks")
       .insert({ habit_id: habitId, user_id: userId, name, position, image_path: imagePath })
       .select()
       .single();
-    if (error || !data) fail("Could not add the subtask", error);
+    if (error || !data) fail("Could not add the subtask", error, status);
     return data as Subtask;
   },
 
   async renameSubtask(id, name) {
-    const { error } = await supabaseClient().from("habit_subtasks").update({ name }).eq("id", id);
-    if (error) fail("Could not rename the subtask", error);
+    const { error, status } = await supabaseClient().from("habit_subtasks").update({ name }).eq("id", id);
+    if (error) fail("Could not rename the subtask", error, status);
   },
 
   async setSubtaskImage(id, path) {
-    const { error } = await supabaseClient()
+    const { error, status } = await supabaseClient()
       .from("habit_subtasks")
       .update({ image_path: path })
       .eq("id", id);
-    if (error) fail("Could not update the subtask image", error);
+    if (error) fail("Could not update the subtask image", error, status);
   },
 
   async deleteSubtask(id) {
-    const { error } = await supabaseClient().from("habit_subtasks").delete().eq("id", id);
-    if (error) fail("Could not delete the subtask", error);
+    const { error, status } = await supabaseClient().from("habit_subtasks").delete().eq("id", id);
+    if (error) fail("Could not delete the subtask", error, status);
   },
 
   async deleteHabit(id) {
-    const { error } = await supabaseClient().from("habits").delete().eq("id", id);
-    if (error) fail("Could not delete the habit", error);
+    const { error, status } = await supabaseClient().from("habits").delete().eq("id", id);
+    if (error) fail("Could not delete the habit", error, status);
   },
 
   async reorderHabits(orderedIds) {
@@ -192,99 +209,117 @@ export const supabaseStore: HabitStore = {
       orderedIds.map((id, index) => client.from("habits").update({ position: index }).eq("id", id)),
     );
     const failed = results.find((r) => r.error);
-    if (failed?.error) fail("Could not save the new order", failed.error);
+    if (failed?.error) fail("Could not save the new order", failed.error, failed.status);
   },
 
   async listEntries(from: ISODate, to: ISODate) {
-    const { data, error } = await supabaseClient()
+    const { data, error, status } = await supabaseClient()
       .from("habit_entries")
       .select("*")
       .gte("date", from)
       .lte("date", to)
       .order("date", { ascending: true });
-    if (error) fail("Could not load entries", error);
+    if (error) fail("Could not load entries", error, status);
     return ((data ?? []) as HabitEntry[]).map(normalizeEntry);
   },
 
   async listAllEntries() {
-    const { data, error } = await supabaseClient()
+    const { data, error, status } = await supabaseClient()
       .from("habit_entries")
       .select("*")
       .order("date", { ascending: true });
-    if (error) fail("Could not load entries", error);
+    if (error) fail("Could not load entries", error, status);
     return ((data ?? []) as HabitEntry[]).map(normalizeEntry);
+  },
+
+  async getEntry(habitId, date) {
+    const { data, error, status } = await supabaseClient()
+      .from("habit_entries")
+      .select("*")
+      .eq("habit_id", habitId)
+      .eq("date", date)
+      .maybeSingle();
+    if (error) fail("Could not read the entry", error, status);
+    return data ? normalizeEntry(data as HabitEntry) : null;
   },
 
   async upsertEntry(draft: EntryDraft) {
     const userId = await requireUserId();
-    const { data, error } = await supabaseClient()
+    const { data, error, status } = await supabaseClient()
       .from("habit_entries")
       .upsert({ ...draft, user_id: userId }, { onConflict: "user_id,habit_id,date" })
       .select()
       .single();
-    if (error || !data) fail("Could not save the entry", error);
+    if (error || !data) fail("Could not save the entry", error, status);
     return normalizeEntry(data as HabitEntry);
   },
 
   async deleteEntry(habitId, date) {
-    const { error } = await supabaseClient()
+    const { error, status } = await supabaseClient()
       .from("habit_entries")
       .delete()
       .eq("habit_id", habitId)
       .eq("date", date);
-    if (error) fail("Could not delete the entry", error);
+    if (error) fail("Could not delete the entry", error, status);
   },
 
   async listExercises() {
-    const { data, error } = await supabaseClient()
+    const { data, error, status } = await supabaseClient()
       .from("exercises")
       .select("*")
       .order("name", { ascending: true });
-    if (error) fail("Could not load exercises", error);
+    if (error) fail("Could not load exercises", error, status);
     return (data ?? []) as Exercise[];
   },
 
-  async createExercise(name) {
+  async createExercise(name, id) {
     const userId = await requireUserId();
     const clean = name.trim();
     const match = (rows: Exercise[]) =>
       rows.find((e) => exerciseKey(e.name) === exerciseKey(clean));
     const existing = match(await this.listExercises());
     if (existing) return existing;
-    const { data, error } = await supabaseClient()
+    const { data, error, status } = await supabaseClient()
       .from("exercises")
-      .insert({ user_id: userId, name: clean })
+      .insert({ user_id: userId, name: clean, ...(id ? { id } : {}) })
       .select()
       .single();
-    // 23505 is the unique index: another tab added the same name since the read.
+    // 23505 is a unique index: another tab or device added the same name, or
+    // a retry finds its own row (same id) since the read.
     if (error?.code === "23505") {
       const twin = match(await this.listExercises());
       if (twin) return twin;
     }
-    if (error || !data) fail("Could not add the exercise", error);
+    if (error || !data) fail("Could not add the exercise", error, status);
     return data as Exercise;
   },
 
   async renameExercise(id, name) {
-    const { error } = await supabaseClient()
+    const { error, status } = await supabaseClient()
       .from("exercises")
       .update({ name: name.trim() })
       .eq("id", id);
     if (error?.code === "23505") {
       throw new StoreError("You already have an exercise with that name.");
     }
-    if (error) fail("Could not rename the exercise", error);
+    if (error) fail("Could not rename the exercise", error, status);
   },
 
   async uploadPhoto(file, habitId, date) {
-    const userId = await requireUserId();
-    const ext = (file.name.split(".").pop() ?? "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
-    const path = `${userId}/${habitId}/${date}-${crypto.randomUUID()}.${ext || "jpg"}`;
+    const path = photoPath(await requireUserId(), habitId, date, file.name);
+    await this.uploadPhotoAt(path, file, file.type);
+    return path;
+  },
+
+  async uploadPhotoAt(path, file, contentType) {
     const { error } = await supabaseClient()
       .storage.from(BUCKET)
-      .upload(path, file, { cacheControl: "3600", upsert: false, contentType: file.type });
-    if (error) fail("Photo upload failed", error);
-    return path;
+      .upload(path, file, { cacheControl: "3600", upsert: false, contentType });
+    if (!error) return;
+    // A retry of an upload whose answer was lost finds its own file there.
+    const statusCode = String((error as { statusCode?: unknown }).statusCode ?? "");
+    if (statusCode === "409" || /already exists/i.test(error.message)) return;
+    fail("Photo upload failed", error);
   },
 
   async uploadIcon(file, kind) {
