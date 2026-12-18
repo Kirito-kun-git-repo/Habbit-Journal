@@ -3,7 +3,7 @@
  * views can be looked at with realistic content. Never exposed in production
  * builds — the entry point is guarded by NODE_ENV in the UI.
  */
-import { store, type HabitSettings, type Subtask, type WorkoutBlock, type WorkoutSet } from "@/lib/data";
+import { remoteStore as store, type HabitSettings, type Subtask, type WorkoutBlock, type WorkoutSet } from "@/lib/data";
 import { COLOR_PRESETS } from "@/lib/colors";
 import { addDays, today } from "@/lib/dates";
 import { draftFromEntry } from "@/lib/quick";
