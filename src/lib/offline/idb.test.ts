@@ -1,5 +1,5 @@
-import { IDBFactory } from "fake-indexeddb";
-import { beforeEach, describe, expect, it } from "vitest";
+import { IDBFactory, IDBIndex, IDBObjectStore } from "fake-indexeddb";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StoreError, type Habit } from "@/lib/data/types";
 import { createOfflineDb, emptySnapshot, type OfflineDb } from "./idb";
 import type { Op } from "./ops";
@@ -11,6 +11,10 @@ beforeEach(() => {
   // A fresh in-memory IndexedDB per test.
   factory = new IDBFactory();
   db = createOfflineDb(() => factory);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 const habit = (id: string) => ({ id, name: id }) as Habit;
@@ -112,7 +116,38 @@ describe("opening the database", () => {
       if (calls++ === 0) throw new DOMException("blocked", "SecurityError");
       return factory;
     });
-    await expect(phone.listOps("ana")).rejects.toBeInstanceOf(StoreError);
+    const refused = phone.listOps("ana");
+    await expect(refused).rejects.toBeInstanceOf(StoreError);
+    await expect(refused).rejects.toMatchObject({ code: "storage" });
     expect(await phone.listOps("ana")).toEqual([]);
+  });
+});
+
+describe("storage failures", () => {
+  it("tags a failed request or write as a storage error, so the sync engine keeps the op", async () => {
+    await db.changeOps({ add: [tick("ana", "a")] });
+    await db.updateSnapshot("ana", (s) => s);
+    // The browser stops the transaction after the request went out, as it can when the phone runs short of space.
+    const getAll = IDBIndex.prototype.getAll;
+    vi.spyOn(IDBIndex.prototype, "getAll").mockImplementationOnce(function (this: IDBIndex, ...args) {
+      const request = getAll.apply(this, args);
+      this.objectStore.transaction.abort();
+      return request;
+    });
+    const remove = IDBObjectStore.prototype.delete;
+    vi.spyOn(IDBObjectStore.prototype, "delete").mockImplementationOnce(function (this: IDBObjectStore, ...args) {
+      const request = remove.apply(this, args);
+      this.transaction.abort();
+      return request;
+    });
+    const read = db.listOps("ana");
+    await expect(read).rejects.toBeInstanceOf(StoreError);
+    await expect(read).rejects.toMatchObject({ code: "storage", cause: { name: "AbortError" } });
+    const write = db.deleteSnapshot("ana");
+    await expect(write).rejects.toBeInstanceOf(StoreError);
+    await expect(write).rejects.toMatchObject({ code: "storage" });
+    // Nothing was lost: both stores still hold what they held.
+    expect(await db.listOps("ana")).toHaveLength(1);
+    expect(await db.getSnapshot("ana")).not.toBeNull();
   });
 });

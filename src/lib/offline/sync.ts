@@ -16,6 +16,7 @@ import {
   type EntryPutOp,
   type Op,
   type PhotoUploadOp,
+  type Snapshot,
   type StoredOp,
 } from "./ops";
 
@@ -37,11 +38,16 @@ export type SyncEvent =
 
 export type ErrorKind = "network" | "auth" | "habitGone" | "other";
 
-/** network: try again later. auth: wait for a sign-in. habitGone: drop the op. other: park it. */
+/**
+ * network: try again later (also when this phone's own storage failed).
+ * auth: wait for a sign-in. habitGone: drop the op. other: park it.
+ */
 export function classifyError(error: unknown): ErrorKind {
   if (isNetworkError(error)) return "network";
   if (error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError")) return "network";
   if (error instanceof StoreError) {
+    // The server rejected nothing: keep the op, so a photo or an edit is never dropped for a local fault.
+    if (error.code === "storage") return "network";
     const status = error.status;
     if (status === 0 || status === 429 || (status !== undefined && status >= 500)) return "network";
     if (status === 401) return "auth";
@@ -59,7 +65,7 @@ export function backoffMs(failures: number): number {
 }
 
 export type SyncEngine = {
-  /** Run a pass now, or once more after the pass that is running. */
+  /** Run a pass now, or once more after the pass that is running. Does nothing while signed out. */
   kick(): Promise<void>;
   /** The Sync now button: a pass with the backoff reset. */
   syncNow(): Promise<void>;
@@ -118,6 +124,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   let current: number | null = null;
   let failures = 0;
   let timer: unknown = null;
+  /** The ops in the last state event: what the badge shows when storage cannot be read. */
+  let shown: StoredOp[] = [];
 
   const emit = (event: SyncEvent) => {
     for (const listener of listeners) listener(event);
@@ -125,7 +133,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 
   async function report(next: SyncState, ops?: StoredOp[]) {
     state = next;
-    emit({ type: "state", state, ops: ops ?? (await db.listOps(userId)) });
+    shown = ops ?? (await db.listOps(userId));
+    emit({ type: "state", state, ops: shown });
   }
 
   function schedule(ms: number) {
@@ -147,8 +156,17 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   const snapshotRow = async (key: string) =>
     (await db.getSnapshot(userId))?.entries.find((e) => keyOf(e) === key) ?? null;
 
+  /**
+   * Every snapshot write goes through here. Sign-out stops the engine, then
+   * deletes the snapshot; a send that lands after that must not bring it back.
+   * The op still leaves the outbox: the server holds the write.
+   */
+  const saveSnapshot = async (change: (current: Snapshot) => Snapshot) => {
+    if (!stopped) await db.updateSnapshot(userId, change);
+  };
+
   const keepRow = (key: string, row: HabitEntry | null) =>
-    db.updateSnapshot(userId, (s) => ({
+    saveSnapshot((s) => ({
       ...s,
       entries: [...s.entries.filter((e) => keyOf(e) !== key), ...(row ? [row] : [])],
     }));
@@ -221,7 +239,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     if (isEntryOp(op)) return sendEntry(op);
     if (op.type === "exercise.create") {
       const saved = await remote.createExercise(op.name, op.id);
-      await db.updateSnapshot(userId, (s) => ({
+      await saveSnapshot((s) => ({
         ...s,
         exercises: s.exercises.some((e) => e.id === saved.id) ? s.exercises : [...s.exercises, saved],
         exerciseAliases: saved.id === op.id ? s.exerciseAliases : { ...s.exerciseAliases, [op.id]: saved.id },
@@ -317,8 +335,14 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
           await withLock(pass);
         } while (again && !stopped);
       } catch (error) {
-        // Storage itself failed. Say so in the console; the next kick tries again.
+        // This phone's storage failed outside a send. Say so in the console, show
+        // the badge as waiting, not syncing, and try again after a backoff.
         console.error("Sync stopped", error);
+        if (!stopped) {
+          failures += 1;
+          schedule(backoffMs(failures));
+          await report("offline", await db.listOps(userId).catch(() => shown));
+        }
       } finally {
         running = null;
       }
@@ -327,7 +351,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   }
 
   return {
-    kick: () => (stopped ? Promise.resolve() : run()),
+    // Signed out, every pass would only meet 401 again. Sync now still tries; a new engine starts after sign-in.
+    kick: () => (stopped || state === "signedOut" ? Promise.resolve() : run()),
     async syncNow() {
       failures = 0;
       if (timer !== null) clearTimer(timer);

@@ -172,7 +172,7 @@ export interface SyncRemote {
 export type RemoteStore = HabitStore & SyncRemote;
 
 export class StoreError extends Error {
-  /** The Postgres error code, e.g. "23503" for a foreign key. */
+  /** The Postgres error code, e.g. "23503" for a foreign key, or "storage" when this phone's offline storage failed. */
   readonly code?: string;
   /** The HTTP status; 0 when the request never reached the server. */
   readonly status?: number;

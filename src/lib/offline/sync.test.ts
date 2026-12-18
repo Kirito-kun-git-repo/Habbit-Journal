@@ -1,5 +1,5 @@
 import { IDBFactory } from "fake-indexeddb";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthRetryableFetchError } from "@supabase/supabase-js";
 import { StoreError, type EntryDraft } from "@/lib/data/types";
 import { createFakeRemote, FAKE_USER } from "./fakeRemote";
@@ -78,12 +78,28 @@ const queue = (...ops: Op[]) => db.changeOps({ add: ops });
 const lastState = () => [...events].reverse().find((e) => e.type === "state");
 const fired = (type: SyncEvent["type"]) => events.filter((e) => e.type === type);
 
+/** The fake server holds its answer to `method` until `land()`. `asked` resolves when the engine calls it. */
+function holdAnswer(method: "upsertEntry" | "createExercise") {
+  const original = fake.remote[method] as (...args: unknown[]) => Promise<unknown>;
+  let land = () => {};
+  const asked = new Promise<void>((resolve) => {
+    Object.assign(fake.remote, {
+      [method]: (...args: unknown[]) => {
+        resolve();
+        return new Promise((answer) => (land = () => answer(original(...args))));
+      },
+    });
+  });
+  return { asked, land: () => land() };
+}
+
 describe("classifyError", () => {
   it("sorts the errors the engine can meet", () => {
     expect(classifyError(new TypeError("Failed to fetch"))).toBe("network");
     expect(classifyError(new AuthRetryableFetchError("Failed to fetch", 0))).toBe("network");
     expect(classifyError(new DOMException("The request timed out.", "TimeoutError"))).toBe("network");
     expect(classifyError(new StoreError("x", { status: 0 }))).toBe("network");
+    expect(classifyError(new StoreError("x", { code: "storage" }))).toBe("network");
     expect(classifyError(new StoreError("x", { status: 503 }))).toBe("network");
     expect(classifyError(new StoreError("x", { status: 429 }))).toBe("network");
     expect(classifyError(new StoreError("x", { status: 401 }))).toBe("auth");
@@ -180,6 +196,23 @@ describe("createSyncEngine", () => {
     expect(await db.listOps(USER)).toEqual([]);
   });
 
+  it("shows offline and tries again later when this phone's storage fails outside a send", async () => {
+    await queue(put());
+    const listOps = db.listOps;
+    db.listOps = async () => {
+      db.listOps = listOps;
+      throw new StoreError("This phone's offline storage could not read or write.", { code: "storage" });
+    };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    await engine.syncNow();
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+    expect(lastState()).toMatchObject({ state: "offline", ops: [{ type: "entry.put", status: "queued" }] });
+    expect(timers).toEqual([2000]);
+    await engine.syncNow();
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+
   it("waits while the browser is offline", async () => {
     online = false;
     await queue(put());
@@ -195,6 +228,50 @@ describe("createSyncEngine", () => {
     expect(lastState()).toMatchObject({ state: "signedOut" });
     expect(await db.listOps(USER)).toHaveLength(1);
     expect(timers).toEqual([]);
+  });
+
+  it("holds the signed-out state: a kick waits for sign-in, Sync now tries again", async () => {
+    await queue(put());
+    fake.failNext("getEntry", new StoreError("You are signed out.", { status: 401 }));
+    await engine.syncNow();
+    const before = fake.calls.length;
+    await engine.kick();
+    expect(fake.calls).toHaveLength(before);
+    expect(lastState()).toMatchObject({ state: "signedOut" });
+    await engine.syncNow();
+    expect(fake.calls.length).toBeGreaterThan(before);
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+
+  it("writes no snapshot for a send that lands after stop, because sign-out deleted it", async () => {
+    await db.updateSnapshot(USER, (s) => s);
+    await queue(put());
+    const upsert = holdAnswer("upsertEntry");
+    const sending = engine.syncNow();
+    await upsert.asked;
+    // Sign-out stops the engine, then deletes this user's copy.
+    engine.stop();
+    await db.deleteSnapshot(USER);
+    upsert.land();
+    await sending;
+    expect(fake.entries.has(KEY)).toBe(true);
+    expect(await db.getSnapshot(USER)).toBeNull();
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+
+  it("writes no snapshot for an exercise that lands after stop", async () => {
+    await db.updateSnapshot(USER, (s) => s);
+    await queue({ type: "exercise.create", id: "ex-phone", name: "Bench press", userId: USER, createdAt: "x", status: "queued" });
+    const create = holdAnswer("createExercise");
+    const sending = engine.syncNow();
+    await create.asked;
+    engine.stop();
+    await db.deleteSnapshot(USER);
+    create.land();
+    await sending;
+    expect(fake.exercises.map((e) => e.id)).toEqual(["ex-phone"]);
+    expect(await db.getSnapshot(USER)).toBeNull();
+    expect(await db.listOps(USER)).toEqual([]);
   });
 
   it("drops a change for a habit another device deleted, and goes on", async () => {
@@ -247,6 +324,26 @@ describe("createSyncEngine", () => {
     expect(fake.calls.indexOf("uploadPhotoAt")).toBeLessThan(fake.calls.indexOf("upsertEntry"));
     expect(fake.photos.has(PHOTO)).toBe(true);
     expect(await db.getPhoto(PHOTO)).toBeNull();
+  });
+
+  it("keeps a photo when this phone's storage fails during its upload, and sends it on the next pass", async () => {
+    await db.putPhoto(PHOTO, new Blob(["jpeg"]), "image/jpeg");
+    await queue(upload(PHOTO), put({ draft: draft({ photo_paths: [PHOTO] }) }));
+    const getPhoto = db.getPhoto;
+    db.getPhoto = async () => {
+      db.getPhoto = getPhoto;
+      throw new StoreError("This phone's offline storage could not read or write.", { code: "storage" });
+    };
+    await engine.syncNow();
+    expect(fired("photoFailed")).toEqual([]);
+    expect(lastState()).toMatchObject({ state: "offline" });
+    expect(await db.getPhoto(PHOTO)).not.toBeNull();
+    const ops = await db.listOps(USER);
+    expect(ops.map((op) => [op.type, op.status])).toEqual([["photo.upload", "queued"], ["entry.put", "queued"]]);
+    expect(ops[1]).toMatchObject({ draft: { photo_paths: [PHOTO] } });
+    await engine.syncNow();
+    expect(fake.photos.has(PHOTO)).toBe(true);
+    expect(fake.entries.get(KEY)?.photo_paths).toEqual([PHOTO]);
   });
 
   it("drops a photo that cannot upload, and takes it out of the entry", async () => {

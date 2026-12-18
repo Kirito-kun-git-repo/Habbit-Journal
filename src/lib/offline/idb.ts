@@ -45,18 +45,29 @@ export function emptySnapshot(userId: string): Snapshot {
   };
 }
 
+const UNAVAILABLE = "This phone's offline storage is unavailable.";
+const STOPPED = "This phone's offline storage stopped a write.";
+
+/**
+ * Every failure of this phone's storage carries code "storage", so the sync
+ * engine keeps the op and tries again later instead of blaming the server.
+ */
+function storageError(message: string, cause: unknown): StoreError {
+  return new StoreError(message, { code: "storage", cause });
+}
+
 function result<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => reject(storageError("This phone's offline storage could not read or write.", request.error));
   });
 }
 
 function committed(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error ?? new StoreError("This phone's offline storage stopped a write."));
+    tx.onerror = () => reject(storageError(STOPPED, tx.error));
+    tx.onabort = () => reject(storageError(STOPPED, tx.error));
   });
 }
 
@@ -67,14 +78,14 @@ export function createOfflineDb(factory: () => IDBFactory = () => indexedDB): Of
   const open = () => {
     if (opening) return opening;
     const attempt = new Promise<IDBDatabase>((resolve, reject) => {
-      const unavailable = () => {
-        reject(new StoreError("This phone's offline storage is unavailable."));
+      const unavailable = (cause: unknown) => {
+        reject(storageError(UNAVAILABLE, cause));
       };
       let request: IDBOpenDBRequest;
       try {
         request = factory().open(DB_NAME, DB_VERSION);
-      } catch {
-        unavailable();
+      } catch (error) {
+        unavailable(error);
         return;
       }
       request.onupgradeneeded = () => {
@@ -96,7 +107,7 @@ export function createOfflineDb(factory: () => IDBFactory = () => indexedDB): Of
         };
         resolve(db);
       };
-      request.onerror = unavailable;
+      request.onerror = () => unavailable(request.error);
     });
     opening = attempt;
     // Private browsing or blocked site data can refuse storage. The next call tries again.
@@ -112,11 +123,15 @@ export function createOfflineDb(factory: () => IDBFactory = () => indexedDB): Of
     try {
       tx = db.transaction(name, mode);
     } catch (error) {
-      if (!(error instanceof DOMException) || error.name !== "InvalidStateError") throw error;
+      if (!(error instanceof DOMException) || error.name !== "InvalidStateError") throw storageError(UNAVAILABLE, error);
       // The connection closed since it opened. Reopen once.
       opening = null;
       db = await open();
-      tx = db.transaction(name, mode);
+      try {
+        tx = db.transaction(name, mode);
+      } catch (retryError) {
+        throw storageError(UNAVAILABLE, retryError);
+      }
     }
     return { tx, store: tx.objectStore(name) };
   };
