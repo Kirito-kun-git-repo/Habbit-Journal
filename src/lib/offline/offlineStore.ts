@@ -173,7 +173,13 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
     signUp: (email, password) => remote.signUp(email, password),
     async signOut() {
       const user = await remote.getCachedUser();
-      await remote.signOut();
+      try {
+        await remote.signOut();
+      } catch (error) {
+        // Offline, supabase-js drops this phone's session, then reports the server
+        // as unreachable. With the session gone, this phone is signed out.
+        if (await remote.getCachedUser().catch(() => user)) throw error;
+      }
       store.stopSync();
       session += 1;
       // The journal goes; the waiting changes stay for this user's next sign-in here.

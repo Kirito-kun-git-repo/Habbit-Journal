@@ -24,6 +24,15 @@ describe("demoRemote", () => {
     expect(await demoRemote(local, () => false).getCachedUser()).toEqual({ id: "user-1", email: null });
   });
 
+  it("signs out on this device while offline, then fails like supabase-js", async () => {
+    const signOut = vi.fn(async () => {});
+    const error = await demoRemote({ ...local, signOut } as RemoteStore, () => false)
+      .signOut()
+      .catch((e: unknown) => e);
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(isNetworkError(error)).toBe(true);
+  });
+
   it("keeps plain fields", () => {
     expect(demoRemote(local, () => false).kind).toBe("local");
   });

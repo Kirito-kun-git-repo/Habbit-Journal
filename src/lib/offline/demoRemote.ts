@@ -11,8 +11,12 @@ export function demoRemote(local: RemoteStore, online: () => boolean = () => nav
       const value = Reflect.get(target, prop, receiver);
       // The signed-in user is on this device either way, as with Supabase.
       if (typeof value !== "function" || prop === "getCachedUser") return value;
-      return (...args: unknown[]) =>
-        online() ? value.apply(target, args) : Promise.reject(new TypeError("Failed to fetch"));
+      return async (...args: unknown[]) => {
+        if (online()) return value.apply(target, args);
+        // supabase-js drops the session on this device before it finds the server gone.
+        if (prop === "signOut") await value.apply(target, args);
+        throw new TypeError("Failed to fetch");
+      };
     },
   });
 }

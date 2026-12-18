@@ -191,6 +191,27 @@ describe("session and sync", () => {
     expect(await db.listOps(USER)).toHaveLength(1);
   });
 
+  it("signs this phone out when the server cannot hear the sign-out", async () => {
+    await store.listHabits();
+    await store.upsertEntry(draft("habit-gym"));
+    // supabase-js drops this phone's session before it finds the server gone.
+    const signOut = fake.remote.signOut;
+    fake.remote.signOut = async () => {
+      await signOut();
+      throw unreachable();
+    };
+    await store.signOut();
+    expect(await db.getSnapshot(USER)).toBeNull();
+    expect(await db.listOps(USER)).toHaveLength(1);
+  });
+
+  it("stays signed in when a failed sign-out keeps the session", async () => {
+    await store.listHabits();
+    fake.failNext("signOut", unreachable());
+    await expect(store.signOut()).rejects.toThrow("Failed to fetch");
+    expect(await db.getSnapshot(USER)).not.toBeNull();
+  });
+
   it("has no view before the first load, then shows pending changes over the copy", async () => {
     expect(await store.readSnapshotView(USER)).toBeNull();
     expect(await store.hasSnapshot(USER)).toBe(false);
