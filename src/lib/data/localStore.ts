@@ -105,6 +105,11 @@ export const localStore: HabitStore = {
     return account ? { id: account.id, email: account.email } : null;
   },
 
+  async getCachedUser() {
+    // Everything here lives in this browser already.
+    return localStore.getUser();
+  },
+
   async signIn(email, password) {
     const db = read();
     const account = db.accounts.find((a) => a.email === email.toLowerCase());

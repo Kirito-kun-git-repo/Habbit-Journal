@@ -41,6 +41,7 @@ import {
 import { haptic } from "@/lib/haptics";
 import { useHabitData } from "@/lib/hooks/useHabitData";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { useOnline } from "@/lib/hooks/useOnline";
 import { MAIN_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { describeQuick, type QuickChange } from "@/lib/quick";
 import { useSettings } from "@/lib/store/settings";
@@ -66,6 +67,12 @@ function visibleView(saved: ViewKey, hidden: readonly ViewKey[]): ViewKey {
 export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSignedOut: () => void }) {
   const { notify, dismiss } = useToast();
   const onError = useCallback((message: string) => notify(message, "error"), [notify]);
+  // From the Install row, the Today banner or the browser's own menu.
+  useEffect(() => {
+    const onInstalled = () => notify("Habit Journal is installed", "success");
+    window.addEventListener("appinstalled", onInstalled);
+    return () => window.removeEventListener("appinstalled", onInstalled);
+  }, [notify]);
   const data = useHabitData(onError);
   const { gridMode, setGridMode, view: savedView, setView } = useSettings();
   // A saved "lifts" shows Today while no habit tracks workouts. The saved value
@@ -80,6 +87,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const closeMore = useCallback(() => setMoreOpen(false), []);
   // Phones get the tab bar, the one-row header and (Grid) week pages.
   const isPhone = useIsPhone();
+  // Saves need the network until offline logging arrives; say so while it is gone.
+  const online = useOnline();
 
   // Continuous range for the grid.
   const [range, setRange] = useState(() => ({
@@ -288,6 +297,15 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
           {isPhone
             ? "Demo mode — data stays in this browser."
             : "Demo mode — data is stored in this browser. Set Supabase env vars to persist to a real account."}
+        </p>
+      )}
+
+      {!online && (
+        <p
+          role="status"
+          className="shrink-0 border-b border-line bg-sunken px-4 py-1.5 text-center text-[13px] text-ink-soft sm:px-6"
+        >
+          {"Offline — changes won't save until you're back online."}
         </p>
       )}
 

@@ -81,3 +81,13 @@ describe("localStore exercises", () => {
     expect(await localStore.listExercises()).toEqual([row]);
   });
 });
+
+describe("localStore cached user", () => {
+  it("answers like getUser, from this browser alone", async () => {
+    const account = { id: "user-1", email: "walk@example.com", password: "walkpass1" };
+    memory.set(DATA_KEY, JSON.stringify({ accounts: [account], habits: [], entries: [], subtasks: [] }));
+    expect(await localStore.getCachedUser()).toEqual({ id: "user-1", email: "walk@example.com" });
+    memory.delete(SESSION_KEY);
+    expect(await localStore.getCachedUser()).toBeNull();
+  });
+});

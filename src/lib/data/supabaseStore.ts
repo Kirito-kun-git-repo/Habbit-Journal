@@ -1,3 +1,4 @@
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { supabaseClient } from "@/lib/supabase/client";
 import type { ISODate } from "@/lib/dates";
 import { exerciseKey, normalizeEntry, normalizeHabit } from "./normalize";
@@ -9,6 +10,7 @@ import {
   type HabitEntry,
   type HabitSettings,
   type HabitStore,
+  type SessionUser,
   type Subtask,
 } from "./types";
 
@@ -24,12 +26,46 @@ async function requireUserId(): Promise<string> {
   return data.user.id;
 }
 
+/**
+ * The user in the session stored on this device, read straight from storage:
+ * no request and no wait. getSession() fails here: offline with an expired
+ * access token it retries a refresh for about 25 s, then reports no session,
+ * although supabase-js keeps the stored one after a network failure.
+ * `storage` and `storageKey` are supabase-js internals, so anything unexpected
+ * means "no cached user" (the sign-in form), never a crash.
+ */
+export async function readStoredUser(auth: unknown): Promise<SessionUser | null> {
+  try {
+    const { storage, storageKey } = auth as {
+      storage: { getItem(key: string): string | null | Promise<string | null> };
+      storageKey: string;
+    };
+    const raw = await storage.getItem(storageKey);
+    const user = raw ? (JSON.parse(raw) as { user?: { id?: unknown; email?: unknown } }).user : undefined;
+    if (!user || typeof user.id !== "string") return null;
+    return { id: user.id, email: typeof user.email === "string" ? user.email : null };
+  } catch (error) {
+    console.warn("Could not read the saved session", error);
+    return null;
+  }
+}
+
 export const supabaseStore: HabitStore = {
   kind: "supabase",
 
   async getUser() {
-    const { data } = await supabaseClient().auth.getUser();
+    // No connection: say so at once. supabase-js would first retry an expired
+    // token's refresh for about 25 s.
+    if (!navigator.onLine) throw new StoreError("You're offline.");
+    const { data, error } = await supabaseClient().auth.getUser();
+    // An unreachable server is not "signed out". Throw, so the app can show
+    // the offline screen instead of the sign-in form.
+    if (isAuthRetryableFetchError(error)) throw error;
     return data.user ? { id: data.user.id, email: data.user.email ?? null } : null;
+  },
+
+  async getCachedUser() {
+    return readStoredUser(supabaseClient().auth);
   },
 
   async signIn(email, password) {

@@ -104,6 +104,11 @@ export interface HabitStore {
   readonly kind: "supabase" | "local";
 
   getUser(): Promise<SessionUser | null>;
+  /**
+   * The user signed in on this device, read without a network request: what
+   * the app knows when it opens offline. The server may no longer agree.
+   */
+  getCachedUser(): Promise<SessionUser | null>;
   signIn(email: string, password: string): Promise<SessionUser>;
   signUp(email: string, password: string): Promise<SessionUser | null>;
   signOut(): Promise<void>;
