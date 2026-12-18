@@ -151,7 +151,7 @@ export const isDemoBackend = remote.kind === "local";
 
 ### The snapshot
 
-One record per user: `{ userId, habits, subtasks, exercises, entries, savedAt }`. `entries` holds
+One record per user: `{ userId, habits, subtasks, exercises, entries, exerciseAliases, savedAt }`. `entries` holds
 every entry, as `useHabitData.reload()` loads today with `listAllEntries()`. The snapshot always
 holds server rows only. The screen shows the snapshot with the pending ops applied over it
 (`ops.ts`). A refresh replaces the snapshot's server rows, and the pending ops stay over them.
@@ -268,7 +268,9 @@ removes its path from the entry op that names it, and a toast says "Photo could 
 - The engine sends ops in `seq` order.
 - `exercise.create` sends before the workouts that use it. When the name already exists on the
   server, `createExercise` returns the server's row with a different ID. The engine then rewrites
-  the phone's ID to the server's ID in the later queued ops and in the snapshot.
+  the phone's ID to the server's ID in the later queued ops and in the snapshot. The snapshot also
+  keeps the mapping (`exerciseAliases`), so a workout saved later with the phone's ID gets the
+  server's ID too.
 - `photo.upload` sends before the entry op that names the path.
 - When the engine drops an entry op in a conflict, it also deletes the photos that only that op
   added. It queues a `photo.remove` for each one that the kept server row does not name.
@@ -372,7 +374,7 @@ The same check on an iPhone covers iOS IndexedDB and Safari's `online` events.
 | `src/app/page.tsx`, `src/lib/pwa/offlineGate.ts` | The startup rules in section 4 |
 | `src/components/sync/SyncBadge.tsx`, `SyncSheet.tsx` | New |
 | `src/components/HabitTracker.tsx` | The badge in both headers, the new banner text, the sign-out dialog |
-| `src/components/habits/HabitManager.tsx`, `ImagePicker.tsx`, `src/components/lifts/ExercisePicker.tsx` | Setup controls greyed out offline |
+| `src/components/habits/HabitManager.tsx` (with its `ImagePicker`), `src/components/lifts/LiftsView.tsx` (exercise rename) | Setup controls greyed out offline |
 | `src/components/entries/EntryPhoto.tsx` | The grey offline box |
 | `src/app/sw.js/route.ts`, `src/lib/pwa/swSource.ts` | The piece-2 carry-overs |
 | `README.md` | Offline logging and the sync badge |
