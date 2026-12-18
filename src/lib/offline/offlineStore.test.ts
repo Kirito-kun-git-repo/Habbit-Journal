@@ -212,6 +212,22 @@ describe("session and sync", () => {
     expect(await db.getSnapshot(USER)).not.toBeNull();
   });
 
+  it("stays signed in when the session cannot be read after a failed sign-out", async () => {
+    await store.listHabits();
+    fake.failNext("signOut", unreachable());
+    const getCachedUser = fake.remote.getCachedUser;
+    // The first read finds Ana. The read after the failed sign-out fails, and a lenient read calls that "nobody".
+    fake.remote.getCachedUser = async (options) => {
+      fake.remote.getCachedUser = async ({ strict = false } = {}) => {
+        if (strict) throw new Error("The saved session could not be read.");
+        return null;
+      };
+      return getCachedUser(options);
+    };
+    await expect(store.signOut()).rejects.toThrow("Failed to fetch");
+    expect(await db.getSnapshot(USER)).not.toBeNull();
+  });
+
   it("has no view before the first load, then shows pending changes over the copy", async () => {
     expect(await store.readSnapshotView(USER)).toBeNull();
     expect(await store.hasSnapshot(USER)).toBe(false);

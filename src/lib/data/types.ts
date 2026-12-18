@@ -106,9 +106,10 @@ export interface HabitStore {
   getUser(): Promise<SessionUser | null>;
   /**
    * The user signed in on this device, read without a network request: what
-   * the app knows when it opens offline. The server may no longer agree.
+   * the app knows when it opens offline. The server may no longer agree. A
+   * storage read that fails gives null, or throws with `strict`.
    */
-  getCachedUser(): Promise<SessionUser | null>;
+  getCachedUser(options?: { strict?: boolean }): Promise<SessionUser | null>;
   signIn(email: string, password: string): Promise<SessionUser>;
   signUp(email: string, password: string): Promise<SessionUser | null>;
   signOut(): Promise<void>;

@@ -183,7 +183,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
     kind: remote.kind,
 
     getUser: () => remote.getUser(),
-    getCachedUser: () => remote.getCachedUser(),
+    getCachedUser: (options) => remote.getCachedUser(options),
     signIn: (email, password) => remote.signIn(email, password),
     signUp: (email, password) => remote.signUp(email, password),
     async signOut() {
@@ -191,9 +191,10 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
       try {
         await remote.signOut();
       } catch (error) {
-        // Offline, supabase-js drops this phone's session, then reports the server
-        // as unreachable. With the session gone, this phone is signed out.
-        if (await remote.getCachedUser().catch(() => user)) throw error;
+        // supabase-js may drop this phone's session even when the server never
+        // heard the sign-out. With the session gone, this phone is signed out.
+        // A read that fails counts as "still signed in": never delete on a guess.
+        if (await remote.getCachedUser({ strict: true }).catch(() => user)) throw error;
       }
       store.stopSync();
       session += 1;

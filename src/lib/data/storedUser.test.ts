@@ -65,6 +65,19 @@ describe("readStoredUser", () => {
     warn.mockRestore();
   });
 
+  it("with strict, throws when the storage cannot be read: a sign-out must not take that for nobody", async () => {
+    const { client, storage } = newClient();
+    await client.setSession({ access_token: accessToken(), refresh_token: "refresh" });
+    storage.getItem = async () => {
+      throw new Error("The storage could not be read.");
+    };
+    await expect(readStoredUser(client, { strict: true })).rejects.toThrow("The storage could not be read.");
+  });
+
+  it("with strict, still finds nobody in empty storage", async () => {
+    expect(await readStoredUser(newClient().client, { strict: true })).toBeNull();
+  });
+
   it("finds nobody when the stored value is not JSON", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { client, storage } = newClient();

@@ -53,9 +53,10 @@ async function requireUserId(asUser?: string): Promise<string> {
  * access token it retries a refresh for about 25 s, then reports no session,
  * although supabase-js keeps the stored one after a network failure.
  * `storage` and `storageKey` are supabase-js internals, so anything unexpected
- * means "no cached user" (the sign-in form), never a crash.
+ * means "no cached user" (the sign-in form), never a crash. With `strict`, it
+ * throws instead: a sign-out must not take "could not read" for "nobody".
  */
-export async function readStoredUser(auth: unknown): Promise<SessionUser | null> {
+export async function readStoredUser(auth: unknown, { strict = false } = {}): Promise<SessionUser | null> {
   try {
     const { storage, storageKey } = auth as {
       storage: { getItem(key: string): string | null | Promise<string | null> };
@@ -66,8 +67,28 @@ export async function readStoredUser(auth: unknown): Promise<SessionUser | null>
     if (!user || typeof user.id !== "string") return null;
     return { id: user.id, email: typeof user.email === "string" ? user.email : null };
   } catch (error) {
+    if (strict) throw error;
     console.warn("Could not read the saved session", error);
     return null;
+  }
+}
+
+/**
+ * Ends the session on this phone only, with auth-js's own teardown: it clears
+ * the stored session, stops a refresh in flight from saving it again, and
+ * fires SIGNED_OUT. The server keeps the refresh token. `_removeSession` is
+ * private, so false (the phone stays signed in) when it is missing, when it
+ * throws, or when a session may still be stored after it.
+ */
+async function endLocalSession(auth: unknown): Promise<boolean> {
+  const remove = (auth as { _removeSession?: unknown })._removeSession;
+  if (typeof remove !== "function") return false;
+  try {
+    await remove.call(auth);
+    return (await readStoredUser(auth, { strict: true })) === null;
+  } catch (error) {
+    console.warn("Could not end the session on this phone", error);
+    return false;
   }
 }
 
@@ -85,8 +106,8 @@ export const supabaseStore: RemoteStore = {
     return data.user ? { id: data.user.id, email: data.user.email ?? null } : null;
   },
 
-  async getCachedUser() {
-    return readStoredUser(supabaseClient().auth);
+  async getCachedUser(options) {
+    return readStoredUser(supabaseClient().auth, options);
   },
 
   async signIn(email, password) {
@@ -103,8 +124,20 @@ export const supabaseStore: RemoteStore = {
   },
 
   async signOut() {
-    const { error } = await supabaseClient().auth.signOut();
-    if (error) fail("Could not sign out", error);
+    const auth = supabaseClient().auth;
+    // Offline, ask no server: with an expired access token, supabase-js would
+    // retry a refresh for about 25 s, fail, and keep the session.
+    if (!navigator.onLine) {
+      if (!(await endLocalSession(auth))) fail("Could not sign out", { message: "You're offline." }, 0);
+      return;
+    }
+    const { error } = await auth.signOut();
+    if (!error) return;
+    // The server never heard it (no network, or a 5xx), and the session is still on this phone: end it here.
+    // A refusal, a lock timeout or a session that cannot be read goes to the user.
+    const stored = isAuthRetryableFetchError(error) && (await readStoredUser(auth, { strict: true }).catch(() => null));
+    if (stored && (await endLocalSession(auth))) return;
+    fail("Could not sign out", error);
   },
 
   async listHabits() {
