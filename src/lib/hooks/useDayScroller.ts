@@ -132,8 +132,8 @@ export function useDayScroller({
       window.clearTimeout(rest);
     };
     const onTouchEnd = (event: TouchEvent) => {
-      if (event.touches.length > 0) return;
-      fingerDown = false;
+      // `touches` counts every finger on the screen; only one on the strip holds it.
+      fingerDown = Array.from(event.touches).some((touch) => el.contains(touch.target as Node));
       waitForRest();
     };
     const onScroll = () => {
