@@ -68,17 +68,31 @@ afterEach(() => vi.useRealTimers());
 
 describe("getEntry", () => {
   it("asks for one habit and day and returns the row", async () => {
-    answer = () => json([ENTRY]);
+    answer = (call) => (call.url.pathname === "/auth/v1/user" ? userReply() : json([ENTRY]));
     expect(await supabaseStore.getEntry("habit-gym", "2026-12-18")).toMatchObject({ id: "row-1", updated_at: ENTRY.updated_at });
-    const { url } = calls[0];
-    expect(url.pathname).toBe("/rest/v1/habit_entries");
+    const read = calls.find((c) => c.url.pathname === "/rest/v1/habit_entries");
+    if (!read) throw new Error("getEntry sent no request for the entry");
+    const { url } = read;
+    expect(url.searchParams.get("user_id")).toBe(`eq.${USER.id}`);
     expect(url.searchParams.get("habit_id")).toBe("eq.habit-gym");
     expect(url.searchParams.get("date")).toBe("eq.2026-12-18");
   });
 
   it("returns null when the server has no row", async () => {
-    answer = () => json([]);
+    answer = (call) => (call.url.pathname === "/auth/v1/user" ? userReply() : json([]));
     expect(await supabaseStore.getEntry("habit-gym", "2026-12-18")).toBeNull();
+  });
+});
+
+describe("deleteEntry", () => {
+  it("deletes the signed-in user's row for one habit and day", async () => {
+    answer = (call) => (call.url.pathname === "/auth/v1/user" ? userReply() : new Response(null, { status: 204 }));
+    await supabaseStore.deleteEntry("habit-gym", "2026-12-18");
+    const del = calls.find((c) => c.method === "DELETE" && c.url.pathname === "/rest/v1/habit_entries");
+    if (!del) throw new Error("deleteEntry sent no delete");
+    expect(del.url.searchParams.get("user_id")).toBe(`eq.${USER.id}`);
+    expect(del.url.searchParams.get("habit_id")).toBe("eq.habit-gym");
+    expect(del.url.searchParams.get("date")).toBe("eq.2026-12-18");
   });
 });
 
@@ -117,12 +131,18 @@ describe("uploadPhotoAt", () => {
   });
 
   it("counts a file already at the path as uploaded: the first try's answer was lost", async () => {
-    answer = () => json({ statusCode: "409", error: "Duplicate", message: "The resource already exists" }, 400);
+    answer = (call) =>
+      call.url.pathname === "/auth/v1/user"
+        ? userReply()
+        : json({ statusCode: "409", error: "Duplicate", message: "The resource already exists" }, 400);
     await expect(supabaseStore.uploadPhotoAt(path, new Blob(["x"]), "image/jpeg")).resolves.toBeUndefined();
   });
 
   it("throws any other refusal with its status", async () => {
-    answer = () => json({ statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy" }, 403);
+    answer = (call) =>
+      call.url.pathname === "/auth/v1/user"
+        ? userReply()
+        : json({ statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy" }, 403);
     await expect(supabaseStore.uploadPhotoAt(path, new Blob(["x"]), "image/jpeg")).rejects.toMatchObject({ status: 403 });
   });
 });
@@ -153,5 +173,18 @@ describe("errors keep their cause", () => {
   it("gives status 401 when nobody is signed in", async () => {
     net.client = newClient();
     await expect(supabaseStore.upsertEntry(DRAFT)).rejects.toMatchObject({ status: 401 });
+  });
+
+  // With no session, supabase-js sends the anon key, and RLS answers 200 with no rows:
+  // a delete would look done. The store must say "signed out" before it asks.
+  it.each([
+    ["getEntry", () => supabaseStore.getEntry("habit-gym", "2026-12-18")],
+    ["deleteEntry", () => supabaseStore.deleteEntry("habit-gym", "2026-12-18")],
+    ["uploadPhotoAt", () => supabaseStore.uploadPhotoAt(`${USER.id}/habit-gym/2026-12-18-abc.jpg`, new Blob(["x"]), "image/jpeg")],
+    ["removePhoto", () => supabaseStore.removePhoto(`${USER.id}/habit-gym/2026-12-18-abc.jpg`)],
+  ])("gives %s status 401 when nobody is signed in, and asks the server nothing", async (_name, call) => {
+    net.client = newClient();
+    await expect(call()).rejects.toMatchObject({ status: 401 });
+    expect(calls.filter((c) => !c.url.pathname.startsWith("/auth/"))).toEqual([]);
   });
 });

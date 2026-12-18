@@ -10,7 +10,12 @@ export const UPLOAD_TIMEOUT_MS = 60_000;
 export function timeoutFor(input: RequestInfo | URL, init?: RequestInit): number {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const method = (init?.method ?? (typeof input === "object" && "method" in input ? input.method : "GET")).toUpperCase();
-  return method !== "GET" && url.includes("/storage/v1/object/") ? UPLOAD_TIMEOUT_MS : DATA_TIMEOUT_MS;
+  // Only an upload carries a photo. A signed URL (POST .../object/sign/) and a delete are data requests.
+  const upload =
+    (method === "POST" || method === "PUT") &&
+    url.includes("/storage/v1/object/") &&
+    !url.includes("/storage/v1/object/sign/");
+  return upload ? UPLOAD_TIMEOUT_MS : DATA_TIMEOUT_MS;
 }
 
 export function withTimeout(fetchImpl: typeof fetch): typeof fetch {

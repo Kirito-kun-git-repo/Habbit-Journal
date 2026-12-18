@@ -124,4 +124,13 @@ describe("localStore for the sync engine", () => {
     memory.delete(SESSION_KEY);
     await expect(localStore.listHabits()).rejects.toMatchObject({ status: 401 });
   });
+
+  it("marks every sync call signed out with status 401, like Supabase", async () => {
+    memory.delete(SESSION_KEY);
+    const path = "user-1/habit-1/2026-12-18-abc.jpg";
+    await expect(localStore.getEntry("habit-1", "2026-12-18")).rejects.toMatchObject({ status: 401 });
+    await expect(localStore.deleteEntry("habit-1", "2026-12-18")).rejects.toMatchObject({ status: 401 });
+    await expect(localStore.uploadPhotoAt(path, new Blob(["x"]), "image/jpeg")).rejects.toMatchObject({ status: 401 });
+    await expect(localStore.removePhoto(path)).rejects.toMatchObject({ status: 401 });
+  });
 });

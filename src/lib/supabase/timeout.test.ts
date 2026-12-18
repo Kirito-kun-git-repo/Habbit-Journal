@@ -18,6 +18,12 @@ describe("timeoutFor", () => {
     expect(timeoutFor("https://db.test/storage/v1/object/habit-photos/u/h/a.jpg", { method: "POST" })).toBe(UPLOAD_TIMEOUT_MS);
     expect(timeoutFor(new URL("https://db.test/storage/v1/object/habit-photos/u/h/a.jpg"))).toBe(DATA_TIMEOUT_MS);
   });
+
+  it("gives signed URLs and photo deletes the 10 s data limit", () => {
+    expect(timeoutFor("https://db.test/storage/v1/object/sign/habit-photos/u/h/a.jpg", { method: "POST" })).toBe(DATA_TIMEOUT_MS);
+    expect(timeoutFor("https://db.test/storage/v1/object/habit-photos", { method: "DELETE" })).toBe(DATA_TIMEOUT_MS);
+    expect(timeoutFor("https://db.test/storage/v1/object/habit-photos/u/h/a.jpg", { method: "PUT" })).toBe(UPLOAD_TIMEOUT_MS);
+  });
 });
 
 describe("withTimeout", () => {

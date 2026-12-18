@@ -401,6 +401,7 @@ export const localStore: RemoteStore = {
   },
 
   async removePhoto(path) {
+    currentUserId();
     await photoTx("readwrite", (store) => store.delete(path));
   },
 

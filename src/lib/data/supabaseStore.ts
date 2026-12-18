@@ -233,9 +233,12 @@ export const supabaseStore: RemoteStore = {
   },
 
   async getEntry(habitId, date) {
+    // Check the session first. As anon, RLS hides the row, and the sync engine would read that as "the delete landed".
+    const userId = await requireUserId();
     const { data, error, status } = await supabaseClient()
       .from("habit_entries")
       .select("*")
+      .eq("user_id", userId)
       .eq("habit_id", habitId)
       .eq("date", date)
       .maybeSingle();
@@ -255,9 +258,11 @@ export const supabaseStore: RemoteStore = {
   },
 
   async deleteEntry(habitId, date) {
+    const userId = await requireUserId();
     const { error, status } = await supabaseClient()
       .from("habit_entries")
       .delete()
+      .eq("user_id", userId)
       .eq("habit_id", habitId)
       .eq("date", date);
     if (error) fail("Could not delete the entry", error, status);
@@ -312,6 +317,7 @@ export const supabaseStore: RemoteStore = {
   },
 
   async uploadPhotoAt(path, file, contentType) {
+    await requireUserId();
     const { error } = await supabaseClient()
       .storage.from(BUCKET)
       .upload(path, file, { cacheControl: "3600", upsert: false, contentType });
@@ -334,6 +340,7 @@ export const supabaseStore: RemoteStore = {
   },
 
   async removePhoto(path) {
+    await requireUserId();
     const { error } = await supabaseClient().storage.from(BUCKET).remove([path]);
     if (error) fail("Could not remove the photo", error);
   },
