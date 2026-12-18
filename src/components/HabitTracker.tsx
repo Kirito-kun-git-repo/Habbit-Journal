@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarGrid, type GridApi } from "@/components/calendar/CalendarGrid";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CalendarGrid } from "@/components/calendar/CalendarGrid";
 import { CalendarHeader } from "@/components/calendar/CalendarHeader";
-import { WeekGrid } from "@/components/calendar/WeekGrid";
+import { PhoneGrid } from "@/components/calendar/PhoneGrid";
 import { ConsistencyView } from "@/components/consistency/ConsistencyView";
 import { EntryDialog, type EntryTarget } from "@/components/entries/EntryDialog";
 import { RestTimerPill } from "@/components/entries/RestTimerPill";
@@ -19,6 +19,7 @@ import { VIEWS, type ViewKey } from "@/components/ui/ViewSwitcher";
 import { TodayView } from "@/components/today/TodayView";
 import { WeeklyView } from "@/components/weekly/WeeklyView";
 import { isDemoBackend, store, type Habit, type SessionUser } from "@/lib/data";
+import { stepTarget } from "@/lib/dayStrip";
 import {
   addDays,
   addMonths,
@@ -39,6 +40,7 @@ import {
   type ISODate,
 } from "@/lib/dates";
 import { haptic } from "@/lib/haptics";
+import { type GridApi } from "@/lib/hooks/useDayScroller";
 import { useHabitData } from "@/lib/hooks/useHabitData";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { useOnline } from "@/lib/hooks/useOnline";
@@ -46,9 +48,9 @@ import { MAIN_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { describeQuick, type QuickChange } from "@/lib/quick";
 import { useSettings } from "@/lib/store/settings";
 
-// The grid is one continuous stream of days. It opens on a window around today
-// and grows at whichever edge you scroll toward, capped so a long session of
-// panning can't grow the DOM without bound.
+// The grid is one continuous stream of days, on the desktop and on phones. It
+// opens on a window around today and grows at whichever edge you scroll toward,
+// capped so a long session of panning can't grow the DOM without bound.
 const INITIAL_BACK = 60;
 const INITIAL_FORWARD = 40;
 const CHUNK = 60;
@@ -85,7 +87,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const [managerOpen, setManagerOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const closeMore = useCallback(() => setMoreOpen(false), []);
-  // Phones get the tab bar, the one-row header and (Grid) week pages.
+  // Phones get the tab bar, the one-row header and a Grid seven days wide.
   const isPhone = useIsPhone();
   // Saves need the network until offline logging arrives; say so while it is gone.
   const online = useOnline();
@@ -95,7 +97,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     from: addDays(today(), -INITIAL_BACK),
     to: addDays(today(), INITIAL_FORWARD),
   }));
-  // Whichever day sits at the left edge — names the month in the header.
+  // Whichever day sits at the grid's left edge — names the month in the header,
+  // or on a phone the seven days on screen.
   const [anchor, setAnchor] = useState<ISODate>(() => startOfMonth(today()));
   const gridApi = useRef<GridApi>(null);
 
@@ -107,7 +110,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     (delta: -1 | 1) => setDayISO((current) => addDays(current, delta)),
     [],
   );
-  // One week back or forward: Weekly's arrows, and the phone's week pages.
+  // One week back or forward: Weekly's arrows.
   const stepWeek = useCallback(
     (delta: -1 | 1) => setWeekStartISO((current) => shiftWeek(current, delta)),
     [],
@@ -192,25 +195,33 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
 
   const isDayView = view === "today";
   const isWeekly = view === "weekly";
-  // Weekly, and the Grid's week pages on phones, step a week at a time.
-  const weekPaged = isWeekly || (isPhone && view === "grid");
+  // The phone's Grid names the seven days on screen, and its arrows move seven days.
+  const isPhoneGrid = isPhone && view === "grid";
   const isGridLike = view === "grid" || view === "consistency";
   const periodLabel =
     view === "journal" || view === "lifts"
       ? null
       : isDayView
         ? (isPhone ? formatDayShort : formatLongDate)(dayISO)
-        : weekPaged
+        : isWeekly
           ? (isPhone ? formatWeekShort : formatWeekRange)(weekStartISO)
-          : formatMonth(anchorYear, anchorMonth);
+          : isPhoneGrid
+            ? formatWeekShort(anchor)
+            : formatMonth(anchorYear, anchorMonth);
+  // How far the header arrows move, for their labels.
+  const stepUnit = isDayView ? "day" : isWeekly ? "week" : isPhoneGrid ? "7 days" : "month";
 
   const step = (delta: -1 | 1) => {
     if (isDayView) {
       stepDay(delta);
       return;
     }
-    if (weekPaged) {
+    if (isWeekly) {
       stepWeek(delta);
+      return;
+    }
+    if (isPhoneGrid) {
+      goToDate(stepTarget(anchor, delta));
       return;
     }
     const next = addMonths(anchorYear, anchorMonth, delta);
@@ -219,12 +230,16 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     else setAnchor(first);
   };
 
-  /** The "drifted while sliding" escape hatch — lands today mid-screen. */
+  /**
+   * The "drifted while sliding" escape hatch: lands today mid-screen, or on a
+   * phone puts this week's Monday at the left edge.
+   */
   const goToToday = () => {
     const now = today();
     setDayISO(now);
     setWeekStartISO(weekStart(now));
-    if (view === "grid" && !isPhone) goToDate(now, "center");
+    if (isPhoneGrid) goToDate(weekStart(now));
+    else if (view === "grid") goToDate(now, "center");
     else setAnchor(startOfMonth(now));
   };
 
@@ -243,18 +258,28 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     }
   };
 
-  // Land on today each time the grid opens with something to show. It remounts
-  // at scrollLeft 0 whenever you come back to it from another tab, or from the
-  // phone's week pages when the window widens.
-  const didInitialScroll = useRef(false);
-  useEffect(() => {
-    if (view !== "grid" || isPhone) {
-      didInitialScroll.current = false;
+  // Land on today each time the grid opens with something to show: mid-screen
+  // on the desktop, this week's Monday at the left edge on a phone. The grid
+  // remounts at scrollLeft 0 whenever you come back to it from another tab, or
+  // when the window crosses the phone width. A layout effect, so neither the
+  // first days of the strip nor a stale header label is painted first.
+  const openedGrid = useRef<"phone" | "desktop" | null>(null);
+  useLayoutEffect(() => {
+    if (view !== "grid") {
+      openedGrid.current = null;
       return;
     }
-    if (didInitialScroll.current || data.loading || data.habits.length === 0) return;
-    didInitialScroll.current = true;
-    requestAnimationFrame(() => gridApi.current?.scrollToDate(today(), "auto", "center"));
+    const layout = isPhone ? "phone" : "desktop";
+    if (openedGrid.current === layout) return;
+    const monday = weekStart(today());
+    // The phone header names this week from the start, skeleton included.
+    if (isPhone) setAnchor(monday);
+    if (data.loading || data.habits.length === 0) return;
+    openedGrid.current = layout;
+    requestAnimationFrame(() => {
+      if (isPhone) gridApi.current?.scrollToDate(monday, "auto");
+      else gridApi.current?.scrollToDate(today(), "auto", "center");
+    });
   }, [view, isPhone, data.loading, data.habits.length]);
 
   const noHabits = !data.loading && data.habits.length === 0;
@@ -279,8 +304,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         onNext={() => step(1)}
         onToday={goToToday}
         todayLabel="Today"
-        prevLabel={isDayView ? "Previous day" : weekPaged ? "Previous week" : "Previous month"}
-        nextLabel={isDayView ? "Next day" : weekPaged ? "Next week" : "Next month"}
+        prevLabel={`Previous ${stepUnit}`}
+        nextLabel={`Next ${stepUnit}`}
         gridMode={view === "grid" ? gridMode : null}
         onGridModeChange={setGridMode}
         onManageHabits={() => setManagerOpen(true)}
@@ -331,15 +356,17 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
               onStepDay={stepDay}
             />
           </div>
-        ) : view === "grid" && isPhone ? (
-          <WeekGrid
+        ) : isPhoneGrid ? (
+          <PhoneGrid
+            ref={gridApi}
             habits={data.habits}
-            weekStartISO={weekStartISO}
+            days={days}
             entryMap={data.entryMap}
             subtasksByHabit={data.subtasksByHabit}
             onOpenCell={openCell}
             onQuick={handleQuick}
-            onStepWeek={stepWeek}
+            onVisibleDateChange={setAnchor}
+            onNeedMore={growRange}
           />
         ) : view === "grid" ? (
           <CalendarGrid

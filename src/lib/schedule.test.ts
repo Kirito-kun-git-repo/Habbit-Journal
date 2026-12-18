@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { weekStart } from "./dates";
+import { dateRange, weekStart } from "./dates";
 import {
   cellState,
   dayProgressFor,
   didAnything,
   firstDayTicked,
   formatAmount,
+  gridWeeks,
   habitSubtitle,
   isDue,
   isOffDay,
@@ -209,6 +210,46 @@ describe("weekProgress", () => {
       total: 1,
       complete: true,
     });
+  });
+});
+
+describe("gridWeeks", () => {
+  // Today is Thursday 17 December; the strip runs Wed 9 Dec – Sun 3 Jan.
+  const TODAY = "2026-12-17";
+  const strip = dateRange("2026-12-09", "2027-01-03");
+  const entryMap = {
+    dsa: {
+      "2026-12-08": makeEntry("dsa", "2026-12-08", { amount: 10 }),
+      "2026-12-12": makeEntry("dsa", "2026-12-12", { amount: 5 }),
+      "2026-12-14": makeEntry("dsa", "2026-12-14", { amount: 4 }),
+    },
+    gym: {
+      "2026-12-14": makeEntry("gym", "2026-12-14", { completed_subtasks: ["gym-chest"] }),
+      "2026-12-16": makeEntry("gym", "2026-12-16", { completed_subtasks: ["gym-chest", "gym-back"] }),
+    },
+  };
+  const weeks = gridWeeks([meditate, dsa, gym], strip, entryMap, { gym: gymSplits }, TODAY);
+
+  it("puts each week's result on its Sunday, for the weeks that have started", () => {
+    // This week counts (it started on Monday 14); the weeks of 21 and 28 December have not.
+    expect(Object.keys(weeks.pills.dsa)).toEqual(["2026-12-13", "2026-12-20"]);
+    expect(weeks.pills.dsa["2026-12-20"]).toMatchObject({ done: 4, total: 15, complete: false });
+  });
+
+  it("scores the whole week, even the days before the strip's first day", () => {
+    // Tuesday 8 December is off the strip, but its 10 still counts toward the week.
+    expect(weeks.pills.dsa["2026-12-13"]).toEqual({ fraction: 1, done: 15, total: 15, complete: true });
+  });
+
+  it("gives this week's progress, from its Monday, for the line under the name", () => {
+    expect(weeks.thisWeek.dsa).toMatchObject({ done: 4, total: 15 });
+    // Distinct splits: Chest twice is still one.
+    expect(weeks.thisWeek.gym).toMatchObject({ done: 2, total: 4 });
+  });
+
+  it("leaves habits that are not weekly out", () => {
+    expect(weeks.pills.meditate).toBeUndefined();
+    expect(weeks.thisWeek.meditate).toBeUndefined();
   });
 });
 

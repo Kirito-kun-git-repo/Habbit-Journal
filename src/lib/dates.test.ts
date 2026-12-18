@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDayShort, formatWeekShort, shiftWeek, weekPage } from "./dates";
+import { formatDayShort, formatWeekShort, shiftWeek, weekDays, weekStart } from "./dates";
 
 describe("formatDayShort", () => {
   it("names the weekday, the month and the day", () => {
@@ -11,30 +11,30 @@ describe("formatDayShort", () => {
   });
 });
 
-describe("weekPage", () => {
-  it("starts on the Monday of the week holding the date", () => {
-    expect(weekPage("2026-12-17")).toEqual({
-      start: "2026-12-14",
-      days: ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"],
-    });
+describe("weekStart and weekDays", () => {
+  it("start on the Monday of the week holding the date", () => {
+    expect(weekStart("2026-12-17")).toBe("2026-12-14");
+    expect(weekDays(weekStart("2026-12-17"))).toEqual([
+      "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20",
+    ]);
   });
 
-  it("keeps a Monday and a Sunday in their own week", () => {
-    expect(weekPage("2026-12-14").start).toBe("2026-12-14");
-    expect(weekPage("2026-12-20").start).toBe("2026-12-14");
+  it("keep a Monday and a Sunday in their own week", () => {
+    expect(weekStart("2026-12-14")).toBe("2026-12-14");
+    expect(weekStart("2026-12-20")).toBe("2026-12-14");
   });
 
-  it("runs across a month end", () => {
-    expect(weekPage("2026-12-01").days).toEqual([
+  it("run across a month end", () => {
+    expect(weekDays(weekStart("2026-12-01"))).toEqual([
       "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06",
     ]);
   });
 
-  it("runs across 31 Dec into 2027", () => {
-    expect(weekPage("2027-01-01")).toEqual({
-      start: "2026-12-28",
-      days: ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"],
-    });
+  it("run across 31 Dec into 2027", () => {
+    expect(weekStart("2027-01-01")).toBe("2026-12-28");
+    expect(weekDays(weekStart("2027-01-01"))).toEqual([
+      "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03",
+    ]);
   });
 });
 
