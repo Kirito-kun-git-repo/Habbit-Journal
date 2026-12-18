@@ -293,6 +293,21 @@ Two desktop tabs share one outbox. The engine takes a Web Lock (`navigator.locks
   deleted wins, and the row comes back.
 - A subtask deleted on another device can stay in an offline edit's `completed_subtasks`. That
   array has no foreign key, and the app already ignores unknown subtask IDs.
+- Two tabs share one outbox, but a tab knows only which op its own engine is sending. A tap in
+  tab B can merge into the op that tab A's engine is sending. For example, tab A sends a put of a
+  new row, and in tab B you delete that entry: tab B cancels the put and queues no delete. The put
+  lands, and the server keeps the row you deleted, with no toast. It shows again after tab B's next
+  reload. In a narrower race, tab B queues a newer tap from a stale base, and the engine drops it
+  with a false conflict toast.
+- An offline sign-out, or one that cannot reach the server, ends the session on this phone only,
+  with auth-js's own teardown (`_removeSession`). The server never hears it, so the refresh token
+  stays valid there. An online sign-out uses auth-js's default scope, `global`, and also ends the
+  user's sessions on other devices. The two paths differ on purpose: a phone must be able to sign
+  out with no network.
+- A `photo.upload` that fails with an error the engine cannot sort ("Any other error", for example
+  a 403 from a proxy or a storage code it does not know) drops the photo, as *Failures* says: the
+  blob is deleted, its path leaves the entry, and the toast says "Photo could not upload". The
+  photo cannot be recovered.
 
 ## 4. Startup and the session
 

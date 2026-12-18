@@ -373,10 +373,16 @@ NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_ANON_KEY= npx next start -p 3100
 
 Logging works with no network: ticks, amounts, notes, workouts (with new exercises) and entry photos save on the phone at once and sync when the network comes back. The phone keeps a copy of your journal in IndexedDB, so the app also opens offline.
 
+- **Offline banner.** While the network is gone, a banner says *Offline — changes save on this phone and sync when you're back online.*
 - **Sync badge.** ☁ N in the header counts the changes waiting to sync; a spinner shows while they send; "!" means one could not sync or the session ended. Tap it for the list, Retry/Discard, and Sync now.
 - **Conflicts.** The newest edit wins per habit and day. Before it writes, the phone reads the server's row; if another device wrote it after your edit, the phone keeps that row and says so.
-- **Setup needs a connection.** Adding, renaming, recolouring, reordering or deleting habits and subtasks, and renaming exercises, wait for the network.
-- **Signing out** with changes waiting asks first. "Sign out anyway" keeps them on this phone for your next sign-in here; the journal copy is deleted.
+- **Setup needs a connection.** Adding, renaming, recolouring, reordering or deleting habits and subtasks, changing their icons, and renaming exercises are greyed out with *Needs a connection* until the network comes back.
+- **Signing out** with changes waiting asks first. "Sign out anyway" keeps them on this phone for your next sign-in here; the journal copy is deleted. Online, a sign-out ends your session on every device. Offline, or when the server cannot be reached, it ends the session on this phone only: the server never hears it, so this session's refresh token stays valid there, and your other devices stay signed in.
+
+Known limits:
+
+- **Two tabs** share one outbox, but each tab knows only the change its own tab is sending. A tap in one tab can merge into a change the other tab is sending. A delete can then be lost with no toast (the server keeps the row you deleted, and it comes back on the next reload), and a newer tap can get a false conflict toast.
+- **A photo upload that fails with an error the app cannot sort** (not the network, not an ended session, not a deleted habit; for example a 403 from a proxy) drops the photo: it leaves the phone and its entry, and the toast says *Photo could not upload*.
 
 Code: `src/lib/offline/` (`ops.ts` the outbox rules, `idb.ts` the storage, `sync.ts` the engine, `offlineStore.ts` the store the app uses). Design: `docs/superpowers/specs/2026-12-18-offline-sync-design.md`.
 
@@ -512,8 +518,9 @@ leap years need no special casing.
 ## Data loading
 
 One query each for habits, subtasks, exercises and entries, then an in-memory
-`entryMap[habitId][date]` the grid renders from — no request per cell. Writes
-are optimistic and revert with a toast if the backend rejects them.
+`entryMap[habitId][date]` the grid renders from — no request per cell. Setup
+writes are optimistic and revert with a toast if the backend rejects them.
+Logging writes go through the phone's outbox (see *Offline logging*).
 
 A day's amount and workout live in the entry row (`amount`, and `workout` as
 JSON), so one upsert saves the whole day or nothing. The Today view, the grid
