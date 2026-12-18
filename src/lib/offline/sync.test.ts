@@ -51,6 +51,8 @@ let fake: ReturnType<typeof createFakeRemote>;
 let db: OfflineDb;
 let online: boolean;
 let timers: number[];
+/** Timers set and not yet cleared, by the id setTimer returned. */
+let live: Set<number>;
 let events: SyncEvent[];
 let engine: SyncEngine;
 
@@ -60,6 +62,7 @@ beforeEach(() => {
   db = createOfflineDb(() => new IDBFactory());
   online = true;
   timers = [];
+  live = new Set();
   events = [];
   engine = createSyncEngine({
     userId: USER,
@@ -68,8 +71,12 @@ beforeEach(() => {
     outbox: createMutex(),
     isOnline: () => online,
     withLock: (run) => run(),
-    setTimer: (_run, ms) => timers.push(ms),
-    clearTimer: () => {},
+    setTimer: (_run, ms) => {
+      timers.push(ms);
+      live.add(timers.length);
+      return timers.length;
+    },
+    clearTimer: (timer) => live.delete(timer as number),
   });
   engine.subscribe((event) => events.push(event));
 });
@@ -228,6 +235,17 @@ describe("createSyncEngine", () => {
     expect(lastState()).toMatchObject({ state: "signedOut" });
     expect(await db.listOps(USER)).toHaveLength(1);
     expect(timers).toEqual([]);
+  });
+
+  it("clears a backoff timer when the session ends, so no pass runs while signed out", async () => {
+    await queue(put());
+    fake.failNext("getEntry", new TypeError("Failed to fetch"));
+    await engine.kick();
+    expect(live.size).toBe(1);
+    fake.failNext("getEntry", new StoreError("You are signed out.", { status: 401 }));
+    await engine.kick();
+    expect(lastState()).toMatchObject({ state: "signedOut" });
+    expect(live.size).toBe(0);
   });
 
   it("holds the signed-out state: a kick waits for sign-in, Sync now tries again", async () => {

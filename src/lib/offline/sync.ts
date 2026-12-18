@@ -325,6 +325,10 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     if (stop === "offline") {
       failures += 1;
       schedule(backoffMs(failures));
+    } else if (stop === "signedOut" && timer !== null) {
+      // An earlier backoff must not send while signed out: a sign-in in another tab would make it send as that user.
+      clearTimer(timer);
+      timer = null;
     }
     const ops = await db.listOps(userId);
     await report(stop ?? (ops.some((op) => op.status === "failed") ? "failed" : "idle"), ops);
