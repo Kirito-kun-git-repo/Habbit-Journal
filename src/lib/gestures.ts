@@ -1,6 +1,7 @@
 /**
- * Sideways swipes on phones: Today moves a day, the Grid's week pages move a
- * week. Pure, so the thresholds are tested without a touch screen.
+ * Sideways swipes on the phone's Today view move a day. (The phone Grid
+ * scrolls natively instead.) Pure, so the thresholds are tested without a
+ * touch screen.
  */
 
 export type SwipeInput = { dx: number; dy: number; dt: number };
@@ -10,7 +11,7 @@ export const SWIPE = { minDx: 60, ratio: 1.5, maxMs: 600 } as const;
 
 /**
  * Names a finished drag by the way the finger went: "left" (dx < 0) shows the
- * next day or week, "right" the previous one. Anything short, slow or mostly
+ * next day, "right" the previous one. Anything short, slow or mostly
  * vertical is null, so it stays a scroll or a tap.
  */
 export function classifySwipe({ dx, dy, dt }: SwipeInput): "left" | "right" | null {

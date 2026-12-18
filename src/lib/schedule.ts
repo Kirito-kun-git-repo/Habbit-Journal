@@ -105,6 +105,38 @@ export function firstDayTicked(weekStartISO: ISODate, lookup: EntryLookup, subta
   return weekDays(weekStartISO).find((date) => lookup(date)?.completed_subtasks.includes(subtaskId)) ?? null;
 }
 
+/**
+ * What the Grid shows for weekly habits, keyed by habit id: this week's
+ * progress, for the line under the name, and the result of every week that
+ * has started, keyed by its Sunday in `days`, for the pill on that cell. Each
+ * week is scored whole, even when its first days are not in `days`.
+ */
+export function gridWeeks(
+  habits: Habit[],
+  days: ISODate[],
+  entryMap: Record<string, Record<ISODate, HabitEntry>>,
+  subtasksByHabit: Record<string, Subtask[]>,
+  todayISO: ISODate,
+): { thisWeek: Record<string, DayProgress>; pills: Record<string, Record<ISODate, DayProgress>> } {
+  const thisWeek: Record<string, DayProgress> = {};
+  const pills: Record<string, Record<ISODate, DayProgress>> = {};
+  for (const habit of habits) {
+    if (!isWeekly(habit)) continue;
+    const subtasks = subtasksByHabit[habit.id] ?? [];
+    const lookup = (date: ISODate) => entryMap[habit.id]?.[date];
+    thisWeek[habit.id] = weekProgress(habit, weekStart(todayISO), lookup, subtasks);
+    const byDate: Record<ISODate, DayProgress> = {};
+    for (const date of days) {
+      const monday = weekStart(date);
+      if (weekdayIndex(date) === 6 && monday <= todayISO) {
+        byDate[date] = weekProgress(habit, monday, lookup, subtasks);
+      }
+    }
+    pills[habit.id] = byDate;
+  }
+  return { thisWeek, pills };
+}
+
 export type CellState = {
   /** Fill, 0–1. Weekly rows fill fully on any day something was done. */
   fraction: number;

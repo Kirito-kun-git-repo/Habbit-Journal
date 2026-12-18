@@ -36,7 +36,7 @@ type Props = {
   onOpen: (habitId: string, date: ISODate) => void;
   /** A tap on a past or today cell: tick it, or open the quick popover at `anchor`. */
   onActivate: (habit: Habit, date: ISODate, anchor: DOMRect) => void;
-  /** The ⤢ corner button. Phone week pages leave it out: a long-press opens the entry there. */
+  /** The ⤢ corner button. The phone Grid leaves it out: a long-press opens the entry there. */
   showCorner?: boolean;
 };
 

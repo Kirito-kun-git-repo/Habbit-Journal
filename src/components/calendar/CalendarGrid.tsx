@@ -1,41 +1,22 @@
 "use client";
 
-import {
-  forwardRef,
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Habit, Subtask } from "@/lib/data";
 import { HabitBadge } from "@/components/habits/HabitBadge";
+import { useDayScroller, type GridApi } from "@/lib/hooks/useDayScroller";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
 import type { QuickChange } from "@/lib/quick";
 import { QuickPopover } from "./QuickPopover";
 import {
   dayOfMonth,
-  daysBetween,
   formatMonthShort,
   isWeekend,
   monthKey,
   today,
-  weekStart,
   weekdayShort,
   type ISODate,
 } from "@/lib/dates";
-import type { DayProgress } from "@/lib/progress";
-import {
-  dayTotal,
-  habitSubtitle,
-  isOffDay,
-  isWeekly,
-  weekProgress,
-  weekdayIndex,
-  type DayTotal,
-} from "@/lib/schedule";
+import { dayTotal, gridWeeks, habitSubtitle, isOffDay, type DayTotal } from "@/lib/schedule";
 import {
   DayTotalChart,
   MAX_CHART_HEIGHT,
@@ -52,21 +33,6 @@ const DAY_COL: Record<GridMode, number> = { compact: 38, detailed: 148 };
 
 // The habit thumbnail: big enough to read as the photo you uploaded.
 const BADGE: Record<GridMode, number> = { compact: 56, detailed: 72 };
-
-/** How close to an edge before we ask for more days. */
-const EDGE_PX = 900;
-
-export type GridApi = {
-  /**
-   * `start` tucks the date against the habit column; `center` puts it in the
-   * middle of the visible day area, where the eye already is.
-   */
-  scrollToDate: (
-    date: ISODate,
-    behavior?: ScrollBehavior,
-    align?: "start" | "center",
-  ) => void;
-};
 
 type Props = {
   habits: Habit[];
@@ -97,8 +63,14 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
   apiRef,
 ) {
   const todayISO = today();
-  const scroller = useRef<HTMLDivElement>(null);
   const minDayCol = DAY_COL[mode];
+  const scroller = useDayScroller({
+    apiRef,
+    days,
+    fallbackWidth: minDayCol,
+    onVisibleDateChange,
+    onNeedMore,
+  });
   const chartHeight = useSettings((s) => s.chartHeight);
   const setChartHeight = useSettings((s) => s.setChartHeight);
 
@@ -126,62 +98,16 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
   // Weekly habits are scored by the week: a pill on the Sunday of every week
   // that has started, and this week's progress under the habit's name.
   const weekInfo = useMemo(() => {
-    const pills: Record<string, Record<ISODate, DayProgress>> = {};
+    const weeks = gridWeeks(habits, days, entryMap, subtasksByHabit, todayISO);
     const subtitles: Record<string, string | null> = {};
-    for (const habit of habits) {
-      if (!isWeekly(habit)) {
-        subtitles[habit.id] = habitSubtitle(habit, null);
-        continue;
-      }
-      const subtasks = subtasksByHabit[habit.id] ?? [];
-      const lookup = (date: ISODate) => entryMap[habit.id]?.[date];
-      subtitles[habit.id] = habitSubtitle(habit, weekProgress(habit, weekStart(todayISO), lookup, subtasks));
-      const byDate: Record<ISODate, DayProgress> = {};
-      for (const date of days) {
-        const monday = weekStart(date);
-        if (weekdayIndex(date) === 6 && monday <= todayISO) {
-          byDate[date] = weekProgress(habit, monday, lookup, subtasks);
-        }
-      }
-      pills[habit.id] = byDate;
-    }
-    return { pills, subtitles };
+    for (const habit of habits) subtitles[habit.id] = habitSubtitle(habit, weeks.thisWeek[habit.id] ?? null);
+    return { pills: weeks.pills, subtitles };
   }, [days, habits, entryMap, subtasksByHabit, todayISO]);
 
   const trend = useMemo(
     () => consistencyTrend(days.filter((d) => d <= todayISO).map((d) => dayTotals[d]?.fraction ?? 0)),
     [days, dayTotals, todayISO],
   );
-
-  const columnWidth = useCallback(() => {
-    const el = scroller.current?.querySelector<HTMLElement>("[data-daycol]");
-    return el?.getBoundingClientRect().width || minDayCol;
-  }, [minDayCol]);
-
-  const scrollToDate = useCallback(
-    (date: ISODate, behavior: ScrollBehavior = "smooth", align: "start" | "center" = "start") => {
-      const el = scroller.current;
-      if (!el || days.length === 0) return;
-      const index = daysBetween(days[0], date);
-      const clamped = Math.max(0, Math.min(days.length - 1, index));
-      const width = columnWidth();
-
-      // The habit column is sticky over the left edge, so the day area actually
-      // visible starts after it — centre within that, not within the scrollport.
-      const habitCol =
-        scroller.current?.querySelector<HTMLElement>("[data-habitcol]")?.getBoundingClientRect()
-          .width ?? 0;
-      const left =
-        align === "center"
-          ? clamped * width + width / 2 - (el.clientWidth - habitCol) / 2
-          : clamped * width;
-
-      el.scrollTo({ left: Math.max(0, left), behavior });
-    },
-    [columnWidth, days],
-  );
-
-  useImperativeHandle(apiRef, () => ({ scrollToDate }), [scrollToDate]);
 
   // --- one-tap ticks -------------------------------------------------------
   // A plain tick habit toggles in place. Anything with more to say (subtasks,
@@ -210,51 +136,9 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
       el.removeEventListener("scroll", closePopover);
       window.removeEventListener("resize", closePopover);
     };
-  }, [popover, closePopover]);
+  }, [scroller, popover, closePopover]);
 
   const popoverHabit = popover ? habits.find((h) => h.id === popover.habitId) : undefined;
-
-  // Prepending days would visually yank the grid sideways; offset the scroll by
-  // exactly what was added so the day under your cursor stays put.
-  const prevFirst = useRef<ISODate | undefined>(days[0]);
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el || !days[0]) return;
-    if (prevFirst.current && days[0] !== prevFirst.current) {
-      const added = daysBetween(days[0], prevFirst.current);
-      if (added > 0) el.scrollLeft += added * columnWidth();
-    }
-    prevFirst.current = days[0];
-  }, [days, columnWidth]);
-
-  // Report the leftmost day, and ask for more when an edge comes near.
-  const reportRef = useRef({ onVisibleDateChange, onNeedMore });
-  reportRef.current = { onVisibleDateChange, onNeedMore };
-
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    let frame = 0;
-    const onScroll = () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        const width = columnWidth();
-        const index = Math.round(el.scrollLeft / width);
-        const date = days[Math.max(0, Math.min(days.length - 1, index))];
-        if (date) reportRef.current.onVisibleDateChange(date);
-        if (el.scrollLeft < EDGE_PX) reportRef.current.onNeedMore("start");
-        else if (el.scrollLeft > el.scrollWidth - el.clientWidth - EDGE_PX) {
-          reportRef.current.onNeedMore("end");
-        }
-      });
-    };
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      el.removeEventListener("scroll", onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, [columnWidth, days]);
 
   // --- drag the chart's top edge to resize it ------------------------------
   // Window listeners rather than pointer capture: the handle lives inside a

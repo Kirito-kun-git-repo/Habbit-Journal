@@ -11,7 +11,7 @@ import { formatLongDate, type ISODate } from "@/lib/dates";
 import type { QuickChange } from "@/lib/quick";
 
 /**
- * The week page's one-tap for habits that need more than a tick: the same
+ * The phone Grid's one-tap for habits that need more than a tick: the same
  * split chips, amount or "Done" as the desktop popover, in a short bottom
  * sheet. Changes save as they happen; the full entry is one link away.
  */

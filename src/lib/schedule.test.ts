@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { weekStart } from "./dates";
+import { dateRange, weekStart } from "./dates";
 import {
   cellState,
   dayProgressFor,
   didAnything,
   firstDayTicked,
   formatAmount,
+  gridWeeks,
   habitSubtitle,
   isDue,
   isOffDay,
@@ -209,6 +210,77 @@ describe("weekProgress", () => {
       total: 1,
       complete: true,
     });
+  });
+});
+
+describe("gridWeeks", () => {
+  // Today is Thursday 17 December; the strip runs Wed 9 Dec – Sun 3 Jan.
+  const TODAY = "2026-12-17";
+  const strip = dateRange("2026-12-09", "2027-01-03");
+  const entryMap = {
+    dsa: {
+      "2026-12-08": makeEntry("dsa", "2026-12-08", { amount: 10 }),
+      "2026-12-12": makeEntry("dsa", "2026-12-12", { amount: 5 }),
+      "2026-12-14": makeEntry("dsa", "2026-12-14", { amount: 4 }),
+    },
+    gym: {
+      "2026-12-14": makeEntry("gym", "2026-12-14", { completed_subtasks: ["gym-chest"] }),
+      "2026-12-16": makeEntry("gym", "2026-12-16", { completed_subtasks: ["gym-chest", "gym-back"] }),
+    },
+  };
+  const weeks = gridWeeks([meditate, dsa, gym], strip, entryMap, { gym: gymSplits }, TODAY);
+
+  it("puts each week's result on its Sunday, for the weeks that have started", () => {
+    // This week counts (it started on Monday 14); the weeks of 21 and 28 December have not.
+    expect(Object.keys(weeks.pills.dsa)).toEqual(["2026-12-13", "2026-12-20"]);
+    expect(weeks.pills.dsa["2026-12-20"]).toMatchObject({ done: 4, total: 15, complete: false });
+  });
+
+  it("scores the whole week, even the days before the strip's first day", () => {
+    // Tuesday 8 December is off the strip, but its 10 still counts toward the week.
+    expect(weeks.pills.dsa["2026-12-13"]).toEqual({ fraction: 1, done: 15, total: 15, complete: true });
+  });
+
+  it("gives this week's progress, from its Monday, for the line under the name", () => {
+    expect(weeks.thisWeek.dsa).toMatchObject({ done: 4, total: 15 });
+    // Distinct splits: Chest twice is still one.
+    expect(weeks.thisWeek.gym).toMatchObject({ done: 2, total: 4 });
+  });
+
+  it("leaves habits that are not weekly out", () => {
+    expect(weeks.pills.meditate).toBeUndefined();
+    expect(weeks.thisWeek.meditate).toBeUndefined();
+  });
+
+  it("scores a started week across the year end as one week, on its Sunday 3 January", () => {
+    // Today is Wednesday 6 January 2027. Mon 28 Dec – Sun 3 Jan has 6 on 30 Dec and 4 on 2 Jan.
+    const yearEnd = {
+      dsa: {
+        "2026-12-30": makeEntry("dsa", "2026-12-30", { amount: 6 }),
+        "2027-01-02": makeEntry("dsa", "2027-01-02", { amount: 4 }),
+      },
+    };
+    const result = gridWeeks([dsa], dateRange("2026-12-21", "2027-01-10"), yearEnd, {}, "2027-01-06");
+    expect(Object.keys(result.pills.dsa)).toEqual(["2026-12-27", "2027-01-03", "2027-01-10"]);
+    expect(result.pills.dsa["2027-01-03"]).toMatchObject({ done: 10, total: 15, complete: false });
+    // The weeks on either side count neither entry; this week (from Mon 4 Jan) is empty.
+    expect(result.pills.dsa["2026-12-27"].done).toBe(0);
+    expect(result.pills.dsa["2027-01-10"].done).toBe(0);
+    expect(result.thisWeek.dsa.done).toBe(0);
+  });
+
+  it("scores a started week across a month end as one week", () => {
+    // Mon 30 Nov – Sun 6 Dec 2026: 5 on the last day of November, 7 on 2 December.
+    const monthEnd = {
+      dsa: {
+        "2026-11-30": makeEntry("dsa", "2026-11-30", { amount: 5 }),
+        "2026-12-02": makeEntry("dsa", "2026-12-02", { amount: 7 }),
+      },
+    };
+    const result = gridWeeks([dsa], dateRange("2026-11-23", "2026-12-13"), monthEnd, {}, TODAY);
+    expect(result.pills.dsa["2026-12-06"]).toMatchObject({ done: 12, total: 15, complete: false });
+    expect(result.pills.dsa["2026-11-29"].done).toBe(0);
+    expect(result.pills.dsa["2026-12-13"].done).toBe(0);
   });
 });
 

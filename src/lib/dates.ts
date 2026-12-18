@@ -73,12 +73,6 @@ export function weekDays(startISO: ISODate): ISODate[] {
   return Array.from({ length: 7 }, (_, i) => addDays(startISO, i));
 }
 
-/** The Monday–Sunday page that holds `dateISO`: its Monday and its seven days. */
-export function weekPage(dateISO: ISODate): { start: ISODate; days: ISODate[] } {
-  const start = weekStart(dateISO);
-  return { start, days: weekDays(start) };
-}
-
 /** The Monday `delta` weeks from the week holding `startISO`. */
 export function shiftWeek(startISO: ISODate, delta: number): ISODate {
   return addDays(weekStart(startISO), delta * 7);

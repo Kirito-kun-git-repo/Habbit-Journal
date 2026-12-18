@@ -1,65 +1,75 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { forwardRef, useCallback, useMemo, useState } from "react";
 import { HabitBadge } from "@/components/habits/HabitBadge";
 import type { Habit, Subtask } from "@/lib/data";
-import { dayOfMonth, isWeekend, today, weekPage, weekdayShort, type ISODate } from "@/lib/dates";
+import { dayOfMonth, isWeekend, today, weekdayShort, type ISODate } from "@/lib/dates";
+import { PHONE_DAYS } from "@/lib/dayStrip";
+import { useDayScroller, type GridApi } from "@/lib/hooks/useDayScroller";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
-import { useSwipe } from "@/lib/hooks/useSwipe";
 import type { QuickChange } from "@/lib/quick";
 import {
   dayTotal,
   formatAmount,
+  gridWeeks,
   habitSubtitle,
   isOffDay,
-  isWeekly,
-  weekProgress,
   type DayTotal,
 } from "@/lib/schedule";
 import { DayTotalChart } from "./DayTotalChart";
 import { HabitCell } from "./HabitCell";
 import { QuickSheet } from "./QuickSheet";
 
-/** A narrow habit column, then seven day columns sharing the rest of the screen. */
-const COLUMNS = "100px repeat(7, minmax(0, 1fr))";
+/** A narrow habit column: picture, name and a short second line. */
+const HABIT_COL = 100;
+/**
+ * Seven day columns share the scroller's width beside the habit column. The
+ * scroller is a size container, so `100cqw` is its width and the sum holds at
+ * any phone width.
+ */
+const DAY_COL = `calc((100cqw - ${HABIT_COL}px) / ${PHONE_DAYS})`;
+/** About a seventh of a 390 px phone, for the moment before a day column is laid out. */
+const FALLBACK_COL = 41;
 const CHART_HEIGHT = 120;
 /** A 100% day puts the line's point on the chart's top edge; this keeps its dot and stroke whole. */
 const CHART_TOP_PAD = 5;
 
-/**
- * The phone's Grid: one Monday–Sunday week that fills the screen. Swipe, or
- * use the header arrows, for another week. A tap ticks a plain habit or opens
- * the quick sheet for one with splits or an amount; a long-press opens the
- * full entry.
- */
-export function WeekGrid({
-  habits,
-  weekStartISO,
-  entryMap,
-  subtasksByHabit,
-  onOpenCell,
-  onQuick,
-  onStepWeek,
-}: {
+type Props = {
   habits: Habit[];
-  weekStartISO: ISODate;
+  days: ISODate[];
   entryMap: EntryMap;
   subtasksByHabit: Record<string, Subtask[]>;
   onOpenCell: (habitId: string, date: ISODate) => void;
   onQuick: (habit: Habit, date: ISODate, change: QuickChange) => void;
-  /** Swipe left for the next week (1), right for the previous one (-1). */
-  onStepWeek: (delta: -1 | 1) => void;
-}) {
+  /** Leftmost visible day, so the header can name the seven days on screen. */
+  onVisibleDateChange: (date: ISODate) => void;
+  onNeedMore: (edge: "start" | "end") => void;
+};
+
+/**
+ * The phone's Grid: one long strip of days under a fixed habit column, seven
+ * days to a screen. It scrolls sideways with the finger's momentum, and when
+ * it comes to rest it snaps so a whole day sits against the habit column. A
+ * tap ticks a plain habit or opens the quick sheet for one with splits or an
+ * amount; a long-press opens the full entry. A drag only scrolls: the browser
+ * sends no click once a finger pans, and HabitCell drops its long-press timer.
+ */
+export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
+  { habits, days, entryMap, subtasksByHabit, onOpenCell, onQuick, onVisibleDateChange, onNeedMore },
+  apiRef,
+) {
   const todayISO = today();
-  const { start, days } = useMemo(() => weekPage(weekStartISO), [weekStartISO]);
+  const scroller = useDayScroller({
+    apiRef,
+    days,
+    fallbackWidth: FALLBACK_COL,
+    snaps: true,
+    onVisibleDateChange,
+    onNeedMore,
+  });
 
   const [quick, setQuick] = useState<{ habitId: string; date: ISODate } | null>(null);
   const closeQuick = useCallback(() => setQuick(null), []);
-  // Left shows the next week, as on the Today list. Off while the sheet is up.
-  // The cells are buttons and fill the page, so a swipe may start on one. A
-  // drag never ticks a cell: the browser sends no click once a finger moves,
-  // and HabitCell drops its long-press timer.
-  const swipe = useSwipe((direction) => onStepWeek(direction === "left" ? 1 : -1), quick === null);
 
   // A plain tick habit toggles in place; anything with more to say opens the sheet.
   const onActivate = useCallback(
@@ -71,20 +81,20 @@ export function WeekGrid({
     [onQuick, subtasksByHabit],
   );
 
-  // A weekly habit shows this week's tally ("2/4", "9/15"); the rest keep their usual line.
-  const subtitles = useMemo(() => {
-    const lines: Record<string, string | null> = {};
+  // Weekly habits are scored by the week, as on the desktop Grid: a pill on the
+  // Sunday of every week that has started, and this week's tally under the
+  // name, in short ("2/4", "9/15"). The rest keep their usual line.
+  const weekInfo = useMemo(() => {
+    const weeks = gridWeeks(habits, days, entryMap, subtasksByHabit, todayISO);
+    const subtitles: Record<string, string | null> = {};
     for (const habit of habits) {
-      if (!isWeekly(habit)) {
-        lines[habit.id] = habitSubtitle(habit, null);
-        continue;
-      }
-      const lookup = (date: ISODate) => entryMap[habit.id]?.[date];
-      const week = weekProgress(habit, start, lookup, subtasksByHabit[habit.id] ?? []);
-      lines[habit.id] = `${formatAmount(week.done)}/${formatAmount(week.total)}`;
+      const week = weeks.thisWeek[habit.id];
+      subtitles[habit.id] = week
+        ? `${formatAmount(week.done)}/${formatAmount(week.total)}`
+        : habitSubtitle(habit, null);
     }
-    return lines;
-  }, [habits, start, entryMap, subtasksByHabit]);
+    return { pills: weeks.pills, subtitles };
+  }, [days, habits, entryMap, subtasksByHabit, todayISO]);
 
   const totals = useMemo(() => {
     const byDate: Record<ISODate, DayTotal> = {};
@@ -96,25 +106,48 @@ export function WeekGrid({
 
   return (
     <>
+      {/* Snaps sideways only, so a vertical scroll stops wherever it stops.
+          The padding makes a snapped day land just right of the habit column. */}
       <div
-        {...swipe}
-        className="h-full overflow-y-auto overflow-x-hidden quiet-scroll [touch-action:pan-y_pinch-zoom]"
+        ref={scroller}
+        className="@container h-full snap-x snap-mandatory overflow-auto overscroll-x-contain quiet-scroll [touch-action:pan-x_pan-y_pinch-zoom]"
+        style={{ scrollPaddingLeft: HABIT_COL }}
       >
         <div
           role="grid"
-          aria-label="Habit week"
-          className="grid"
-          style={{ gridTemplateColumns: COLUMNS }}
+          aria-label="Habit calendar"
+          // As wide as all the days, so the sticky habit column has room to stay put.
+          className="relative grid w-max"
+          style={{ gridTemplateColumns: `${HABIT_COL}px repeat(${days.length}, ${DAY_COL})` }}
         >
+          {/* Snap marks: one per day, as tall as the grid. Chrome stops snapping
+              to the sticky day row once the rows scroll up past its unstuck
+              place; a mark that runs the full height is always on screen. Out
+              of the grid's flow, so the cells place as before. */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 grid"
+            style={{ left: HABIT_COL, gridTemplateColumns: `repeat(${days.length}, ${DAY_COL})` }}
+          >
+            {days.map((date) => (
+              <div key={date} className="snap-start" />
+            ))}
+          </div>
+
           {/* day header row */}
-          <div className="sticky top-0 z-20 border-b border-r border-line bg-page" />
+          <div
+            data-habitcol
+            className="sticky left-0 top-0 z-30 border-b border-r border-line bg-page"
+          />
           {days.map((date) => {
             const isToday = date === todayISO;
             return (
               <div
                 key={date}
                 role="columnheader"
-                className={`sticky top-0 z-10 flex flex-col items-center justify-center border-b border-r border-line py-1.5 ${
+                data-daycol
+                data-date={date}
+                className={`sticky top-0 z-20 flex flex-col items-center justify-center border-b border-r border-line py-1.5 ${
                   isToday ? "bg-accent text-white" : "bg-page"
                 }`}
               >
@@ -139,7 +172,7 @@ export function WeekGrid({
           {/* habit rows */}
           {habits.map((habit) => (
             <div key={habit.id} className="contents">
-              <div className="flex min-w-0 items-center gap-1.5 border-b border-r border-line bg-surface px-2">
+              <div className="sticky left-0 z-10 flex min-w-0 items-center gap-1.5 border-b border-r border-line bg-surface px-2">
                 <HabitBadge imagePath={habit.image_path} color={habit.color} size={28} />
                 <span className="min-w-0">
                   <span
@@ -148,9 +181,9 @@ export function WeekGrid({
                   >
                     {habit.name}
                   </span>
-                  {subtitles[habit.id] && (
+                  {weekInfo.subtitles[habit.id] && (
                     <span className="tabular block truncate text-[11.5px] leading-tight text-muted">
-                      {subtitles[habit.id]}
+                      {weekInfo.subtitles[habit.id]}
                     </span>
                   )}
                 </span>
@@ -167,7 +200,7 @@ export function WeekGrid({
                   isFuture={date > todayISO}
                   isWeekend={isWeekend(date)}
                   offDay={isOffDay(habit, date)}
-                  weekResult={null}
+                  weekResult={weekInfo.pills[habit.id]?.[date] ?? null}
                   onOpen={onOpenCell}
                   onActivate={onActivate}
                   showCorner={false}
@@ -176,9 +209,9 @@ export function WeekGrid({
             </div>
           ))}
 
-          {/* daily total for the seven days, at a fixed height */}
+          {/* daily total under every day, at a fixed height */}
           <div
-            className="flex items-end border-r border-line bg-surface px-2 pb-2.5"
+            className="sticky left-0 z-10 flex items-end border-r border-line bg-surface px-2 pb-2.5"
             style={{ height: CHART_HEIGHT + CHART_TOP_PAD }}
           >
             <p className="text-[11px] font-semibold uppercase leading-tight tracking-[0.08em] text-muted">
@@ -187,14 +220,14 @@ export function WeekGrid({
           </div>
           <div
             className="overflow-hidden bg-surface"
-            style={{ gridColumn: "span 7", paddingTop: CHART_TOP_PAD }}
+            style={{ gridColumn: `span ${days.length}`, paddingTop: CHART_TOP_PAD }}
           >
             <DayTotalChart days={days} totals={totals} todayISO={todayISO} height={CHART_HEIGHT} />
           </div>
         </div>
       </div>
 
-      {/* Outside the swipe area, so a drag inside the sheet never turns the page. */}
+      {/* Outside the scroller, so a drag inside the sheet never moves the days. */}
       {quick && quickHabit && (
         <QuickSheet
           key={`${quick.habitId}|${quick.date}`}
@@ -209,4 +242,4 @@ export function WeekGrid({
       )}
     </>
   );
-}
+});
