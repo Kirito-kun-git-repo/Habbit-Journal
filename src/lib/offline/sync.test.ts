@@ -254,6 +254,21 @@ describe("createSyncEngine", () => {
     expect(lastState()).toMatchObject({ state: "signedOut", ops: [{ status: "queued" }, { status: "queued" }] });
   });
 
+  it("logs it when the outbox cannot be read while signed out, and a kick still resolves", async () => {
+    await queue(put());
+    fake.failNext("getEntry", new StoreError("You are signed out.", { status: 401 }));
+    await engine.syncNow();
+    const listOps = db.listOps;
+    db.listOps = async () => {
+      db.listOps = listOps;
+      throw new StoreError("This phone's offline storage could not read or write.", { code: "storage" });
+    };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(engine.kick()).resolves.toBeUndefined();
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+  });
+
   it("writes no snapshot for a send that lands after stop, because sign-out deleted it", async () => {
     await db.updateSnapshot(USER, (s) => s);
     await queue(put());

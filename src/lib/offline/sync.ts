@@ -355,7 +355,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     // Sync now still tries; a new engine starts after sign-in.
     kick: () => {
       if (stopped) return Promise.resolve();
-      return state === "signedOut" ? report("signedOut").catch(() => {}) : run();
+      return state === "signedOut" ? report("signedOut").catch((error) => console.error("Sync could not read the outbox", error)) : run();
     },
     async syncNow() {
       failures = 0;
