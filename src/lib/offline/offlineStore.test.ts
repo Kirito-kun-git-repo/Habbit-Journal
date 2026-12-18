@@ -400,3 +400,39 @@ describe("deleting an entry that has photos", () => {
     expect(await db.listOps(USER)).toEqual([]);
   });
 });
+
+describe("a tap made during a slow refresh", () => {
+  it("keeps the row when the engine sent it before the answer came", async () => {
+    const habit = await fake.remote.createHabit("Gym", "#e11d48");
+    await store.listAllEntries();
+    const engine = store.startSync(USER);
+    await engine.syncNow();
+    const held = holdRead("listAllEntries");
+    const reading = store.listAllEntries();
+    await held.asked;
+    await store.upsertEntry(draft(habit.id));
+    await engine.syncNow();
+    store.stopSync();
+    expect(fake.entries.has(entryKey(habit.id, DAY))).toBe(true);
+    expect(await db.listOps(USER)).toEqual([]);
+    held.deliver();
+    expect(await reading).toHaveLength(1);
+    expect((await db.getSnapshot(USER))?.entries).toHaveLength(1);
+  });
+
+  it("keeps an exercise created during a slow exercise refresh", async () => {
+    await store.listExercises();
+    const engine = store.startSync(USER);
+    await engine.syncNow();
+    const held = holdRead("listExercises");
+    const reading = store.listExercises();
+    await held.asked;
+    const exercise = await store.createExercise("Bench press");
+    await engine.syncNow();
+    store.stopSync();
+    expect(fake.exercises.map((e) => e.id)).toEqual([exercise.id]);
+    held.deliver();
+    expect((await reading).map((e) => e.id)).toEqual([exercise.id]);
+    expect((await db.getSnapshot(USER))?.exercises.map((e) => e.id)).toEqual([exercise.id]);
+  });
+});

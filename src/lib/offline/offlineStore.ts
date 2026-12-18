@@ -74,6 +74,17 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
   let unbind = () => {};
   /** Counts sign-outs: a request that began before one must not write the copy it deleted. */
   let session = 0;
+  /**
+   * What this tab queued, and when: a counter that grows with each logging
+   * write. A request keeps the copy's version of whatever was queued after it
+   * started, because the engine may send it before the answer comes back.
+   */
+  let queuedCount = 0;
+  const queuedEntryKeys = new Map<string, number>();
+  const queuedExerciseIds = new Map<string, number>();
+  const markQueued = (marks: Map<string, number>, id: string) => marks.set(id, ++queuedCount);
+  const queuedSince = (marks: Map<string, number>, count: number) =>
+    [...marks].flatMap(([id, at]) => (at > count ? [id] : []));
 
   const kick = () => void engine?.kick();
 
@@ -90,15 +101,20 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
 
   /**
    * The server's answer must not undo what the engine wrote while the request
-   * was out. A key or exercise that had an op waiting when the request started
-   * keeps the copy's current version: the engine's write puts the fresh row there.
+   * was out. A key or exercise that had an op waiting when the request started,
+   * or that this tab queued since, keeps the copy's current version: the
+   * engine's write puts the fresh row there.
    */
-  function keepPending(current: Snapshot, next: Snapshot, pending: StoredOp[]): Snapshot {
-    const keys = new Set(pending.flatMap((op) => (isEntryOp(op) ? [op.key] : [])));
+  function keepPending(current: Snapshot, next: Snapshot, pending: StoredOp[], count: number): Snapshot {
+    const keys = new Set([
+      ...pending.flatMap((op) => (isEntryOp(op) ? [op.key] : [])),
+      ...queuedSince(queuedEntryKeys, count),
+    ]);
     const ids = new Set(
-      pending.flatMap((op) =>
-        op.type === "exercise.create" ? [op.id, ...(current.exerciseAliases[op.id] ? [current.exerciseAliases[op.id]] : [])] : [],
-      ),
+      [
+        ...pending.flatMap((op) => (op.type === "exercise.create" ? [op.id] : [])),
+        ...queuedSince(queuedExerciseIds, count),
+      ].flatMap((id) => (current.exerciseAliases[id] ? [id, current.exerciseAliases[id]] : [id])),
     );
     if (keys.size === 0 && ids.size === 0) return next;
     const keyOf = (e: HabitEntry) => entryKey(e.habit_id, e.date);
@@ -117,13 +133,14 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
   ): Promise<T> {
     const uid = await userId();
     const asked = session;
+    const startedAt = queuedCount;
     const pending = await db.listOps(uid);
     let snapshot: Snapshot | null;
     try {
       const rows = await fetchRows();
       // Sign-out deleted the copy while the request was out: answer, but do not write it back.
       if (session !== asked) return pick(applyPending(save(emptySnapshot(uid), rows), await db.listOps(uid)));
-      snapshot = await db.updateSnapshot(uid, (s) => ({ ...keepPending(s, save(s, rows), pending), savedAt: now() }));
+      snapshot = await db.updateSnapshot(uid, (s) => ({ ...keepPending(s, save(s, rows), pending, startedAt), savedAt: now() }));
     } catch (error) {
       if (classifyError(error) !== "network") throw error;
       snapshot = await db.getSnapshot(uid);
@@ -221,6 +238,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
       const uid = await userId();
       const key = entryKey(draft.habit_id, draft.date);
       const saved = await outbox.run(async () => {
+        markQueued(queuedEntryKeys, key);
         // Read the copy in the same lock section that merges: the engine rebases queued ops under this lock, so a read before it could start from a stale stamp.
         const snapshot = await db.getSnapshot(uid);
         const aliases = snapshot?.exerciseAliases ?? {};
@@ -252,6 +270,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
       const uid = await userId();
       const key = entryKey(habitId, date);
       await outbox.run(async () => {
+        markQueued(queuedEntryKeys, key);
         const row = (await db.getSnapshot(uid))?.entries.find((e) => entryKey(e.habit_id, e.date) === key);
         const editedAt = now();
         const op: EntryOp = {
@@ -277,6 +296,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
       if (known) return known;
       const at = now();
       const exercise: Exercise = { id: id ?? crypto.randomUUID(), user_id: uid, name: clean, created_at: at, updated_at: at };
+      markQueued(queuedExerciseIds, exercise.id);
       await queue({ type: "exercise.create", id: exercise.id, name: clean, userId: uid, createdAt: at, status: "queued" });
       return exercise;
     },
