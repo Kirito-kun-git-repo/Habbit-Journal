@@ -5,7 +5,7 @@ import { StoreError, type EntryDraft } from "@/lib/data/types";
 import { createFakeRemote, FAKE_USER, OTHER_USER } from "./fakeRemote";
 import { createOfflineDb, type OfflineDb } from "./idb";
 import { createMutex } from "./mutex";
-import { entryKey, type EntryPutOp, type Op } from "./ops";
+import { entryKey, type EntryDeleteOp, type EntryPutOp, type Op } from "./ops";
 import { backoffMs, classifyError, createSyncEngine, type SyncEngine, type SyncEvent } from "./sync";
 
 const USER = FAKE_USER.id;
@@ -35,6 +35,21 @@ function put(change: Partial<EntryPutOp> = {}): Op {
     type: "entry.put",
     key: KEY,
     draft: draft(),
+    editedAt: "2026-12-18T09:00:00.000Z",
+    baseStamp: null,
+    userId: USER,
+    createdAt: "2026-12-18T09:00:00.000Z",
+    status: "queued",
+    ...change,
+  };
+}
+
+function remove(change: Partial<EntryDeleteOp> = {}): Op {
+  return {
+    type: "entry.delete",
+    key: KEY,
+    habitId: GYM,
+    date: DAY,
     editedAt: "2026-12-18T09:00:00.000Z",
     baseStamp: null,
     userId: USER,
@@ -187,6 +202,52 @@ describe("createSyncEngine", () => {
     await engine.syncNow();
     expect(fake.calls).not.toContain("upsertEntry");
     expect(fired("conflict")).toEqual([]);
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+
+  it("sends an edit whose row another device deleted: Postgres keeps no time for a delete", async () => {
+    await queue(put({ baseStamp: "2026-12-18T08:00:00.000Z", draft: draft({ amount: 2 }) }));
+    await engine.syncNow();
+    expect(fake.calls).toContain("upsertEntry");
+    expect(fake.entries.get(KEY)?.amount).toBe(2);
+    expect(fired("conflict")).toEqual([]);
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+
+  it("sends a delete of the row it started from, and takes the row out of the snapshot", async () => {
+    const start = fake.writeElsewhere(draft(), "2026-12-18T08:00:00.000Z");
+    await db.updateSnapshot(USER, (s) => ({ ...s, entries: [start] }));
+    await queue(remove({ baseStamp: start.updated_at }));
+    await engine.syncNow();
+    expect(fake.calls).toContain("deleteEntry");
+    expect(fake.entries.has(KEY)).toBe(false);
+    expect((await db.getSnapshot(USER))?.entries).toEqual([]);
+    expect(await db.listOps(USER)).toEqual([]);
+    expect(fired("conflict")).toEqual([]);
+  });
+
+  it("treats a delete the server already holds as sent: the first answer was lost", async () => {
+    const start = fake.writeElsewhere(draft(), "2026-12-18T08:00:00.000Z");
+    await db.updateSnapshot(USER, (s) => ({ ...s, entries: [start] }));
+    await queue(remove({ baseStamp: start.updated_at }));
+    fake.entries.delete(KEY);
+    await engine.syncNow();
+    expect(fake.calls).not.toContain("deleteEntry");
+    expect((await db.getSnapshot(USER))?.entries).toEqual([]);
+    expect(await db.listOps(USER)).toEqual([]);
+    expect(fired("conflict")).toEqual([]);
+  });
+
+  it("keeps a newer row from another device over a delete, and says so", async () => {
+    const start = fake.writeElsewhere(draft(), "2026-12-18T08:00:00.000Z");
+    await db.updateSnapshot(USER, (s) => ({ ...s, entries: [start] }));
+    await queue(remove({ baseStamp: start.updated_at }));
+    const laptop = fake.writeElsewhere(draft({ amount: 3 }), "2026-12-18T10:00:05.000Z");
+    await engine.syncNow();
+    expect(fake.calls).not.toContain("deleteEntry");
+    expect(fake.entries.get(KEY)).toEqual(laptop);
+    expect(fired("conflict")).toHaveLength(1);
+    expect((await db.getSnapshot(USER))?.entries).toEqual([laptop]);
     expect(await db.listOps(USER)).toEqual([]);
   });
 
