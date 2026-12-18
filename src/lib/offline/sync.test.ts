@@ -1,0 +1,293 @@
+import { IDBFactory } from "fake-indexeddb";
+import { beforeEach, describe, expect, it } from "vitest";
+import { AuthRetryableFetchError } from "@supabase/supabase-js";
+import { StoreError, type EntryDraft } from "@/lib/data/types";
+import { createFakeRemote, FAKE_USER } from "./fakeRemote";
+import { createOfflineDb, type OfflineDb } from "./idb";
+import { createMutex } from "./mutex";
+import { entryKey, type EntryPutOp, type Op } from "./ops";
+import { backoffMs, classifyError, createSyncEngine, type SyncEngine, type SyncEvent } from "./sync";
+
+const USER = FAKE_USER.id;
+const GYM = "habit-gym";
+const READ = "habit-read";
+const DAY = "2026-12-18";
+const KEY = entryKey(GYM, DAY);
+const PHOTO = `${USER}/${GYM}/${DAY}-p1.jpg`;
+
+function draft(change: Partial<EntryDraft> = {}): EntryDraft {
+  return {
+    habit_id: GYM,
+    date: DAY,
+    completed: true,
+    completed_subtasks: [],
+    note: null,
+    photo_paths: [],
+    subtask_photos: {},
+    amount: null,
+    workout: [],
+    ...change,
+  };
+}
+
+function put(change: Partial<EntryPutOp> = {}): Op {
+  return {
+    type: "entry.put",
+    key: KEY,
+    draft: draft(),
+    editedAt: "2026-12-18T09:00:00.000Z",
+    baseStamp: null,
+    userId: USER,
+    createdAt: "2026-12-18T09:00:00.000Z",
+    status: "queued",
+    ...change,
+  };
+}
+
+const upload = (path: string): Op => ({ type: "photo.upload", path, contentType: "image/jpeg", userId: USER, createdAt: "x", status: "queued" });
+const removal = (path: string): Op => ({ type: "photo.remove", path, userId: USER, createdAt: "x", status: "queued" });
+
+let fake: ReturnType<typeof createFakeRemote>;
+let db: OfflineDb;
+let online: boolean;
+let timers: number[];
+let events: SyncEvent[];
+let engine: SyncEngine;
+
+beforeEach(() => {
+  // The fake server's clock starts at 11:00:00 and moves 1 s per write.
+  fake = createFakeRemote();
+  db = createOfflineDb(() => new IDBFactory());
+  online = true;
+  timers = [];
+  events = [];
+  engine = createSyncEngine({
+    userId: USER,
+    remote: fake.remote,
+    db,
+    outbox: createMutex(),
+    isOnline: () => online,
+    withLock: (run) => run(),
+    setTimer: (_run, ms) => timers.push(ms),
+    clearTimer: () => {},
+  });
+  engine.subscribe((event) => events.push(event));
+});
+
+const queue = (...ops: Op[]) => db.changeOps({ add: ops });
+const lastState = () => [...events].reverse().find((e) => e.type === "state");
+const fired = (type: SyncEvent["type"]) => events.filter((e) => e.type === type);
+
+describe("classifyError", () => {
+  it("sorts the errors the engine can meet", () => {
+    expect(classifyError(new TypeError("Failed to fetch"))).toBe("network");
+    expect(classifyError(new AuthRetryableFetchError("Failed to fetch", 0))).toBe("network");
+    expect(classifyError(new DOMException("The request timed out.", "TimeoutError"))).toBe("network");
+    expect(classifyError(new StoreError("x", { status: 0 }))).toBe("network");
+    expect(classifyError(new StoreError("x", { status: 503 }))).toBe("network");
+    expect(classifyError(new StoreError("x", { status: 429 }))).toBe("network");
+    expect(classifyError(new StoreError("x", { status: 401 }))).toBe("auth");
+    expect(classifyError(new StoreError("x", { code: "23503", status: 409 }))).toBe("habitGone");
+    expect(classifyError(new StoreError("x", { status: 400 }))).toBe("other");
+    expect(classifyError(new Error("x"))).toBe("other");
+  });
+});
+
+describe("backoffMs", () => {
+  it("doubles from 2 s and stops at 5 min", () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(backoffMs)).toEqual([
+      2000, 4000, 8000, 16000, 32000, 64000, 128000, 256000, 300000, 300000,
+    ]);
+  });
+});
+
+describe("createSyncEngine", () => {
+  it("sends a queued tick and keeps the server's row in the snapshot", async () => {
+    await queue(put());
+    await engine.syncNow();
+    const row = fake.entries.get(KEY);
+    expect(row).toMatchObject({ completed: true, updated_at: "2026-12-18T11:00:01.000Z" });
+    expect(await db.listOps(USER)).toEqual([]);
+    expect((await db.getSnapshot(USER))?.entries).toEqual([row]);
+    expect(lastState()).toEqual({ type: "state", state: "idle", ops: [] });
+  });
+
+  it("gives your second tap the first tap's stamp, so your own taps never conflict", async () => {
+    await queue(
+      put({ editedAt: "2026-12-18T11:00:00.000Z", draft: draft({ amount: 1 }) }),
+      put({ editedAt: "2026-12-18T11:00:00.500Z", draft: draft({ amount: 2 }) }),
+    );
+    await engine.syncNow();
+    expect(fake.entries.get(KEY)?.amount).toBe(2);
+    expect(fired("conflict")).toEqual([]);
+  });
+
+  it("keeps a newer row from another device, and says so", async () => {
+    await queue(put({ draft: draft({ amount: 1 }) }));
+    const laptop = fake.writeElsewhere(draft({ amount: 3 }), "2026-12-18T10:00:05.000Z");
+    await engine.syncNow();
+    expect(fake.entries.get(KEY)?.amount).toBe(3);
+    expect(fake.calls).not.toContain("upsertEntry");
+    expect(fired("conflict")).toHaveLength(1);
+    expect((await db.getSnapshot(USER))?.entries).toEqual([laptop]);
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+
+  it("shows the kept row before it drops your edit, so the old row never flashes", async () => {
+    const start = fake.writeElsewhere(draft({ amount: 1 }), "2026-12-18T08:00:00.000Z");
+    await db.updateSnapshot(USER, (s) => ({ ...s, entries: [start] }));
+    await queue(put({ baseStamp: start.updated_at, draft: draft({ amount: 2 }) }));
+    fake.writeElsewhere(draft({ amount: 3 }), "2026-12-18T10:00:05.000Z");
+    // Read the snapshot at the moment the op leaves the queue.
+    const changeOps = db.changeOps;
+    let shown: number | null | undefined;
+    db.changeOps = async (edit) => {
+      if (edit.remove?.length) shown = (await db.getSnapshot(USER))?.entries[0]?.amount;
+      return changeOps(edit);
+    };
+    await engine.syncNow();
+    expect(fired("conflict")).toHaveLength(1);
+    expect(shown).toBe(3);
+  });
+
+  it("overwrites an older row from another device", async () => {
+    await queue(put({ draft: draft({ amount: 1 }) }));
+    fake.writeElsewhere(draft({ amount: 3 }), "2026-12-18T08:30:00.000Z");
+    await engine.syncNow();
+    expect(fake.entries.get(KEY)?.amount).toBe(1);
+    expect(fired("conflict")).toEqual([]);
+  });
+
+  it("treats a change the server already holds as sent: the first answer was lost", async () => {
+    await queue(put({ draft: draft({ amount: 2 }) }));
+    fake.writeElsewhere(draft({ amount: 2 }), "2026-12-18T11:30:00.000Z");
+    await engine.syncNow();
+    expect(fake.calls).not.toContain("upsertEntry");
+    expect(fired("conflict")).toEqual([]);
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+
+  it("stops on a network error, keeps the op, and backs off", async () => {
+    await queue(put());
+    fake.failNext("getEntry", new TypeError("Failed to fetch"));
+    await engine.syncNow();
+    expect(await db.listOps(USER)).toHaveLength(1);
+    expect(lastState()).toMatchObject({ state: "offline" });
+    fake.failNext("getEntry", new StoreError("Could not read the entry", { status: 0 }));
+    await engine.kick();
+    expect(timers).toEqual([2000, 4000]);
+    await engine.syncNow();
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+
+  it("waits while the browser is offline", async () => {
+    online = false;
+    await queue(put());
+    await engine.syncNow();
+    expect(fake.calls).toEqual([]);
+    expect(lastState()).toMatchObject({ state: "offline" });
+  });
+
+  it("stops when the session ended, keeps the queue, and sets no timer", async () => {
+    await queue(put());
+    fake.failNext("getEntry", new StoreError("You are signed out.", { status: 401 }));
+    await engine.syncNow();
+    expect(lastState()).toMatchObject({ state: "signedOut" });
+    expect(await db.listOps(USER)).toHaveLength(1);
+    expect(timers).toEqual([]);
+  });
+
+  it("drops a change for a habit another device deleted, and goes on", async () => {
+    await queue(put(), put({ key: entryKey(READ, DAY), draft: draft({ habit_id: READ }) }));
+    fake.failNext("upsertEntry", new StoreError("Could not save the entry", { code: "23503", status: 409 }));
+    await engine.syncNow();
+    expect(fired("habitDeleted")).toHaveLength(1);
+    expect(fake.entries.has(entryKey(READ, DAY))).toBe(true);
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+
+  it("parks any other error as failed; Retry sends it, Discard drops it", async () => {
+    await queue(put());
+    fake.failNext("upsertEntry", new StoreError("Could not save the entry: bad value", { status: 400 }));
+    await engine.syncNow();
+    const [failed] = await db.listOps(USER);
+    expect(failed).toMatchObject({ status: "failed", error: "Could not save the entry: bad value" });
+    expect(lastState()).toMatchObject({ state: "failed" });
+    await engine.retry(failed.seq);
+    expect(fake.entries.has(KEY)).toBe(true);
+    expect(lastState()).toMatchObject({ state: "idle", ops: [] });
+
+    await queue(put({ baseStamp: fake.entries.get(KEY)?.updated_at ?? null, draft: draft({ amount: 5 }) }));
+    fake.failNext("upsertEntry", new StoreError("Could not save the entry: bad value", { status: 400 }));
+    await engine.syncNow();
+    const [again] = await db.listOps(USER);
+    await engine.discard(again.seq);
+    expect(await db.listOps(USER)).toEqual([]);
+    expect(fake.entries.get(KEY)?.amount).toBeNull();
+  });
+
+  it("points a workout at the server's exercise when the name was already there", async () => {
+    fake.exercises.push({ id: "ex-server", user_id: USER, name: "Bench press", created_at: "x", updated_at: "x" });
+    const block = { subtask_id: null, exercise_id: "ex-phone", sets: [{ weight: 60, reps: 5 }] };
+    await queue(
+      { type: "exercise.create", id: "ex-phone", name: "bench press", userId: USER, createdAt: "x", status: "queued" },
+      put({ draft: draft({ workout: [block] }) }),
+    );
+    await engine.syncNow();
+    expect(fake.entries.get(KEY)?.workout[0].exercise_id).toBe("ex-server");
+    const snapshot = await db.getSnapshot(USER);
+    expect(snapshot?.exerciseAliases).toEqual({ "ex-phone": "ex-server" });
+    expect(snapshot?.exercises.map((e) => e.id)).toEqual(["ex-server"]);
+  });
+
+  it("uploads a photo before the entry that names it, then forgets the blob", async () => {
+    await db.putPhoto(PHOTO, new Blob(["jpeg"]), "image/jpeg");
+    await queue(upload(PHOTO), put({ draft: draft({ photo_paths: [PHOTO] }) }));
+    await engine.syncNow();
+    expect(fake.calls.indexOf("uploadPhotoAt")).toBeLessThan(fake.calls.indexOf("upsertEntry"));
+    expect(fake.photos.has(PHOTO)).toBe(true);
+    expect(await db.getPhoto(PHOTO)).toBeNull();
+  });
+
+  it("drops a photo that cannot upload, and takes it out of the entry", async () => {
+    await db.putPhoto(PHOTO, new Blob(["jpeg"]), "image/jpeg");
+    await queue(upload(PHOTO), put({ draft: draft({ photo_paths: [PHOTO] }) }));
+    fake.failNext("uploadPhotoAt", new StoreError("Photo upload failed: too large", { status: 413 }));
+    await engine.syncNow();
+    expect(fired("photoFailed")).toHaveLength(1);
+    expect(fake.entries.get(KEY)?.photo_paths).toEqual([]);
+    expect(await db.getPhoto(PHOTO)).toBeNull();
+  });
+
+  it("removes a photo only after the entry stops naming it", async () => {
+    const before = fake.writeElsewhere(draft({ photo_paths: [PHOTO] }), "2026-12-18T08:00:00.000Z");
+    fake.photos.set(PHOTO, new Blob(["jpeg"]));
+    await db.updateSnapshot(USER, (s) => ({ ...s, entries: [before] }));
+    // The removal was queued first, as EntryDialog does, but must wait for the entry.
+    await queue(removal(PHOTO), put({ baseStamp: before.updated_at, draft: draft({ photo_paths: [] }) }));
+    await engine.syncNow();
+    expect(fake.calls.indexOf("upsertEntry")).toBeLessThan(fake.calls.indexOf("removePhoto"));
+    expect(fake.photos.has(PHOTO)).toBe(false);
+  });
+
+  it("keeps a photo that the row a conflict kept still shows", async () => {
+    fake.photos.set(PHOTO, new Blob(["jpeg"]));
+    fake.writeElsewhere(draft({ photo_paths: [PHOTO] }), "2026-12-18T10:00:05.000Z");
+    await queue(put({ draft: draft({ photo_paths: [] }) }), removal(PHOTO));
+    await engine.syncNow();
+    expect(fired("conflict")).toHaveLength(1);
+    expect(fake.calls).not.toContain("removePhoto");
+    expect(fake.photos.has(PHOTO)).toBe(true);
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+
+  it("deletes the photos only a dropped edit used", async () => {
+    await db.putPhoto(PHOTO, new Blob(["jpeg"]), "image/jpeg");
+    await queue(upload(PHOTO), put({ draft: draft({ photo_paths: [PHOTO] }) }));
+    fake.writeElsewhere(draft({ amount: 3 }), "2026-12-18T10:00:05.000Z");
+    await engine.syncNow();
+    expect(fired("conflict")).toHaveLength(1);
+    expect(fake.photos.has(PHOTO)).toBe(false);
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+});
