@@ -83,6 +83,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const data = useHabitData(user.id, onError);
   useSync(user.id, data.habits);
   const [syncOpen, setSyncOpen] = useState(false);
+  // Stable closers: Modal moves focus each time its onClose changes, and sync events re-render this often.
+  const closeSyncSheet = useCallback(() => setSyncOpen(false), []);
   const [signOutAsk, setSignOutAsk] = useState(false);
   const [syncingFirst, setSyncingFirst] = useState(false);
   // True while a "Sync first" waits to sign out. Closing the dialog or "Sign out anyway" clears it.
@@ -287,10 +289,10 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     await signOut();
   };
 
-  const closeSignOutAsk = () => {
+  const closeSignOutAsk = useCallback(() => {
     signOutAfterSync.current = false;
     setSignOutAsk(false);
-  };
+  }, []);
 
   const syncFirst = async () => {
     signOutAfterSync.current = true;
@@ -508,15 +510,13 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         onDeleteSubtask={data.deleteSubtask}
       />
 
-      <SyncSheet open={syncOpen} onClose={() => setSyncOpen(false)} habits={data.habits} onSignIn={onSignedOut} />
+      <SyncSheet open={syncOpen} onClose={closeSyncSheet} habits={data.habits} onSignIn={onSignedOut} />
       <SignOutDialog
         open={signOutAsk}
         count={unsynced}
         busy={syncingFirst}
-        // A sync that runs cannot be cancelled, so the dialog stays until it ends.
-        onClose={() => {
-          if (!syncingFirst) closeSignOutAsk();
-        }}
+        // Closing it while "Sync first" runs lets the sync go on, and no sign-out follows.
+        onClose={closeSignOutAsk}
         onSyncFirst={() => void syncFirst()}
         onSignOutAnyway={() => {
           closeSignOutAsk();

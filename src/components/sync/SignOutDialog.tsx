@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { waitingMessage } from "@/lib/offline/describe";
@@ -22,9 +22,14 @@ export function SignOutDialog({
   onSignOutAnyway: () => void;
 }) {
   const titleId = useId();
+  const body = useRef<HTMLDivElement>(null);
+  // Both buttons go disabled while busy, and a disabled button drops focus to the page behind.
+  useEffect(() => {
+    if (open && busy) body.current?.focus();
+  }, [open, busy]);
   return (
     <Modal open={open} onClose={onClose} labelledBy={titleId}>
-      <div className="pb-safe">
+      <div ref={body} tabIndex={-1} className="pb-safe outline-none">
         <div className="px-5 pb-2 pt-5">
           <h2 id={titleId} className="text-[17px] font-semibold tracking-[-0.015em] text-ink">
             {waitingMessage(count)}
@@ -37,7 +42,8 @@ export function SignOutDialog({
           <Button variant="secondary" disabled={busy} onClick={onSignOutAnyway}>
             Sign out anyway
           </Button>
-          <Button variant="primary" disabled={busy} onClick={onSyncFirst}>
+          {/* The safe choice takes focus, so Enter never leaves the changes behind. */}
+          <Button variant="primary" disabled={busy} onClick={onSyncFirst} data-autofocus>
             {busy ? "Syncing…" : "Sync first"}
           </Button>
         </div>
