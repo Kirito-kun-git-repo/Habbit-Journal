@@ -14,6 +14,8 @@ const calls: Call[] = [];
 let answer: (call: Call) => Response | Promise<Response>;
 
 const USER = { id: "11111111-2222-4333-8444-555555555555", email: "ana@example.com" };
+/** A user whose outbox waits on this device while USER is signed in. */
+const OTHER_ID = "99999999-8888-4777-8666-555555555555";
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
 const userReply = () =>
@@ -186,5 +188,25 @@ describe("errors keep their cause", () => {
     net.client = newClient();
     await expect(call()).rejects.toMatchObject({ status: 401 });
     expect(calls.filter((c) => !c.url.pathname.startsWith("/auth/"))).toEqual([]);
+  });
+});
+
+describe("a sync call made for another user", () => {
+  // Another tab signed in as USER: the waiting changes of OTHER_ID are not USER's to send.
+  it.each([
+    ["getEntry", () => supabaseStore.getEntry("habit-gym", "2026-12-18", OTHER_ID)],
+    ["upsertEntry", () => supabaseStore.upsertEntry(DRAFT, OTHER_ID)],
+    ["deleteEntry", () => supabaseStore.deleteEntry("habit-gym", "2026-12-18", OTHER_ID)],
+    ["createExercise", () => supabaseStore.createExercise("Bench press", "ex-phone", OTHER_ID)],
+    ["uploadPhotoAt", () => supabaseStore.uploadPhotoAt(`${OTHER_ID}/habit-gym/2026-12-18-abc.jpg`, new Blob(["x"]), "image/jpeg", OTHER_ID)],
+    ["removePhoto", () => supabaseStore.removePhoto(`${OTHER_ID}/habit-gym/2026-12-18-abc.jpg`, OTHER_ID)],
+  ])("refuses %s as signed out, and asks the server nothing but who is signed in", async (_name, call) => {
+    await expect(call()).rejects.toMatchObject({ status: 401 });
+    expect(calls.filter((c) => !c.url.pathname.startsWith("/auth/"))).toEqual([]);
+  });
+
+  it("sends a call made for the signed-in user", async () => {
+    answer = (call) => (call.url.pathname === "/auth/v1/user" ? userReply() : json([ENTRY]));
+    expect(await supabaseStore.getEntry("habit-gym", "2026-12-18", USER.id)).toMatchObject({ id: "row-1" });
   });
 });

@@ -2,7 +2,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthRetryableFetchError } from "@supabase/supabase-js";
 import { StoreError, type EntryDraft } from "@/lib/data/types";
-import { createFakeRemote, FAKE_USER } from "./fakeRemote";
+import { createFakeRemote, FAKE_USER, OTHER_USER } from "./fakeRemote";
 import { createOfflineDb, type OfflineDb } from "./idb";
 import { createMutex } from "./mutex";
 import { entryKey, type EntryPutOp, type Op } from "./ops";
@@ -79,7 +79,7 @@ const lastState = () => [...events].reverse().find((e) => e.type === "state");
 const fired = (type: SyncEvent["type"]) => events.filter((e) => e.type === type);
 
 /** The fake server holds its answer to `method` until `land()`. `asked` resolves when the engine calls it. */
-function holdAnswer(method: "upsertEntry" | "createExercise") {
+function holdAnswer(method: "getEntry" | "upsertEntry" | "createExercise") {
   const original = fake.remote[method] as (...args: unknown[]) => Promise<unknown>;
   let land = () => {};
   const asked = new Promise<void>((resolve) => {
@@ -298,6 +298,53 @@ describe("createSyncEngine", () => {
     expect(fake.exercises.map((e) => e.id)).toEqual(["ex-phone"]);
     expect(await db.getSnapshot(USER)).toBeNull();
     expect(await db.listOps(USER)).toEqual([]);
+  });
+
+  it("sends nothing while another user is signed in here, and keeps every op and photo for its own user", async () => {
+    await db.putPhoto(PHOTO, new Blob(["jpeg"]), "image/jpeg");
+    await queue(upload(PHOTO), put({ draft: draft({ photo_paths: [PHOTO] }) }));
+    // Another tab signed out, then signed in as Bo. This engine still runs for Ana.
+    fake.switchUser(OTHER_USER);
+    await engine.syncNow();
+    expect([...fake.entries.values()]).toEqual([]);
+    expect([...fake.photos.keys()]).toEqual([]);
+    expect((await db.listOps(USER)).map((op) => [op.type, op.status])).toEqual([
+      ["photo.upload", "queued"],
+      ["entry.put", "queued"],
+    ]);
+    expect(await db.getPhoto(PHOTO)).not.toBeNull();
+    expect(lastState()).toMatchObject({ state: "signedOut" });
+  });
+
+  it.each([
+    ["an entry", () => put({ baseStamp: "2026-12-18T08:00:00.000Z", draft: draft({ amount: 2 }) })],
+    ["a delete", (): Op => ({ type: "entry.delete", key: KEY, habitId: GYM, date: DAY, editedAt: "2026-12-18T09:00:00.000Z", baseStamp: "2026-12-18T08:00:00.000Z", userId: USER, createdAt: "x", status: "queued" })],
+    ["a new exercise", (): Op => ({ type: "exercise.create", id: "ex-phone", name: "Bench press", userId: USER, createdAt: "x", status: "queued" })],
+    ["a photo removal", () => removal(PHOTO)],
+  ])("sends %s as nobody else", async (_name, op) => {
+    const row = fake.writeElsewhere(draft({ amount: 1 }), "2026-12-18T08:00:00.000Z");
+    fake.photos.set(PHOTO, new Blob(["jpeg"]));
+    await queue(op());
+    fake.switchUser(OTHER_USER);
+    await engine.syncNow();
+    expect([...fake.entries.values()]).toEqual([row]);
+    expect([...fake.photos.keys()]).toEqual([PHOTO]);
+    expect(fake.exercises).toEqual([]);
+    expect(await db.listOps(USER)).toMatchObject([{ status: "queued" }]);
+    expect(lastState()).toMatchObject({ state: "signedOut" });
+  });
+
+  it("starts no server write after sign-out stopped it during the read", async () => {
+    await queue(put());
+    const read = holdAnswer("getEntry");
+    const sending = engine.syncNow();
+    await read.asked;
+    engine.stop();
+    read.land();
+    await sending;
+    expect(fake.calls).not.toContain("upsertEntry");
+    expect(fake.entries.size).toBe(0);
+    expect(await db.listOps(USER)).toMatchObject([{ type: "entry.put", status: "queued" }]);
   });
 
   it("drops a change for a habit another device deleted, and goes on", async () => {

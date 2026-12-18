@@ -57,9 +57,12 @@ function now() {
   return new Date().toISOString();
 }
 
-function currentUserId(): string {
+/** The signed-in user. With `asUser`, another user signed in here counts as signed out, as in supabaseStore. */
+function currentUserId(asUser?: string): string {
   const id = typeof window === "undefined" ? null : window.localStorage.getItem(SESSION_KEY);
-  if (!id) throw new StoreError("You are signed out. Sign in again to continue.", { status: 401 });
+  if (!id || (asUser !== undefined && id !== asUser)) {
+    throw new StoreError("You are signed out. Sign in again to continue.", { status: 401 });
+  }
   return id;
 }
 
@@ -298,16 +301,16 @@ export const localStore: RemoteStore = {
       .map(normalizeEntry);
   },
 
-  async getEntry(habitId, date) {
-    const userId = currentUserId();
+  async getEntry(habitId, date, asUser?: string) {
+    const userId = currentUserId(asUser);
     const found = read().entries.find(
       (e) => e.user_id === userId && e.habit_id === habitId && e.date === date,
     );
     return found ? normalizeEntry(found) : null;
   },
 
-  async upsertEntry(draft: EntryDraft) {
-    const userId = currentUserId();
+  async upsertEntry(draft: EntryDraft, asUser?: string) {
+    const userId = currentUserId(asUser);
     const db = read();
     if (!db.habits.some((h) => h.id === draft.habit_id && h.user_id === userId)) {
       throw new StoreError("That habit no longer exists.", { code: "23503" });
@@ -329,8 +332,8 @@ export const localStore: RemoteStore = {
     return normalizeEntry(entry);
   },
 
-  async deleteEntry(habitId, date) {
-    const userId = currentUserId();
+  async deleteEntry(habitId, date, asUser?: string) {
+    const userId = currentUserId(asUser);
     const db = read();
     db.entries = db.entries.filter(
       (e) => !(e.user_id === userId && e.habit_id === habitId && e.date === date),
@@ -345,8 +348,8 @@ export const localStore: RemoteStore = {
       .sort((a, b) => a.name.localeCompare(b.name));
   },
 
-  async createExercise(name, id) {
-    const userId = currentUserId();
+  async createExercise(name, id?: string, asUser?: string) {
+    const userId = currentUserId(asUser);
     const db = read();
     const clean = name.trim();
     const existing = db.exercises.find(
@@ -386,8 +389,8 @@ export const localStore: RemoteStore = {
     return path;
   },
 
-  async uploadPhotoAt(path, file) {
-    currentUserId();
+  async uploadPhotoAt(path, file, _contentType?: string, asUser?: string) {
+    currentUserId(asUser);
     const dataUrl = await readAsDataUrl(file);
     await photoTx("readwrite", (store) => store.put(dataUrl, path));
   },
@@ -400,8 +403,8 @@ export const localStore: RemoteStore = {
     return path;
   },
 
-  async removePhoto(path) {
-    currentUserId();
+  async removePhoto(path, asUser?: string) {
+    currentUserId(asUser);
     await photoTx("readwrite", (store) => store.delete(path));
   },
 

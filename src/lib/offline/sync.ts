@@ -79,6 +79,11 @@ export type SyncEngine = {
 };
 
 export type SyncEngineDeps = {
+  /**
+   * Every server call names this user. The session is one per browser, so
+   * another tab may have signed in as someone else: the call then fails as
+   * signed out, and the ops wait for this user's next sign-in.
+   */
   userId: string;
   remote: SyncRemote;
   db: OfflineDb;
@@ -207,7 +212,9 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   async function sendEntry(op: StoredOp & EntryOp): Promise<void> {
     const habitId = op.type === "entry.put" ? op.draft.habit_id : op.habitId;
     const date = op.type === "entry.put" ? op.draft.date : op.date;
-    const server = await remote.getEntry(habitId, date);
+    const server = await remote.getEntry(habitId, date, userId);
+    // Sign-out stopped the engine during the read: the next user may be signed in by now.
+    if (stopped) return;
     const decision = decideEntryOp(op, server);
     if (decision === "keepServer") {
       // Show the kept row before the edit leaves the queue, so the screen never flashes the old row.
@@ -221,9 +228,9 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     let row = server;
     if (decision === "send") {
       if (op.type === "entry.put") {
-        row = await remote.upsertEntry(op.draft);
+        row = await remote.upsertEntry(op.draft, userId);
       } else {
-        await remote.deleteEntry(habitId, date);
+        await remote.deleteEntry(habitId, date, userId);
         row = null;
       }
     }
@@ -238,7 +245,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   async function send(op: StoredOp): Promise<void> {
     if (isEntryOp(op)) return sendEntry(op);
     if (op.type === "exercise.create") {
-      const saved = await remote.createExercise(op.name, op.id);
+      const saved = await remote.createExercise(op.name, op.id, userId);
       await saveSnapshot((s) => ({
         ...s,
         exercises: s.exercises.some((e) => e.id === saved.id) ? s.exercises : [...s.exercises, saved],
@@ -254,7 +261,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     if (op.type === "photo.upload") {
       const photo = await db.getPhoto(op.path);
       // A photo removed before it uploaded leaves nothing to send.
-      if (photo) await remote.uploadPhotoAt(op.path, photo.blob, photo.contentType);
+      if (photo) await remote.uploadPhotoAt(op.path, photo.blob, photo.contentType, userId);
       await outbox.run(() => db.changeOps({ remove: [op.seq] }));
       await db.deletePhoto(op.path);
       return;
@@ -262,7 +269,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     const key = photoKey(op.path);
     const row = (await db.getSnapshot(userId))?.entries.find((e) => keyOf(e) === key);
     // A conflict kept a server row that still shows this photo: it stays.
-    if (!row || !entryPhotoPaths(row).includes(op.path)) await remote.removePhoto(op.path);
+    if (!row || !entryPhotoPaths(row).includes(op.path)) await remote.removePhoto(op.path, userId);
     await outbox.run(() => db.changeOps({ remove: [op.seq] }));
   }
 

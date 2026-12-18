@@ -33,6 +33,12 @@ describe("demoRemote", () => {
     expect(isNetworkError(error)).toBe(true);
   });
 
+  it("passes on the user a sync call is made for", async () => {
+    const getEntry = vi.fn(async () => null);
+    await demoRemote({ ...local, getEntry } as RemoteStore, () => true).getEntry("habit-gym", "2026-12-18", "user-1");
+    expect(getEntry).toHaveBeenCalledWith("habit-gym", "2026-12-18", "user-1");
+  });
+
   it("keeps plain fields", () => {
     expect(demoRemote(local, () => false).kind).toBe("local");
   });

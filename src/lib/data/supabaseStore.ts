@@ -35,11 +35,15 @@ function fail(message: string, error: ApiError, status?: number): never {
   });
 }
 
-async function requireUserId(): Promise<string> {
+/** The signed-in user. With `asUser`, another user signed in here counts as signed out. */
+async function requireUserId(asUser?: string): Promise<string> {
   const { data, error } = await supabaseClient().auth.getUser();
   // No answer is not "signed out": the sync engine waits and tries again.
   if (error && isNetworkError(error)) throw new StoreError("You're offline.", { status: 0, cause: error });
-  if (!data.user) throw new StoreError("You are signed out. Sign in again to continue.", { status: 401 });
+  // Another tab may have signed in as someone else: one user's waiting changes must never land in another's account.
+  if (!data.user || (asUser !== undefined && data.user.id !== asUser)) {
+    throw new StoreError("You are signed out. Sign in again to continue.", { status: 401 });
+  }
   return data.user.id;
 }
 
@@ -232,9 +236,9 @@ export const supabaseStore: RemoteStore = {
     return ((data ?? []) as HabitEntry[]).map(normalizeEntry);
   },
 
-  async getEntry(habitId, date) {
+  async getEntry(habitId, date, asUser?: string) {
     // Check the session first. As anon, RLS hides the row, and the sync engine would read that as "the delete landed".
-    const userId = await requireUserId();
+    const userId = await requireUserId(asUser);
     const { data, error, status } = await supabaseClient()
       .from("habit_entries")
       .select("*")
@@ -246,8 +250,8 @@ export const supabaseStore: RemoteStore = {
     return data ? normalizeEntry(data as HabitEntry) : null;
   },
 
-  async upsertEntry(draft: EntryDraft) {
-    const userId = await requireUserId();
+  async upsertEntry(draft: EntryDraft, asUser?: string) {
+    const userId = await requireUserId(asUser);
     const { data, error, status } = await supabaseClient()
       .from("habit_entries")
       .upsert({ ...draft, user_id: userId }, { onConflict: "user_id,habit_id,date" })
@@ -257,8 +261,8 @@ export const supabaseStore: RemoteStore = {
     return normalizeEntry(data as HabitEntry);
   },
 
-  async deleteEntry(habitId, date) {
-    const userId = await requireUserId();
+  async deleteEntry(habitId, date, asUser?: string) {
+    const userId = await requireUserId(asUser);
     const { error, status } = await supabaseClient()
       .from("habit_entries")
       .delete()
@@ -277,8 +281,8 @@ export const supabaseStore: RemoteStore = {
     return (data ?? []) as Exercise[];
   },
 
-  async createExercise(name, id) {
-    const userId = await requireUserId();
+  async createExercise(name, id?: string, asUser?: string) {
+    const userId = await requireUserId(asUser);
     const clean = name.trim();
     const match = (rows: Exercise[]) =>
       rows.find((e) => exerciseKey(e.name) === exerciseKey(clean));
@@ -316,8 +320,8 @@ export const supabaseStore: RemoteStore = {
     return path;
   },
 
-  async uploadPhotoAt(path, file, contentType) {
-    await requireUserId();
+  async uploadPhotoAt(path, file, contentType, asUser?: string) {
+    await requireUserId(asUser);
     const { error } = await supabaseClient()
       .storage.from(BUCKET)
       .upload(path, file, { cacheControl: "3600", upsert: false, contentType });
@@ -339,8 +343,8 @@ export const supabaseStore: RemoteStore = {
     return path;
   },
 
-  async removePhoto(path) {
-    await requireUserId();
+  async removePhoto(path, asUser?: string) {
+    await requireUserId(asUser);
     const { error } = await supabaseClient().storage.from(BUCKET).remove([path]);
     if (error) fail("Could not remove the photo", error);
   },

@@ -71,6 +71,8 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
   const outbox = createMutex();
   const listeners = new Set<(event: SyncEvent) => void>();
   let engine: SyncEngine | null = null;
+  /** The user the running engine sends for. */
+  let syncUser: string | null = null;
   let unbind = () => {};
   /** Counts sign-outs: a request that began before one must not write the copy it deleted. */
   let session = 0;
@@ -92,6 +94,19 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
     const user = await remote.getCachedUser();
     if (!user) throw new StoreError("You are signed out. Sign in again to continue.", { status: 401 });
     return user.id;
+  }
+
+  /**
+   * The user a logging write queues for. Another tab may have signed in as
+   * someone else while this one still shows the first user's journal: a tap
+   * there must not queue an edit of that journal under the new user.
+   */
+  async function writerId(): Promise<string> {
+    const uid = await userId();
+    if (syncUser !== null && uid !== syncUser) {
+      throw new StoreError("You are signed out. Sign in again to continue.", { status: 401 });
+    }
+    return uid;
   }
 
   /** The copy with every waiting change over it; an empty copy before the first load. */
@@ -241,7 +256,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
     uploadIcon: (file, kind) => setup(() => remote.uploadIcon(file, kind)),
 
     async upsertEntry(draft) {
-      const uid = await userId();
+      const uid = await writerId();
       const key = entryKey(draft.habit_id, draft.date);
       const saved = await outbox.run(async () => {
         markQueued(queuedEntryKeys, key);
@@ -273,7 +288,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
     },
 
     async deleteEntry(habitId, date) {
-      const uid = await userId();
+      const uid = await writerId();
       const key = entryKey(habitId, date);
       await outbox.run(async () => {
         markQueued(queuedEntryKeys, key);
@@ -296,7 +311,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
     },
 
     async createExercise(name, id) {
-      const uid = await userId();
+      const uid = await writerId();
       const clean = name.trim();
       const known = (await currentView(uid)).exercises.find((e) => exerciseKey(e.name) === exerciseKey(clean));
       if (known) return known;
@@ -308,7 +323,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
     },
 
     async uploadPhoto(file, habitId, date) {
-      const uid = await userId();
+      const uid = await writerId();
       const path = photoPath(uid, habitId, date, file.name);
       const contentType = file.type || "image/jpeg";
       await db.putPhoto(path, file, contentType);
@@ -319,7 +334,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
     async removePhoto(path) {
       // Habit and subtask icons are setup, not logging.
       if (photoKey(path) === null) return setup(() => remote.removePhoto(path));
-      const uid = await userId();
+      const uid = await writerId();
       await outbox.run(async () => {
         const upload = (await db.listOps(uid)).find((op) => op.type === "photo.upload" && op.path === path);
         if (upload && upload.seq !== engine?.inFlight()) {
@@ -357,6 +372,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
         for (const listener of listeners) listener(event);
       });
       engine = next;
+      syncUser = uid;
       if (typeof window === "undefined") {
         unbind = off;
       } else {
@@ -381,6 +397,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
       unbind = () => {};
       engine?.stop();
       engine = null;
+      syncUser = null;
     },
     subscribe(listener) {
       listeners.add(listener);

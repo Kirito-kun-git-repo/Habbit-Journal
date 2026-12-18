@@ -115,14 +115,18 @@ Each op has `seq` (the outbox key), `userId`, `createdAt` and `attempts`. `statu
 
 ```ts
 interface SyncRemote {
-  getEntry(habitId: string, date: ISODate): Promise<HabitEntry | null>;
-  upsertEntry(draft: EntryDraft): Promise<HabitEntry>;
-  deleteEntry(habitId: string, date: ISODate): Promise<void>;
-  createExercise(name: string, id?: string): Promise<Exercise>;
-  uploadPhotoAt(path: string, file: Blob, contentType: string): Promise<void>;
-  removePhoto(path: string): Promise<void>;
+  getEntry(habitId: string, date: ISODate, asUser?: string): Promise<HabitEntry | null>;
+  upsertEntry(draft: EntryDraft, asUser?: string): Promise<HabitEntry>;
+  deleteEntry(habitId: string, date: ISODate, asUser?: string): Promise<void>;
+  createExercise(name: string, id?: string, asUser?: string): Promise<Exercise>;
+  uploadPhotoAt(path: string, file: Blob, contentType: string, asUser?: string): Promise<void>;
+  removePhoto(path: string, asUser?: string): Promise<void>;
 }
 ```
+
+The engine passes its own user as `asUser` on every call. The session is one per browser, so
+another tab can sign in as someone else while this tab's engine still runs. The call then fails as
+signed out (`status: 401`), and the ops wait for their own user.
 
 `supabaseStore` and `localStore` both implement it. That needs these changes:
 
@@ -138,7 +142,7 @@ interface SyncRemote {
   example `23503`) and the HTTP `status`. The engine sorts errors by these fields, never by message
   text.
 - **The signed-out errors** (`requireUserId` in `supabaseStore`, `currentUserId` in `localStore`)
-  carry `status: 401`. `localStore.upsertEntry`'s "That habit no longer exists." carries
+  carry `status: 401`. With `asUser`, a session of another user also counts as signed out. `localStore.upsertEntry`'s "That habit no longer exists." carries
   `code: "23503"`, so demo mode sorts errors the same way as production.
 
 ### `src/lib/data/index.ts`

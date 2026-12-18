@@ -1,7 +1,7 @@
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it } from "vitest";
 import { StoreError, type EntryDraft } from "@/lib/data/types";
-import { createFakeRemote, FAKE_USER } from "./fakeRemote";
+import { createFakeRemote, FAKE_USER, OTHER_USER } from "./fakeRemote";
 import { createOfflineDb, type OfflineDb } from "./idb";
 import { createOfflineStore, type OfflineStore } from "./offlineStore";
 import { entryKey } from "./ops";
@@ -231,6 +231,24 @@ describe("session and sync", () => {
     await engine.syncNow();
     expect(fake.entries.has(entryKey(habit.id, DAY))).toBe(true);
     expect(events.at(-1)).toMatchObject({ type: "state", state: "idle" });
+    store.stopSync();
+  });
+});
+
+describe("a tab that still shows another user's journal", () => {
+  it.each([
+    ["a tick", (s: OfflineStore) => s.upsertEntry(draft("habit-gym"))],
+    ["a delete", (s: OfflineStore) => s.deleteEntry("habit-gym", DAY)],
+    ["a new exercise", (s: OfflineStore) => s.createExercise("Bench press")],
+    ["a photo", (s: OfflineStore) => s.uploadPhoto(new File(["jpeg"], "a.jpg", { type: "image/jpeg" }), "habit-gym", DAY)],
+    ["a photo removal", (s: OfflineStore) => s.removePhoto(`${USER}/habit-gym/${DAY}-old.jpg`)],
+  ])("refuses %s as signed out and queues nothing", async (_name, write) => {
+    store.startSync(USER);
+    // Another tab signed out, then signed in as Bo. This tab still shows Ana's journal.
+    fake.switchUser(OTHER_USER);
+    await expect(write(store)).rejects.toMatchObject({ status: 401 });
+    expect(await db.listOps(USER)).toEqual([]);
+    expect(await db.listOps(OTHER_USER.id)).toEqual([]);
     store.stopSync();
   });
 });

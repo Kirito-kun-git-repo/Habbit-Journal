@@ -1,5 +1,5 @@
 import { exerciseKey, normalizeEntry } from "@/lib/data/normalize";
-import type { EntryDraft, Exercise, Habit, HabitEntry, RemoteStore, SessionUser, Subtask } from "@/lib/data/types";
+import { StoreError, type EntryDraft, type Exercise, type Habit, type HabitEntry, type RemoteStore, type SessionUser, type Subtask } from "@/lib/data/types";
 import { entryKey } from "./ops";
 
 /**
@@ -9,6 +9,7 @@ import { entryKey } from "./ops";
  */
 
 export const FAKE_USER: SessionUser = { id: "user-1", email: "ana@example.com" };
+export const OTHER_USER: SessionUser = { id: "user-2", email: "bo@example.com" };
 
 export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
   let clock = Date.parse(start);
@@ -28,6 +29,13 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
     const error = failures.get(method);
     failures.delete(method);
     throw error;
+  };
+
+  // As the real stores do: a sync call for a user who is not the one signed in is refused as signed out.
+  const checkUser = (asUser?: string) => {
+    if (asUser !== undefined && user?.id !== asUser) {
+      throw new StoreError("You are signed out. Sign in again to continue.", { status: 401 });
+    }
   };
 
   const writeRow = (draft: EntryDraft, at: string): HabitEntry => {
@@ -143,24 +151,28 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
       call("listAllEntries");
       return [...entries.values()];
     },
-    async getEntry(habitId, date) {
+    async getEntry(habitId, date, asUser?: string) {
       call("getEntry");
+      checkUser(asUser);
       return entries.get(entryKey(habitId, date)) ?? null;
     },
-    async upsertEntry(draft) {
+    async upsertEntry(draft, asUser?: string) {
       call("upsertEntry");
+      checkUser(asUser);
       return writeRow(draft, tick());
     },
-    async deleteEntry(habitId, date) {
+    async deleteEntry(habitId, date, asUser?: string) {
       call("deleteEntry");
+      checkUser(asUser);
       entries.delete(entryKey(habitId, date));
     },
     async listExercises() {
       call("listExercises");
       return [...exercises];
     },
-    async createExercise(name, id) {
+    async createExercise(name, id?: string, asUser?: string) {
       call("createExercise");
+      checkUser(asUser);
       const clean = name.trim();
       const twin = exercises.find((e) => exerciseKey(e.name) === exerciseKey(clean));
       if (twin) return twin;
@@ -178,16 +190,18 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
       photos.set(path, file);
       return path;
     },
-    async uploadPhotoAt(path, file) {
+    async uploadPhotoAt(path, file, _contentType?: string, asUser?: string) {
       call("uploadPhotoAt");
+      checkUser(asUser);
       photos.set(path, file);
     },
     async uploadIcon() {
       call("uploadIcon");
       return `${FAKE_USER.id}/habits/icon.png`;
     },
-    async removePhoto(path) {
+    async removePhoto(path, asUser?: string) {
       call("removePhoto");
+      checkUser(asUser);
       photos.delete(path);
     },
     async photoUrl(path) {
@@ -207,6 +221,10 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
     /** The next call to `method` throws `error`. */
     failNext(method: keyof RemoteStore, error: unknown) {
       failures.set(method, error);
+    },
+    /** Another tab signs in as `next`, or signs out with null: the session is one per browser. */
+    switchUser(next: SessionUser | null) {
+      user = next;
     },
     /** Another device writes this row, stamped `at`. */
     writeElsewhere(draft: EntryDraft, at: string): HabitEntry {

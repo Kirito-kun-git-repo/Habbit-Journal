@@ -156,16 +156,21 @@ export interface HabitStore {
   photoUrl(path: string): Promise<string | null>;
 }
 
-/** What the sync engine needs from a backend. */
+/**
+ * What the sync engine needs from a backend. `asUser` is the user whose
+ * outbox the call comes from: when another user is signed in on this device
+ * (in another tab, say), the call throws StoreError with status 401 and sends
+ * nothing.
+ */
 export interface SyncRemote {
   /** One entry, or null when the server has no row for that habit and day. */
-  getEntry(habitId: string, date: ISODate): Promise<HabitEntry | null>;
-  upsertEntry(draft: EntryDraft): Promise<HabitEntry>;
-  deleteEntry(habitId: string, date: ISODate): Promise<void>;
-  createExercise(name: string, id?: string): Promise<Exercise>;
+  getEntry(habitId: string, date: ISODate, asUser?: string): Promise<HabitEntry | null>;
+  upsertEntry(draft: EntryDraft, asUser?: string): Promise<HabitEntry>;
+  deleteEntry(habitId: string, date: ISODate, asUser?: string): Promise<void>;
+  createExercise(name: string, id?: string, asUser?: string): Promise<Exercise>;
   /** Uploads to a path chosen in advance. A file already there counts as done: the op may be a retry. */
-  uploadPhotoAt(path: string, file: Blob, contentType: string): Promise<void>;
-  removePhoto(path: string): Promise<void>;
+  uploadPhotoAt(path: string, file: Blob, contentType: string, asUser?: string): Promise<void>;
+  removePhoto(path: string, asUser?: string): Promise<void>;
 }
 
 /** A backend: what the app calls, and what the sync engine calls. */
