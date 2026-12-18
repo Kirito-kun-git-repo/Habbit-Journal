@@ -34,7 +34,7 @@ export function SignOutDialog({
           </p>
         </div>
         <div className="flex flex-wrap justify-end gap-2 px-5 pb-5 pt-3">
-          <Button variant="secondary" onClick={onSignOutAnyway}>
+          <Button variant="secondary" disabled={busy} onClick={onSignOutAnyway}>
             Sign out anyway
           </Button>
           <Button variant="primary" disabled={busy} onClick={onSyncFirst}>

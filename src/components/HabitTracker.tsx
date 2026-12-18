@@ -85,6 +85,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const [syncOpen, setSyncOpen] = useState(false);
   const [signOutAsk, setSignOutAsk] = useState(false);
   const [syncingFirst, setSyncingFirst] = useState(false);
+  // True while a "Sync first" waits to sign out. Closing the dialog or "Sign out anyway" clears it.
+  const signOutAfterSync = useRef(false);
   const unsynced = useSyncStatus((s) => s.ops.length);
   const { gridMode, setGridMode, view: savedView, setView } = useSettings();
   // A saved "lifts" shows Today while no habit tracks workouts. The saved value
@@ -285,13 +287,21 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     await signOut();
   };
 
+  const closeSignOutAsk = () => {
+    signOutAfterSync.current = false;
+    setSignOutAsk(false);
+  };
+
   const syncFirst = async () => {
+    signOutAfterSync.current = true;
     setSyncingFirst(true);
     try {
       await offlineStore.syncNow();
     } finally {
       setSyncingFirst(false);
     }
+    if (!signOutAfterSync.current) return;
+    signOutAfterSync.current = false;
     if (useSyncStatus.getState().ops.length === 0) {
       setSignOutAsk(false);
       await signOut();
@@ -503,10 +513,13 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         open={signOutAsk}
         count={unsynced}
         busy={syncingFirst}
-        onClose={() => setSignOutAsk(false)}
+        // A sync that runs cannot be cancelled, so the dialog stays until it ends.
+        onClose={() => {
+          if (!syncingFirst) closeSignOutAsk();
+        }}
         onSyncFirst={() => void syncFirst()}
         onSignOutAnyway={() => {
-          setSignOutAsk(false);
+          closeSignOutAsk();
           void signOut();
         }}
       />

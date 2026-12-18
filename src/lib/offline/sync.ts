@@ -351,8 +351,12 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   }
 
   return {
-    // Signed out, every pass would only meet 401 again. Sync now still tries; a new engine starts after sign-in.
-    kick: () => (stopped || state === "signedOut" ? Promise.resolve() : run()),
+    // Signed out, every pass would only meet 401 again, so a kick only refreshes the count the badge shows.
+    // Sync now still tries; a new engine starts after sign-in.
+    kick: () => {
+      if (stopped) return Promise.resolve();
+      return state === "signedOut" ? report("signedOut").catch(() => {}) : run();
+    },
     async syncNow() {
       failures = 0;
       if (timer !== null) clearTimer(timer);

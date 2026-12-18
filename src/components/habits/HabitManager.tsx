@@ -124,7 +124,7 @@ export function HabitManager({
               {"Needs a connection. Habit changes work again when you're back online."}
             </p>
           )}
-          <fieldset disabled={!online} className="m-0 min-w-0 border-0 p-0">
+          <fieldset disabled={!online} className="m-0 min-w-0 border-0 p-0 disabled:opacity-60">
             <form
               className="space-y-2.5"
               onSubmit={(event) => {

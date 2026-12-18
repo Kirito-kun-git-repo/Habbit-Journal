@@ -243,6 +243,17 @@ describe("createSyncEngine", () => {
     expect(await db.listOps(USER)).toEqual([]);
   });
 
+  it("keeps the badge count fresh while signed out, and still sends nothing", async () => {
+    await queue(put());
+    fake.failNext("getEntry", new StoreError("You are signed out.", { status: 401 }));
+    await engine.syncNow();
+    const before = fake.calls.length;
+    await queue(upload("u/habit-gym/2026-12-18-a.jpg"));
+    await engine.kick();
+    expect(fake.calls).toHaveLength(before);
+    expect(lastState()).toMatchObject({ state: "signedOut", ops: [{ status: "queued" }, { status: "queued" }] });
+  });
+
   it("writes no snapshot for a send that lands after stop, because sign-out deleted it", async () => {
     await db.updateSnapshot(USER, (s) => s);
     await queue(put());
