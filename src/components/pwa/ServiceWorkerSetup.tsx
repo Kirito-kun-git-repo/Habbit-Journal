@@ -34,7 +34,7 @@ export function ServiceWorkerSetup(): null {
       // A worker left by a production run on this origin would serve stale chunks to `next dev`.
       navigator.serviceWorker
         .getRegistrations()
-        .then((registrations) => registrations.forEach((registered) => registered.unregister()))
+        .then((registrations) => Promise.all(registrations.map((registered) => registered.unregister())))
         .catch(() => {});
       return;
     }

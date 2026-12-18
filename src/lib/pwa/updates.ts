@@ -54,6 +54,12 @@ export function applyUpdate(
     reload();
     return;
   }
+  // A redundant worker can never take over: a newer one replaced it, or the
+  // browser dropped it. A plain reload opens whatever version is current.
+  if (worker.state === "redundant") {
+    reload();
+    return;
+  }
   let reloaded = false;
   container.addEventListener("controllerchange", () => {
     if (reloaded) return;

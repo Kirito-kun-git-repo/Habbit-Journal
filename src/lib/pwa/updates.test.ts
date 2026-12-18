@@ -103,4 +103,13 @@ describe("applyUpdate", () => {
     expect(worker.postMessage).not.toHaveBeenCalled();
     expect(reload).toHaveBeenCalledOnce();
   });
+
+  it("reloads at once when the waiting worker turned redundant", () => {
+    const worker = new FakeWorker();
+    worker.state = "redundant";
+    const reload = vi.fn();
+    applyUpdate(worker, new EventTarget(), reload);
+    expect(worker.postMessage).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledOnce();
+  });
 });
