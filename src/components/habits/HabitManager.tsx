@@ -7,6 +7,7 @@ import { ArrowDownIcon, ArrowUpIcon, CloseIcon, PlusIcon, TrashIcon } from "@/co
 import { DEFAULT_SETTINGS, type Habit, type HabitSettings, type Subtask } from "@/lib/data";
 import { habitColor, nextColorForPosition } from "@/lib/colors";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { useOnline } from "@/lib/hooks/useOnline";
 import { SHEET_BODY_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { cleanSettings, formatAmount, settingsProblem, weekdaysLabel } from "@/lib/schedule";
 import { ColorPicker } from "./ColorPicker";
@@ -51,6 +52,7 @@ export function HabitManager({
 }) {
   const titleId = useId();
   const isPhone = useIsPhone();
+  const online = useOnline();
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<string>(nextColorForPosition(habits.length));
   const [newImage, setNewImage] = useState<string | null>(null);
@@ -117,202 +119,209 @@ export function HabitManager({
           }
           style={isPhone ? { paddingBottom: SHEET_BODY_PAD_BOTTOM } : undefined}
         >
-          <form
-            className="space-y-2.5"
-            onSubmit={(event) => {
-              event.preventDefault();
-              submitNew();
-            }}
-          >
-            <div className="flex gap-2">
-              <ImagePicker
-                path={newImage}
-                kind="habits"
-                label="the new habit"
-                color={newColor}
-                size={46}
-                onChange={setNewImage}
-              />
-              <input
-                className={inputClass}
-                value={newName}
-                maxLength={80}
-                placeholder="New habit, e.g. Read 20 pages"
-                aria-label="New habit name"
-                onChange={(event) => setNewName(event.target.value)}
-              />
-              <Button
-                variant="primary"
-                size={isPhone ? "lg" : "md"}
-                type="submit"
-                disabled={!newName.trim() || newProblem !== null}
-              >
-                <PlusIcon className="h-[16px] w-[16px]" />
-                Add
-              </Button>
-            </div>
-            <ColorPicker
-              value={newColor}
-              onChange={setNewColor}
-              label="Colour for the new habit"
-            />
-            <ScheduleEditor
-              value={newSettings}
-              onChange={setNewSettings}
-              hasSubtasks={false}
-              label="Schedule for the new habit"
-            />
-          </form>
-
-          <ul className="mt-5 divide-y divide-line border-y border-line">
-            {habits.map((habit, index) => {
-              const color = habitColor(habit.color);
-              const subtasks = subtasksByHabit[habit.id] ?? [];
-              const expanded = expandedId === habit.id;
-
-              return (
-                <li key={habit.id} className="py-2.5">
-                  <div className="flex items-center gap-2">
-                    <ImagePicker
-                      path={habit.image_path}
-                      kind="habits"
-                      label={habit.name}
-                      color={color}
-                      size={42}
-                      onChange={(path) => onSetHabitImage(habit.id, path)}
-                    />
-
-                    {editingId === habit.id ? (
-                      <input
-                        autoFocus
-                        className={inputClass}
-                        value={draftName}
-                        maxLength={80}
-                        aria-label={`Rename ${habit.name}`}
-                        onChange={(event) => setDraftName(event.target.value)}
-                        onBlur={() => commitRename(habit.id)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") commitRename(habit.id);
-                          if (event.key === "Escape") setEditingId(null);
-                        }}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        className={`flex-1 truncate rounded-sm px-1 py-1 text-left text-[15px] text-ink transition-colors duration-150 hover:bg-sunken ${
-                          isPhone ? "min-h-11" : ""
-                        }`}
-                        onClick={() => {
-                          setEditingId(habit.id);
-                          setDraftName(habit.name);
-                        }}
-                        aria-label={`Rename ${habit.name}`}
-                      >
-                        {habit.name}
-                      </button>
-                    )}
-
-                    <div className="flex items-center">
-                      <IconButton
-                        label={`Move ${habit.name} up`}
-                        disabled={index === 0}
-                        onClick={() => onMove(habit.id, -1)}
-                      >
-                        <ArrowUpIcon className="h-[16px] w-[16px]" />
-                      </IconButton>
-                      <IconButton
-                        label={`Move ${habit.name} down`}
-                        disabled={index === habits.length - 1}
-                        onClick={() => onMove(habit.id, 1)}
-                      >
-                        <ArrowDownIcon className="h-[16px] w-[16px]" />
-                      </IconButton>
-                      <IconButton
-                        label={`Delete ${habit.name}`}
-                        danger
-                        onClick={() => setConfirmingId(habit.id)}
-                      >
-                        <TrashIcon className="h-[16px] w-[16px]" />
-                      </IconButton>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    aria-expanded={expanded}
-                    onClick={() => setExpandedId(expanded ? null : habit.id)}
-                    className="mt-1 ml-5 text-[13.5px] text-muted underline-offset-2 transition-colors duration-150 hover:text-ink hover:underline max-md:flex max-md:min-h-11 max-md:items-center"
-                  >
-                    {settingsSummary(habit, subtasks.length)}
-                  </button>
-
-                  {expanded && (
-                    <div className="anim-fade mt-3 ml-5 space-y-4 border-l border-line pl-4">
-                      <HabitSettingsPanel
-                        key={habit.id}
-                        habit={habit}
-                        hasSubtasks={subtasks.length > 0}
-                        onSave={(settings) => onUpdateSettings(habit.id, settings)}
-                      />
-                      <ColorPicker
-                        value={habit.color}
-                        onChange={(key) => onRecolor(habit.id, key)}
-                        label={`Colour for ${habit.name}`}
-                      />
-                      {/* An amount habit records a number; subtasks would be ignored. */}
-                      {habit.tracking !== "amount" && (
-                        <SubtaskEditor
-                          habit={habit}
-                          subtasks={subtasks}
-                          color={color}
-                          weekly={habit.schedule === "weekly"}
-                          onAdd={onAddSubtask}
-                          onRename={onRenameSubtask}
-                          onSetImage={onSetSubtaskImage}
-                          onDelete={onDeleteSubtask}
-                        />
-                      )}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-
-          {habits.length === 0 && (
-            <p className="mt-5 text-[14.5px] text-muted">
-              No habits yet. Add your first one above.
+          {!online && (
+            <p role="status" className="mb-4 rounded-sm bg-sunken px-3 py-2 text-[13.5px] text-ink-soft">
+              {"Needs a connection. Habit changes work again when you're back online."}
             </p>
           )}
-
-          {confirmingId && (
-            <div className="anim-rise mt-5 rounded-sm border border-[#e8cfca] bg-[#fdf3f1] px-4 py-3.5">
-              <p className="text-[14.5px] text-ink">
-                Delete “{habits.find((h) => h.id === confirmingId)?.name}”? Its subtasks, entries,
-                notes, and photos go with it.
-              </p>
-              <div className="mt-3 flex gap-2">
+          <fieldset disabled={!online} className="m-0 min-w-0 border-0 p-0">
+            <form
+              className="space-y-2.5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                submitNew();
+              }}
+            >
+              <div className="flex gap-2">
+                <ImagePicker
+                  path={newImage}
+                  kind="habits"
+                  label="the new habit"
+                  color={newColor}
+                  size={46}
+                  onChange={setNewImage}
+                />
+                <input
+                  className={inputClass}
+                  value={newName}
+                  maxLength={80}
+                  placeholder="New habit, e.g. Read 20 pages"
+                  aria-label="New habit name"
+                  onChange={(event) => setNewName(event.target.value)}
+                />
                 <Button
                   variant="primary"
-                  size={isPhone ? "lg" : "sm"}
-                  className="bg-danger hover:bg-[#82302a]"
-                  onClick={() => {
-                    onDelete(confirmingId);
-                    setConfirmingId(null);
-                  }}
+                  size={isPhone ? "lg" : "md"}
+                  type="submit"
+                  disabled={!newName.trim() || newProblem !== null}
                 >
-                  Delete habit
-                </Button>
-                <Button
-                  variant="secondary"
-                  size={isPhone ? "lg" : "sm"}
-                  onClick={() => setConfirmingId(null)}
-                >
-                  Cancel
+                  <PlusIcon className="h-[16px] w-[16px]" />
+                  Add
                 </Button>
               </div>
-            </div>
-          )}
+              <ColorPicker
+                value={newColor}
+                onChange={setNewColor}
+                label="Colour for the new habit"
+              />
+              <ScheduleEditor
+                value={newSettings}
+                onChange={setNewSettings}
+                hasSubtasks={false}
+                label="Schedule for the new habit"
+              />
+            </form>
+
+            <ul className="mt-5 divide-y divide-line border-y border-line">
+              {habits.map((habit, index) => {
+                const color = habitColor(habit.color);
+                const subtasks = subtasksByHabit[habit.id] ?? [];
+                const expanded = expandedId === habit.id;
+
+                return (
+                  <li key={habit.id} className="py-2.5">
+                    <div className="flex items-center gap-2">
+                      <ImagePicker
+                        path={habit.image_path}
+                        kind="habits"
+                        label={habit.name}
+                        color={color}
+                        size={42}
+                        onChange={(path) => onSetHabitImage(habit.id, path)}
+                      />
+
+                      {editingId === habit.id ? (
+                        <input
+                          autoFocus
+                          className={inputClass}
+                          value={draftName}
+                          maxLength={80}
+                          aria-label={`Rename ${habit.name}`}
+                          onChange={(event) => setDraftName(event.target.value)}
+                          onBlur={() => commitRename(habit.id)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") commitRename(habit.id);
+                            if (event.key === "Escape") setEditingId(null);
+                          }}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          className={`flex-1 truncate rounded-sm px-1 py-1 text-left text-[15px] text-ink transition-colors duration-150 hover:bg-sunken ${
+                            isPhone ? "min-h-11" : ""
+                          }`}
+                          onClick={() => {
+                            setEditingId(habit.id);
+                            setDraftName(habit.name);
+                          }}
+                          aria-label={`Rename ${habit.name}`}
+                        >
+                          {habit.name}
+                        </button>
+                      )}
+
+                      <div className="flex items-center">
+                        <IconButton
+                          label={`Move ${habit.name} up`}
+                          disabled={index === 0}
+                          onClick={() => onMove(habit.id, -1)}
+                        >
+                          <ArrowUpIcon className="h-[16px] w-[16px]" />
+                        </IconButton>
+                        <IconButton
+                          label={`Move ${habit.name} down`}
+                          disabled={index === habits.length - 1}
+                          onClick={() => onMove(habit.id, 1)}
+                        >
+                          <ArrowDownIcon className="h-[16px] w-[16px]" />
+                        </IconButton>
+                        <IconButton
+                          label={`Delete ${habit.name}`}
+                          danger
+                          onClick={() => setConfirmingId(habit.id)}
+                        >
+                          <TrashIcon className="h-[16px] w-[16px]" />
+                        </IconButton>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      onClick={() => setExpandedId(expanded ? null : habit.id)}
+                      className="mt-1 ml-5 text-[13.5px] text-muted underline-offset-2 transition-colors duration-150 hover:text-ink hover:underline max-md:flex max-md:min-h-11 max-md:items-center"
+                    >
+                      {settingsSummary(habit, subtasks.length)}
+                    </button>
+
+                    {expanded && (
+                      <div className="anim-fade mt-3 ml-5 space-y-4 border-l border-line pl-4">
+                        <HabitSettingsPanel
+                          key={habit.id}
+                          habit={habit}
+                          hasSubtasks={subtasks.length > 0}
+                          onSave={(settings) => onUpdateSettings(habit.id, settings)}
+                        />
+                        <ColorPicker
+                          value={habit.color}
+                          onChange={(key) => onRecolor(habit.id, key)}
+                          label={`Colour for ${habit.name}`}
+                        />
+                        {/* An amount habit records a number; subtasks would be ignored. */}
+                        {habit.tracking !== "amount" && (
+                          <SubtaskEditor
+                            habit={habit}
+                            subtasks={subtasks}
+                            color={color}
+                            weekly={habit.schedule === "weekly"}
+                            onAdd={onAddSubtask}
+                            onRename={onRenameSubtask}
+                            onSetImage={onSetSubtaskImage}
+                            onDelete={onDeleteSubtask}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+
+            {habits.length === 0 && (
+              <p className="mt-5 text-[14.5px] text-muted">
+                No habits yet. Add your first one above.
+              </p>
+            )}
+
+            {confirmingId && (
+              <div className="anim-rise mt-5 rounded-sm border border-[#e8cfca] bg-[#fdf3f1] px-4 py-3.5">
+                <p className="text-[14.5px] text-ink">
+                  Delete “{habits.find((h) => h.id === confirmingId)?.name}”? Its subtasks, entries,
+                  notes, and photos go with it.
+                </p>
+                <div className="mt-3 flex gap-2">
+                  <Button
+                    variant="primary"
+                    size={isPhone ? "lg" : "sm"}
+                    className="bg-danger hover:bg-[#82302a]"
+                    onClick={() => {
+                      onDelete(confirmingId);
+                      setConfirmingId(null);
+                    }}
+                  >
+                    Delete habit
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size={isPhone ? "lg" : "sm"}
+                    onClick={() => setConfirmingId(null)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+          </fieldset>
         </div>
 
         <div

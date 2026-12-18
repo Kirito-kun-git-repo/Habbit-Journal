@@ -11,6 +11,9 @@ import { EmptyState } from "@/components/habits/EmptyState";
 import { HabitManager } from "@/components/habits/HabitManager";
 import { JournalView } from "@/components/journal/JournalView";
 import { LiftsView } from "@/components/lifts/LiftsView";
+import { SignOutDialog } from "@/components/sync/SignOutDialog";
+import { SyncBadge } from "@/components/sync/SyncBadge";
+import { SyncSheet } from "@/components/sync/SyncSheet";
 import { BottomTabBar } from "@/components/ui/BottomTabBar";
 import { MoreSheet } from "@/components/ui/MoreSheet";
 import { GridSkeleton } from "@/components/ui/Skeleton";
@@ -18,7 +21,7 @@ import { useToast } from "@/components/ui/Toast";
 import { VIEWS, type ViewKey } from "@/components/ui/ViewSwitcher";
 import { TodayView } from "@/components/today/TodayView";
 import { WeeklyView } from "@/components/weekly/WeeklyView";
-import { isDemoBackend, store, type Habit, type SessionUser } from "@/lib/data";
+import { isDemoBackend, offlineStore, store, type Habit, type SessionUser } from "@/lib/data";
 import { stepTarget } from "@/lib/dayStrip";
 import {
   addDays,
@@ -44,7 +47,9 @@ import { type GridApi } from "@/lib/hooks/useDayScroller";
 import { useHabitData } from "@/lib/hooks/useHabitData";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { useOnline } from "@/lib/hooks/useOnline";
+import { useSync } from "@/lib/hooks/useSync";
 import { MAIN_PAD_BOTTOM } from "@/lib/phoneChrome";
+import { useSyncStatus } from "@/lib/offline/syncStatus";
 import { describeQuick, type QuickChange } from "@/lib/quick";
 import { useSettings } from "@/lib/store/settings";
 
@@ -76,6 +81,11 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     return () => window.removeEventListener("appinstalled", onInstalled);
   }, [notify]);
   const data = useHabitData(user.id, onError);
+  useSync(user.id, data.habits);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [signOutAsk, setSignOutAsk] = useState(false);
+  const [syncingFirst, setSyncingFirst] = useState(false);
+  const unsynced = useSyncStatus((s) => s.ops.length);
   const { gridMode, setGridMode, view: savedView, setView } = useSettings();
   // A saved "lifts" shows Today while no habit tracks workouts. The saved value
   // stays, so the tab returns with the first workout habit.
@@ -89,7 +99,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const closeMore = useCallback(() => setMoreOpen(false), []);
   // Phones get the tab bar, the one-row header and a Grid seven days wide.
   const isPhone = useIsPhone();
-  // Saves need the network until offline logging arrives; say so while it is gone.
+  // Logging saves on this phone offline; say so while the network is gone.
   const online = useOnline();
 
   // Continuous range for the grid.
@@ -257,12 +267,36 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     else setAnchor(first);
   };
 
-  const handleSignOut = async () => {
+  const signOut = async () => {
     try {
       await store.signOut();
       onSignedOut();
     } catch (error) {
       notify(error instanceof Error ? error.message : "Could not sign out.", "error");
+    }
+  };
+
+  // Changes that never reached the server: ask before a sign-out leaves them behind.
+  const handleSignOut = async () => {
+    if (useSyncStatus.getState().ops.length > 0) {
+      setSignOutAsk(true);
+      return;
+    }
+    await signOut();
+  };
+
+  const syncFirst = async () => {
+    setSyncingFirst(true);
+    try {
+      await offlineStore.syncNow();
+    } finally {
+      setSyncingFirst(false);
+    }
+    if (useSyncStatus.getState().ops.length === 0) {
+      setSignOutAsk(false);
+      await signOut();
+    } else {
+      notify("Some changes could not sync yet. They stay on this phone.", "error");
     }
   };
 
@@ -319,6 +353,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         onManageHabits={() => setManagerOpen(true)}
         email={user.email}
         onSignOut={() => void handleSignOut()}
+        syncBadge={<SyncBadge phone={isPhone} onOpen={() => setSyncOpen(true)} />}
       />
 
       {isDemoBackend && (
@@ -338,7 +373,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
           role="status"
           className="shrink-0 border-b border-line bg-sunken px-4 py-1.5 text-center text-[13px] text-ink-soft sm:px-6"
         >
-          {"Offline — changes won't save until you're back online."}
+          {"Offline — changes save on this phone and sync when you're back online."}
         </p>
       )}
 
@@ -463,6 +498,19 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         onDeleteSubtask={data.deleteSubtask}
       />
 
+      <SyncSheet open={syncOpen} onClose={() => setSyncOpen(false)} habits={data.habits} onSignIn={onSignedOut} />
+      <SignOutDialog
+        open={signOutAsk}
+        count={unsynced}
+        busy={syncingFirst}
+        onClose={() => setSignOutAsk(false)}
+        onSyncFirst={() => void syncFirst()}
+        onSignOutAnyway={() => {
+          setSignOutAsk(false);
+          void signOut();
+        }}
+      />
+
       {isPhone && (
         <>
           <BottomTabBar
@@ -482,7 +530,11 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
               setManagerOpen(true);
             }}
             email={user.email}
-            onSignOut={() => void handleSignOut()}
+            onSignOut={() => {
+              // Both sheets sit at the same layer, and the dialog would open under this one.
+              setMoreOpen(false);
+              void handleSignOut();
+            }}
           />
         </>
       )}

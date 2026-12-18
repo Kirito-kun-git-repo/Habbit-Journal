@@ -32,6 +32,7 @@ export function CalendarHeader({
   onManageHabits,
   email,
   onSignOut,
+  syncBadge,
 }: {
   /** One compact row: ‹ period › and Today. The tab bar and the More sheet hold the rest. */
   phone: boolean;
@@ -54,6 +55,8 @@ export function CalendarHeader({
   onManageHabits: () => void;
   email: string | null;
   onSignOut: () => void;
+  /** The sync badge; renders nothing while everything has synced. */
+  syncBadge?: React.ReactNode;
 }) {
   if (phone) {
     return (
@@ -83,6 +86,7 @@ export function CalendarHeader({
               </button>
             </>
           )}
+          {syncBadge}
         </div>
       </header>
     );
@@ -95,6 +99,7 @@ export function CalendarHeader({
           Habit Journal
         </h1>
         <div className="flex items-center gap-2">
+          {syncBadge}
           <SettingsMenu />
           {email && (
             <span className="hidden max-w-[180px] truncate text-[13.5px] text-muted sm:inline">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDayShort, formatWeekShort, shiftWeek, weekDays, weekStart } from "./dates";
+import { formatDayShort, formatMonthDay, formatWeekShort, shiftWeek, weekDays, weekStart } from "./dates";
 
 describe("formatDayShort", () => {
   it("names the weekday, the month and the day", () => {
@@ -64,5 +64,12 @@ describe("formatWeekShort", () => {
   it("names both months when the week crosses one", () => {
     expect(formatWeekShort("2026-11-30")).toBe("Nov 30 – Dec 6");
     expect(formatWeekShort("2026-12-28")).toBe("Dec 28 – Jan 3");
+  });
+});
+
+describe("formatMonthDay", () => {
+  it("names the month and day in fixed English", () => {
+    expect(formatMonthDay("2026-12-18")).toBe("Dec 18");
+    expect(formatMonthDay("2027-01-03")).toBe("Jan 3");
   });
 });
