@@ -323,12 +323,12 @@ and never in the installed app. The banner shows once: ✕, or using it, puts
 it away for good. A visit counts once per day, so three reloads in a minute
 are one visit.
 
-**Offline, in this version.** The app opens with no network, because the
-service worker keeps the last page and its scripts. If you are signed in on
-this device and the session cannot be checked, it shows "You're offline" with **Retry** instead of the sign-in
-page, and it retries by itself when the network returns. While the app runs
-offline, a banner says changes won't save, and saves fail with their usual
-error toast. Offline logging with sync comes in the next piece.
+**Offline.** The app opens with no network, because the service worker keeps
+the last page and its scripts, and the phone keeps a copy of your journal
+(see *Offline logging* below). If you are signed in on this device, this phone
+has no copy of your journal yet, and the session cannot be checked, it shows
+"You're offline" with **Retry** instead of the sign-in page, and it retries by
+itself when the network returns.
 
 **Updates.** Every deploy serves a new `sw.js`, stamped with its version:
 `VERCEL_DEPLOYMENT_ID` on Vercel, else `VERCEL_GIT_COMMIT_SHA`, else the
@@ -369,6 +369,24 @@ NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_ANON_KEY= npm run build
 NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_ANON_KEY= npx next start -p 3100
 ```
 
+### Offline logging
+
+Logging works with no network: ticks, amounts, notes, workouts (with new exercises) and entry photos save on the phone at once and sync when the network comes back. The phone keeps a copy of your journal in IndexedDB, so the app also opens offline.
+
+- **Offline banner.** While the network is gone, a banner says *Offline — changes save on this phone and sync when you're back online.*
+- **Sync badge.** ☁ N in the header counts the changes waiting to sync; a spinner shows while they send; "!" means one could not sync or the session ended. Tap it for the list, Retry/Discard, and Sync now.
+- **Conflicts.** The newest edit wins per habit and day. Before it writes, the phone reads the server's row; if another device wrote it after your edit, the phone keeps that row and says so.
+- **Setup needs a connection.** Adding, renaming, recolouring, reordering or deleting habits and subtasks, changing their icons, and renaming exercises are greyed out with *Needs a connection* until the network comes back.
+- **Signing out** with changes waiting asks first. "Sign out anyway" keeps them on this phone for your next sign-in here; the journal copy is deleted. Online, a sign-out ends your session on every device. Offline, or when the server cannot be reached, it ends the session on this phone only: the server never hears it, so this session's refresh token stays valid there, and your other devices stay signed in.
+
+Known limits:
+
+- **Two tabs** share one outbox, but each tab knows only the change its own tab is sending. A tap in one tab can merge into a change the other tab is sending. A delete can then be lost with no toast (the server keeps the row you deleted, and it comes back on the next reload), and a newer tap can get a false conflict toast.
+- **A slow first load.** Each request has one deadline for the whole answer (10 s). Right after a sign-in the phone has no copy yet, so on a very slow link a large journal may not load until the signal improves.
+- **A photo upload that fails with an error the app cannot sort** (not the network, not an ended session, not a deleted habit; for example a 403 from a proxy) drops the photo: it leaves the phone and its entry, and the toast says *Photo could not upload*.
+
+Code: `src/lib/offline/` (`ops.ts` the outbox rules, `idb.ts` the storage, `sync.ts` the engine, `offlineStore.ts` the store the app uses). Design: `docs/superpowers/specs/2026-12-18-offline-sync-design.md`.
+
 ## Running it
 
 ```bash
@@ -397,7 +415,10 @@ last session, PRs, volume and lift points, the normalizers that read old rows,
 the swipe rule, the day strip's scroll maths, the Grid's weekly pills, the
 rest-timer maths and store, haptics, the
 service worker's version line, the manifest (`manifest.test.ts`), the
-saved-session read (`storedUser.test.ts`), the offline gate, the install rules and the update watch. The suite needs Node ^20.19 or >=22.12, because Vite 7, which
+saved-session read (`storedUser.test.ts`), the offline gate, the install rules and the update watch,
+the worker's request rules (`swBehaviour.test.ts`), and the offline layer: the
+outbox rules, the sync engine against a fake backend, and the phone's storage
+on `fake-indexeddb`. The suite needs Node ^20.19 or >=22.12, because Vite 7, which
 Vitest runs on, needs it. The UI has no automated tests. Check it in demo mode
 in a browser, at desktop and phone width. Check the service worker on a
 production build (see *Phone app (PWA)*).
@@ -453,6 +474,7 @@ src/
                            BottomTabBar, MoreSheet, RestTimerSetting, SwitchRow
     pwa/                   ServiceWorkerSetup, UpdatePrompt, OfflineScreen,
                            InstallRow, InstallBanner, IosInstallSheet
+    sync/                  SyncBadge, SyncSheet, SignOutDialog
   lib/
     dates.ts               calendar-day helpers (ISO strings, never timestamps)
     dayStrip.ts            the Grid's strip: leftmost day, scroll targets, edge margins, ‹ › steps
@@ -476,6 +498,8 @@ src/
     hooks/useSwipe.ts      touch handlers that feed the swipe rule
     hooks/useOnline.ts     online or offline, for the offline banner
     hooks/useInstall.ts    the install prompt, iPhone steps, banner visit days
+    hooks/useSync.ts       runs the sync engine while the journal is open; its toasts
+    offline/               the journal copy, the outbox and the sync engine
     pwa/                   worker source, install rules, offline gate, update watch
     store/                 persisted zustand stores: settings, rest timer
     supabase/client.ts
@@ -495,8 +519,9 @@ leap years need no special casing.
 ## Data loading
 
 One query each for habits, subtasks, exercises and entries, then an in-memory
-`entryMap[habitId][date]` the grid renders from — no request per cell. Writes
-are optimistic and revert with a toast if the backend rejects them.
+`entryMap[habitId][date]` the grid renders from — no request per cell. Setup
+writes are optimistic and revert with a toast if the backend rejects them.
+Logging writes go through the phone's outbox (see *Offline logging*).
 
 A day's amount and workout live in the entry row (`amount`, and `workout` as
 JSON), so one upsert saves the whole day or nothing. The Today view, the grid

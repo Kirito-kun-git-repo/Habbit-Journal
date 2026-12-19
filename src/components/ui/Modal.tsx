@@ -29,7 +29,9 @@ const LAYOUT: Record<ModalVariant, { frame: string; panel: string }> = {
 /**
  * A side drawer on desktop and a bottom sheet on a narrow screen; with
  * `variant="full"`, a full-height sheet on a phone. Traps focus, restores it
- * on close, and closes on Escape or backdrop click.
+ * on close, and closes on Escape or backdrop click. Focus starts on the
+ * control marked `data-autofocus`, if any. Pass a stable `onClose`: a new one
+ * moves focus again.
  */
 export function Modal({
   open,
@@ -52,7 +54,11 @@ export function Modal({
     restoreTo.current = document.activeElement as HTMLElement | null;
 
     const panel = panelRef.current;
-    panel?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    // A control marked data-autofocus (a dialog's safe choice) first, else the first control.
+    (
+      panel?.querySelector<HTMLElement>("[data-autofocus]:not([disabled])") ??
+      panel?.querySelector<HTMLElement>(FOCUSABLE)
+    )?.focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -67,7 +73,11 @@ export function Modal({
       const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
         (el) => el.offsetParent !== null,
       );
-      if (items.length === 0) return;
+      // Every control is disabled (a dialog that is busy): keep focus where it is, inside the panel.
+      if (items.length === 0) {
+        event.preventDefault();
+        return;
+      }
       const first = items[0];
       const last = items[items.length - 1];
       if (event.shiftKey && document.activeElement === first) {

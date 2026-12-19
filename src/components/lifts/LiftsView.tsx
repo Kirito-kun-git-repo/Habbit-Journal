@@ -15,6 +15,7 @@ import {
 import { habitColor } from "@/lib/colors";
 import { addDays, today } from "@/lib/dates";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { useOnline } from "@/lib/hooks/useOnline";
 import {
   exerciseHistory,
   formatBest,
@@ -65,6 +66,7 @@ export function LiftsView({
 }) {
   const { notify } = useToast();
   const isPhone = useIsPhone();
+  const online = useOnline();
   const todayISO = today();
   const top = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -262,9 +264,10 @@ export function LiftsView({
                 <button
                   type="button"
                   onClick={startRename}
+                  disabled={!online}
                   aria-label={`Rename ${selected.exercise.name}`}
-                  title="Rename"
-                  className={`flex shrink-0 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink ${
+                  title={online ? "Rename" : "Needs a connection"}
+                  className={`flex shrink-0 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-45 ${
                     isPhone ? "h-11 w-11" : "h-8 w-8"
                   }`}
                 >

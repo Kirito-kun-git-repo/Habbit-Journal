@@ -163,6 +163,11 @@ export function formatDayShort(iso: ISODate): string {
   return `${weekdayShort(iso)}, ${monthAbbr(iso)} ${dayOfMonth(iso)}`;
 }
 
+/** "Dec 18": a day in toasts and the sync sheet. Fixed English, like the phone header. */
+export function formatMonthDay(iso: ISODate): string {
+  return `${monthAbbr(iso)} ${dayOfMonth(iso)}`;
+}
+
 /** "Dec 14 – 20", or "Dec 28 – Jan 3" when the week crosses a month. */
 export function formatWeekShort(startISO: ISODate): string {
   const endISO = addDays(startISO, 6);

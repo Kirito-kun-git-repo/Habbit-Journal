@@ -135,6 +135,8 @@ async function networkOrShell(network) {
   });
   try {
     const first = await Promise.race([network, late]);
+    // A server error is no better than no answer: open the saved page when there is one.
+    if (first && first.status >= 500) return (await savedShell()) || first;
     if (first) return first;
     return (await savedShell()) || (await network);
   } catch (error) {

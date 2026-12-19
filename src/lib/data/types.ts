@@ -106,9 +106,10 @@ export interface HabitStore {
   getUser(): Promise<SessionUser | null>;
   /**
    * The user signed in on this device, read without a network request: what
-   * the app knows when it opens offline. The server may no longer agree.
+   * the app knows when it opens offline. The server may no longer agree. A
+   * storage read that fails gives null, or throws with `strict`.
    */
-  getCachedUser(): Promise<SessionUser | null>;
+  getCachedUser(options?: { strict?: boolean }): Promise<SessionUser | null>;
   signIn(email: string, password: string): Promise<SessionUser>;
   signUp(email: string, password: string): Promise<SessionUser | null>;
   signOut(): Promise<void>;
@@ -141,8 +142,11 @@ export interface HabitStore {
   deleteEntry(habitId: string, date: ISODate): Promise<void>;
 
   listExercises(): Promise<Exercise[]>;
-  /** Returns the existing row when the name clashes (case and outer spaces ignored). */
-  createExercise(name: string): Promise<Exercise>;
+  /**
+   * Returns the existing row when the name clashes (case and outer spaces
+   * ignored). `id` is the ID a phone chose offline, so a retry finds its own row.
+   */
+  createExercise(name: string, id?: string): Promise<Exercise>;
   /** Throws StoreError("You already have an exercise with that name.") on a clash. */
   renameExercise(id: string, name: string): Promise<void>;
 
@@ -153,4 +157,35 @@ export interface HabitStore {
   photoUrl(path: string): Promise<string | null>;
 }
 
-export class StoreError extends Error {}
+/**
+ * What the sync engine needs from a backend. `asUser` is the user whose
+ * outbox the call comes from: when another user is signed in on this device
+ * (in another tab, say), the call throws StoreError with status 401 and sends
+ * nothing.
+ */
+export interface SyncRemote {
+  /** One entry, or null when the server has no row for that habit and day. */
+  getEntry(habitId: string, date: ISODate, asUser?: string): Promise<HabitEntry | null>;
+  upsertEntry(draft: EntryDraft, asUser?: string): Promise<HabitEntry>;
+  deleteEntry(habitId: string, date: ISODate, asUser?: string): Promise<void>;
+  createExercise(name: string, id?: string, asUser?: string): Promise<Exercise>;
+  /** Uploads to a path chosen in advance. A file already there counts as done: the op may be a retry. */
+  uploadPhotoAt(path: string, file: Blob, contentType: string, asUser?: string): Promise<void>;
+  removePhoto(path: string, asUser?: string): Promise<void>;
+}
+
+/** A backend: what the app calls, and what the sync engine calls. */
+export type RemoteStore = HabitStore & SyncRemote;
+
+export class StoreError extends Error {
+  /** The Postgres error code, e.g. "23503" for a foreign key, or "storage" when this phone's offline storage failed. */
+  readonly code?: string;
+  /** The HTTP status; 0 when the request never reached the server. */
+  readonly status?: number;
+
+  constructor(message: string, options: { code?: string; status?: number; cause?: unknown } = {}) {
+    super(message, { cause: options.cause });
+    this.code = options.code;
+    this.status = options.status;
+  }
+}

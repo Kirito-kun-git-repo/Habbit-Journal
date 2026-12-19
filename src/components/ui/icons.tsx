@@ -194,3 +194,12 @@ export function ShareIcon({ className = "", style }: IconProps) {
     </svg>
   );
 }
+
+/** A cloud: changes on this phone that wait to sync. */
+export function CloudIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <path d="M6 15.5h8.25a3.25 3.25 0 0 0 .4-6.48A4.75 4.75 0 0 0 5.5 8.1 3.75 3.75 0 0 0 6 15.5Z" {...stroke} />
+    </svg>
+  );
+}

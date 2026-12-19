@@ -91,3 +91,67 @@ describe("localStore cached user", () => {
     expect(await localStore.getCachedUser()).toBeNull();
   });
 });
+
+describe("localStore for the sync engine", () => {
+  const draft = {
+    habit_id: "habit-1",
+    date: "2026-12-18",
+    completed: true,
+    completed_subtasks: [],
+    note: null,
+    photo_paths: [],
+    subtask_photos: {},
+    amount: null,
+    workout: [],
+  };
+
+  it("reads one entry, or null", async () => {
+    const habit = await localStore.createHabit("Gym", "#e11d48");
+    expect(await localStore.getEntry(habit.id, "2026-12-18")).toBeNull();
+    const saved = await localStore.upsertEntry({ ...draft, habit_id: habit.id });
+    expect(await localStore.getEntry(habit.id, "2026-12-18")).toEqual(saved);
+  });
+
+  it("creates an exercise under the phone's id", async () => {
+    expect((await localStore.createExercise("Bench press", "ex-phone")).id).toBe("ex-phone");
+  });
+
+  it("marks a missing habit as a foreign-key error, like Postgres", async () => {
+    await expect(localStore.upsertEntry(draft)).rejects.toMatchObject({ code: "23503" });
+  });
+
+  it("marks a signed-out call with status 401", async () => {
+    memory.delete(SESSION_KEY);
+    await expect(localStore.listHabits()).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("marks every sync call signed out with status 401, like Supabase", async () => {
+    memory.delete(SESSION_KEY);
+    const path = "user-1/habit-1/2026-12-18-abc.jpg";
+    await expect(localStore.getEntry("habit-1", "2026-12-18")).rejects.toMatchObject({ status: 401 });
+    await expect(localStore.deleteEntry("habit-1", "2026-12-18")).rejects.toMatchObject({ status: 401 });
+    await expect(localStore.uploadPhotoAt(path, new Blob(["x"]), "image/jpeg")).rejects.toMatchObject({ status: 401 });
+    await expect(localStore.removePhoto(path)).rejects.toMatchObject({ status: 401 });
+  });
+});
+
+describe("localStore sync calls made for another user", () => {
+  const DRAFT = { habit_id: "habit-gym", date: "2026-12-18", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, amount: null, workout: [] };
+
+  // user-1 is signed in. The calls come from user-2's outbox.
+  it.each([
+    ["getEntry", () => localStore.getEntry("habit-gym", "2026-12-18", "user-2")],
+    ["upsertEntry", () => localStore.upsertEntry(DRAFT, "user-2")],
+    ["deleteEntry", () => localStore.deleteEntry("habit-gym", "2026-12-18", "user-2")],
+    ["createExercise", () => localStore.createExercise("Bench press", "ex-phone", "user-2")],
+    ["uploadPhotoAt", () => localStore.uploadPhotoAt("user-2/habit-gym/2026-12-18-a.jpg", new Blob(["x"]), "image/jpeg", "user-2")],
+    ["removePhoto", () => localStore.removePhoto("user-2/habit-gym/2026-12-18-a.jpg", "user-2")],
+  ])("refuses %s as signed out and writes nothing", async (_name, call) => {
+    await expect(call()).rejects.toMatchObject({ status: 401 });
+    expect(memory.get(DATA_KEY)).toBeUndefined();
+  });
+
+  it("runs a call made for the signed-in user", async () => {
+    expect(await localStore.getEntry("habit-gym", "2026-12-18", "user-1")).toBeNull();
+  });
+});

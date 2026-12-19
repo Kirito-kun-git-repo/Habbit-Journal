@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   entryPhotoPaths,
+  offlineStore,
   store,
   type EntryDraft,
   type Exercise,
@@ -14,6 +15,8 @@ import {
 import { nextColorForPosition } from "@/lib/colors";
 import type { ISODate } from "@/lib/dates";
 import { createKeyedQueue } from "@/lib/keyedQueue";
+import type { View } from "@/lib/offline/ops";
+import { classifyError } from "@/lib/offline/sync";
 import { applyQuick, draftFromEntry, emptyDraft, type QuickChange } from "@/lib/quick";
 
 export type EntryMap = Record<string, Record<ISODate, HabitEntry>>;
@@ -37,7 +40,7 @@ function errorMessage(error: unknown, fallback: string) {
  * record and merged as ranges are fetched, so a month change costs one query
  * and the grid renders from an in-memory lookup rather than per-cell requests.
  */
-export function useHabitData(onError: (message: string) => void) {
+export function useHabitData(userId: string, onError: (message: string) => void) {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [exercises, setExercises] = useState<Exercise[]>([]);
@@ -53,6 +56,35 @@ export function useHabitData(onError: (message: string) => void) {
   // the newest one may touch the screen when it finishes. Without this, a fast
   // double tap can leave the screen showing a row the database no longer has.
   const writes = useRef(createKeyedQueue());
+  // Keys with a write still on its way through the store. A view of the
+  // phone's copy read at that moment may not hold the write yet, and must not
+  // undo it on screen.
+  const pendingWrites = useRef(new Map<string, number>());
+  const markPending = (k: string, delta: 1 | -1) => {
+    const next = (pendingWrites.current.get(k) ?? 0) + delta;
+    if (next > 0) pendingWrites.current.set(k, next);
+    else pendingWrites.current.delete(k);
+  };
+
+  /** Shows a view of the journal, except for keys a write is still changing. */
+  const applyView = useCallback((view: View) => {
+    // Read the keys now, not in the updater: React runs it at render, and a
+    // delete that ends before then drops its key and lets the view's stale row back.
+    const pending = [...pendingWrites.current.keys()];
+    setHabits(view.habits);
+    setSubtasks(view.subtasks);
+    setExercises(view.exercises);
+    setEntries((current) => {
+      const next: Record<string, HabitEntry> = Object.fromEntries(
+        view.entries.map((e) => [key(e.habit_id, e.date), e]),
+      );
+      for (const k of pending) {
+        if (current[k]) next[k] = current[k];
+        else delete next[k];
+      }
+      return next;
+    });
+  }, []);
 
   const mergeEntries = useCallback((incoming: HabitEntry[], replaceRange?: [ISODate, ISODate]) => {
     setEntries((current) => {
@@ -69,30 +101,82 @@ export function useHabitData(onError: (message: string) => void) {
     });
   }, []);
 
-  const reload = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [nextHabits, nextSubtasks, allEntries, nextExercises] = await Promise.all([
-        store.listHabits(),
-        store.listSubtasks(),
-        store.listAllEntries(),
-        store.listExercises(),
-      ]);
-      loadedAll.current = true;
-      setHabits(nextHabits);
-      setSubtasks(nextSubtasks);
-      setExercises(nextExercises);
-      setEntries(Object.fromEntries(allEntries.map((e) => [key(e.habit_id, e.date), e])));
-    } catch (error) {
-      onError(errorMessage(error, "Could not load your journal."));
-    } finally {
-      setLoading(false);
-    }
-  }, [onError]);
+  const reload = useCallback(
+    async (quiet = false) => {
+      if (!quiet) setLoading(true);
+      try {
+        const [nextHabits, nextSubtasks, allEntries, nextExercises] = await Promise.all([
+          store.listHabits(),
+          store.listSubtasks(),
+          store.listAllEntries(),
+          store.listExercises(),
+        ]);
+        loadedAll.current = true;
+        // Each list read the outbox when it answered, so a tap queued after the
+        // entries answered and finished before the slowest list would drop off
+        // the screen. The copy now holds the server's rows with every waiting
+        // change over them; a sign-out during the reload leaves only the lists.
+        const view = await offlineStore.readSnapshotView(userId).catch(() => null);
+        applyView(view ?? { habits: nextHabits, subtasks: nextSubtasks, exercises: nextExercises, entries: allEntries });
+      } catch (error) {
+        // Behind the phone's copy, a lost network or an ended session changes
+        // nothing on screen: SessionGate and the sync badge ask for a sign-in.
+        const kind = classifyError(error);
+        if (quiet && (kind === "network" || kind === "auth")) return;
+        if (quiet) console.error(error);
+        onError(errorMessage(error, "Could not load your journal."));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [applyView, onError, userId],
+  );
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    let cancelled = false;
+    void (async () => {
+      // The phone's copy first, so a weak signal never holds the journal back; then the server.
+      const view = await offlineStore.readSnapshotView(userId).catch(() => null);
+      if (cancelled) return;
+      if (view) {
+        applyView(view);
+        loadedAll.current = true;
+        setLoading(false);
+      }
+      await reload(view !== null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [applyView, reload, userId]);
+
+  // The sync engine changed the phone's copy: a write landed, a conflict kept
+  // another device's row, an exercise got the server's id. Show it.
+  useEffect(() => {
+    let reading = false;
+    let again = false;
+    const refresh = async () => {
+      if (reading) {
+        again = true;
+        return;
+      }
+      reading = true;
+      try {
+        do {
+          again = false;
+          const view = await offlineStore.readSnapshotView(userId);
+          if (view) applyView(view);
+        } while (again);
+      } catch {
+        // The next change reads again.
+      } finally {
+        reading = false;
+      }
+    };
+    return offlineStore.subscribe((event) => {
+      if (event.type === "changed") void refresh();
+    });
+  }, [applyView, userId]);
 
   /** Refresh one date range — used when navigating to a month. */
   const loadRange = useCallback(
@@ -130,6 +214,7 @@ export function useHabitData(onError: (message: string) => void) {
         ...draft,
       };
       setEntries((current) => ({ ...current, [k]: optimistic }));
+      markPending(k, 1);
       const { seq, done } = writes.current.run(k, () => store.upsertEntry(draft));
       try {
         const saved = await done;
@@ -146,6 +231,8 @@ export function useHabitData(onError: (message: string) => void) {
         }
         onError(errorMessage(error, "Could not save the entry."));
         return false;
+      } finally {
+        markPending(k, -1);
       }
     },
     [onError],
@@ -160,13 +247,17 @@ export function useHabitData(onError: (message: string) => void) {
         delete next[k];
         return next;
       });
+      markPending(k, 1);
       const { seq, done } = writes.current.run(k, async () => {
+        // Queue the delete first: the engine sends a photo removal only after
+        // the entry op of its day, so a removal queued earlier could be skipped
+        // while the row still names the photo, and the file would stay.
+        await store.deleteEntry(habitId, date);
         if (previous) {
           await Promise.all(
             entryPhotoPaths(previous).map((path) => store.removePhoto(path).catch(() => {})),
           );
         }
-        await store.deleteEntry(habitId, date);
       });
       try {
         await done;
@@ -177,6 +268,8 @@ export function useHabitData(onError: (message: string) => void) {
         }
         onError(errorMessage(error, "Could not delete the entry."));
         return false;
+      } finally {
+        markPending(k, -1);
       }
     },
     [onError],

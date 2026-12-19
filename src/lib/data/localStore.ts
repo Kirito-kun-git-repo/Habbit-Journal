@@ -8,6 +8,7 @@
  */
 import type { ISODate } from "@/lib/dates";
 import { exerciseKey, normalizeEntry, normalizeHabit } from "./normalize";
+import { photoPath } from "./photoPath";
 import {
   DEFAULT_SETTINGS,
   StoreError,
@@ -15,7 +16,7 @@ import {
   type Exercise,
   type Habit,
   type HabitEntry,
-  type HabitStore,
+  type RemoteStore,
   type Subtask,
 } from "./types";
 
@@ -56,9 +57,12 @@ function now() {
   return new Date().toISOString();
 }
 
-function currentUserId(): string {
+/** The signed-in user. With `asUser`, another user signed in here counts as signed out, as in supabaseStore. */
+function currentUserId(asUser?: string): string {
   const id = typeof window === "undefined" ? null : window.localStorage.getItem(SESSION_KEY);
-  if (!id) throw new StoreError("You are signed out. Sign in again to continue.");
+  if (!id || (asUser !== undefined && id !== asUser)) {
+    throw new StoreError("You are signed out. Sign in again to continue.", { status: 401 });
+  }
   return id;
 }
 
@@ -84,7 +88,7 @@ function photoTx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => ID
   );
 }
 
-function readAsDataUrl(file: File): Promise<string> {
+function readAsDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -95,7 +99,7 @@ function readAsDataUrl(file: File): Promise<string> {
 
 // --- store ------------------------------------------------------------------
 
-export const localStore: HabitStore = {
+export const localStore: RemoteStore = {
   kind: "local",
 
   async getUser() {
@@ -297,11 +301,19 @@ export const localStore: HabitStore = {
       .map(normalizeEntry);
   },
 
-  async upsertEntry(draft: EntryDraft) {
-    const userId = currentUserId();
+  async getEntry(habitId, date, asUser?: string) {
+    const userId = currentUserId(asUser);
+    const found = read().entries.find(
+      (e) => e.user_id === userId && e.habit_id === habitId && e.date === date,
+    );
+    return found ? normalizeEntry(found) : null;
+  },
+
+  async upsertEntry(draft: EntryDraft, asUser?: string) {
+    const userId = currentUserId(asUser);
     const db = read();
     if (!db.habits.some((h) => h.id === draft.habit_id && h.user_id === userId)) {
-      throw new StoreError("That habit no longer exists.");
+      throw new StoreError("That habit no longer exists.", { code: "23503" });
     }
     const existing = db.entries.find(
       (e) => e.user_id === userId && e.habit_id === draft.habit_id && e.date === draft.date,
@@ -320,8 +332,8 @@ export const localStore: HabitStore = {
     return normalizeEntry(entry);
   },
 
-  async deleteEntry(habitId, date) {
-    const userId = currentUserId();
+  async deleteEntry(habitId, date, asUser?: string) {
+    const userId = currentUserId(asUser);
     const db = read();
     db.entries = db.entries.filter(
       (e) => !(e.user_id === userId && e.habit_id === habitId && e.date === date),
@@ -336,8 +348,8 @@ export const localStore: HabitStore = {
       .sort((a, b) => a.name.localeCompare(b.name));
   },
 
-  async createExercise(name) {
-    const userId = currentUserId();
+  async createExercise(name, id?: string, asUser?: string) {
+    const userId = currentUserId(asUser);
     const db = read();
     const clean = name.trim();
     const existing = db.exercises.find(
@@ -345,7 +357,7 @@ export const localStore: HabitStore = {
     );
     if (existing) return existing;
     const exercise: Exercise = {
-      id: crypto.randomUUID(),
+      id: id ?? crypto.randomUUID(),
       user_id: userId,
       name: clean,
       created_at: now(),
@@ -372,11 +384,15 @@ export const localStore: HabitStore = {
   },
 
   async uploadPhoto(file, habitId, date) {
-    const userId = currentUserId();
-    const path = `${userId}/${habitId}/${date}-${crypto.randomUUID()}`;
+    const path = photoPath(currentUserId(), habitId, date, file.name);
+    await localStore.uploadPhotoAt(path, file, file.type);
+    return path;
+  },
+
+  async uploadPhotoAt(path, file, _contentType?: string, asUser?: string) {
+    currentUserId(asUser);
     const dataUrl = await readAsDataUrl(file);
     await photoTx("readwrite", (store) => store.put(dataUrl, path));
-    return path;
   },
 
   async uploadIcon(file, kind) {
@@ -387,7 +403,8 @@ export const localStore: HabitStore = {
     return path;
   },
 
-  async removePhoto(path) {
+  async removePhoto(path, asUser?: string) {
+    currentUserId(asUser);
     await photoTx("readwrite", (store) => store.delete(path));
   },
 
