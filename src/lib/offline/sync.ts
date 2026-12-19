@@ -320,6 +320,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
           stop = "signedOut";
           break;
         }
+        // Stopped mid-send, the error may come from the next user's session: leave the op for this user's next start.
+        if (stopped) return;
         await settle(op, kind, error);
       } finally {
         current = null;

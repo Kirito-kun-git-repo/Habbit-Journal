@@ -532,6 +532,22 @@ describe("createSyncEngine", () => {
     expect(await db.getPhoto(PHOTO)).toBeNull();
   });
 
+  it("keeps a photo whose upload fails after sign-out stopped the engine", async () => {
+    await db.putPhoto(PHOTO, new Blob(["jpeg"]), "image/jpeg");
+    await queue(upload(PHOTO), put({ draft: draft({ photo_paths: [PHOTO] }) }));
+    // The upload went out as this user, then storage refused the next user's token.
+    fake.remote.uploadPhotoAt = async () => {
+      engine.stop();
+      throw new StoreError("Photo upload failed: new row violates row-level security policy", { status: 403 });
+    };
+    await engine.syncNow();
+    expect(fired("photoFailed")).toEqual([]);
+    expect(await db.getPhoto(PHOTO)).not.toBeNull();
+    const ops = await db.listOps(USER);
+    expect(ops.map((op) => [op.type, op.status])).toEqual([["photo.upload", "queued"], ["entry.put", "queued"]]);
+    expect(ops[1]).toMatchObject({ draft: { photo_paths: [PHOTO] } });
+  });
+
   it("removes a photo only after the entry stops naming it", async () => {
     const before = fake.writeElsewhere(draft({ photo_paths: [PHOTO] }), "2026-12-18T08:00:00.000Z");
     fake.photos.set(PHOTO, new Blob(["jpeg"]));
