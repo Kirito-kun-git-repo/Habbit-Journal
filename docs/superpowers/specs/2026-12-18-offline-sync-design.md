@@ -304,6 +304,10 @@ Two desktop tabs share one outbox. The engine takes a Web Lock (`navigator.locks
   stays valid there. An online sign-out uses auth-js's default scope, `global`, and also ends the
   user's sessions on other devices. The two paths differ on purpose: a phone must be able to sign
   out with no network.
+- Each request has one deadline for the whole answer, body included (10 s for data, 60 s for an
+  upload), so a stalled body cannot hold the sync lock. A list that needs more than 10 s of
+  transfer fails too. With a snapshot the app answers from it. Right after a sign-in there is no
+  snapshot yet, so on a very slow link the first load fails until the signal improves.
 - A `photo.upload` that fails with an error the engine cannot sort ("Any other error", for example
   a 403 from a proxy or a storage code it does not know) drops the photo, as *Failures* says: the
   blob is deleted, its path leaves the entry, and the toast says "Photo could not upload". The

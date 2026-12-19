@@ -29,6 +29,7 @@ export function withTimeout(fetchImpl: typeof fetch): typeof fetch {
     // headers can arrive and the link drop before the body. An abort after the
     // body is read does nothing. The cost: a large list on a very slow link
     // fails at the deadline too, and the app answers from the phone's copy.
+    // Right after a sign-in there is no copy yet, so that first load fails.
     const timer = setTimeout(
       () => controller.abort(new DOMException("The request timed out.", "TimeoutError")),
       timeoutFor(input, init),

@@ -382,6 +382,7 @@ Logging works with no network: ticks, amounts, notes, workouts (with new exercis
 Known limits:
 
 - **Two tabs** share one outbox, but each tab knows only the change its own tab is sending. A tap in one tab can merge into a change the other tab is sending. A delete can then be lost with no toast (the server keeps the row you deleted, and it comes back on the next reload), and a newer tap can get a false conflict toast.
+- **A slow first load.** Each request has one deadline for the whole answer (10 s). Right after a sign-in the phone has no copy yet, so on a very slow link a large journal may not load until the signal improves.
 - **A photo upload that fails with an error the app cannot sort** (not the network, not an ended session, not a deleted habit; for example a 403 from a proxy) drops the photo: it leaves the phone and its entry, and the toast says *Photo could not upload*.
 
 Code: `src/lib/offline/` (`ops.ts` the outbox rules, `idb.ts` the storage, `sync.ts` the engine, `offlineStore.ts` the store the app uses). Design: `docs/superpowers/specs/2026-12-18-offline-sync-design.md`.
