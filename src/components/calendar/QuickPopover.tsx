@@ -100,7 +100,7 @@ export function QuickPopover({
       ref={panel}
       role="dialog"
       aria-label={`${habit.name}, ${formatShortDate(date)}`}
-      className="anim-rise fixed z-[45] w-[252px] max-w-[calc(100vw-16px)] rounded-md border border-line-strong bg-surface p-3 shadow-[0_6px_24px_rgba(38,35,31,0.14)]"
+      className="quiet-scroll anim-rise fixed z-[45] max-h-[calc(100dvh-16px)] w-[252px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-md border border-line-strong bg-surface p-3 shadow-[0_6px_24px_rgba(38,35,31,0.14)]"
       style={
         pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }
       }

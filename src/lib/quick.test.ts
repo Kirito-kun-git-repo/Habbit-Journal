@@ -396,6 +396,14 @@ describe("a habit with a list", () => {
     expect(draft).toMatchObject({ amount: 1, items: [{ item_id: "a", count: 1 }], completed: true });
   });
 
+  it("adds up when each tap builds on the last result", () => {
+    let day: HabitEntry | undefined;
+    for (let tap = 0; tap < 3; tap += 1) {
+      day = entry({ ...applyQuick(reading, "2026-12-22", day, [], plus("a")) });
+    }
+    expect(day).toMatchObject({ amount: 3, items: [{ item_id: "a", count: 3 }], completed: true });
+  });
+
   it("completes a weekly day at any amount", () => {
     expect(applyQuick(topics, "2026-12-22", undefined, [], plus("t"))).toMatchObject({ amount: 1, completed: true });
   });
@@ -421,5 +429,11 @@ describe("a habit with a list", () => {
     expect(describeQuick(reading, undefined, [], plus("a"), names)).toBe("Book reading · Atomic Habits · 1 chapters");
     expect(describeQuick(reading, logged, [], plus("a"), names)).toBe("Book reading · Atomic Habits · 2 chapters");
     expect(describeQuick(reading, logged, [], minus("a"), names)).toBe("Book reading · Atomic Habits · cleared");
+  });
+
+  it("says what a tap did to the part with no name", () => {
+    const logged = entry({ habit_id: "h-book", amount: 3, items: [{ item_id: "a", count: 1 }] });
+    expect(describeQuick(reading, logged, [], minus(null), names)).toBe("Book reading · No name · 1 chapters");
+    expect(describeQuick(reading, { ...logged, amount: 2 }, [], minus(null), names)).toBe("Book reading · No name · cleared");
   });
 });

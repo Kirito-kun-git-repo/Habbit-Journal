@@ -166,7 +166,7 @@ for any amount.
   then names never logged. One tap logs one. **Choose…** opens the whole list.
 - **New names.** Type one in the picker and it joins the list and is logged. This
   works offline. To add many at once, paste them under **Manage habits**, one per
-  line.
+  line. Pasting needs a connection.
 - **A name that fails.** If a new name cannot sync, the day that uses it waits.
   Tap the sync badge: **Retry** sends both, and **Discard** keeps the amount
   without the name.
@@ -415,7 +415,7 @@ Logging works with no network: ticks, amounts, notes, workouts (with new exercis
 - **Offline banner.** While the network is gone, a banner says *Offline — changes save on this phone and sync when you're back online.*
 - **Sync badge.** ☁ N in the header counts the changes waiting to sync; a spinner shows while they send; "!" means one could not sync or the session ended. Tap it for the list, Retry/Discard, and Sync now.
 - **Conflicts.** The newest edit wins per habit and day. Before it writes, the phone reads the server's row; if another device wrote it after your edit, the phone keeps that row and says so.
-- **Setup needs a connection.** Adding, renaming, recolouring, reordering, archiving or deleting habits and subtasks, renaming, finishing or deleting a name in a list, changing their icons, and renaming exercises are greyed out with *Needs a connection* until the network comes back.
+- **Setup needs a connection.** Adding, renaming, recolouring, reordering, archiving or deleting habits and subtasks, pasting names into a list, renaming, finishing or deleting a name in a list, changing their icons, and renaming exercises are greyed out with *Needs a connection* until the network comes back.
 - **Signing out** with changes waiting asks first. "Sign out anyway" keeps them on this phone for your next sign-in here; the journal copy is deleted. Online, a sign-out ends your session on every device. Offline, or when the server cannot be reached, it ends the session on this phone only: the server never hears it, so this session's refresh token stays valid there, and your other devices stay signed in.
 
 Known limits:
