@@ -353,13 +353,10 @@ function SetRow({
         type="button"
         aria-pressed={set.confirmed}
         aria-label={set.confirmed ? `Set ${n} logged` : `Log set ${n}`}
-        title={set.confirmed ? "Logged. Tap to leave it out." : "Log this set"}
+        title={set.confirmed ? "Logged. Tap ✕ to leave it out." : "Log this set"}
         onClick={() => {
-          if (set.confirmed) {
-            // Leaving a set out never stops a rest that is running.
-            onChange({ ...set, confirmed: false });
-            return;
-          }
+          // Typing already logged the row, so ✓ after it must keep the set, not
+          // turn it off. ✕ is the way to leave a set out.
           onChange(confirmSet(set));
           haptic("set");
           if (useSettings.getState().restTimer) useRestTimer.getState().start();

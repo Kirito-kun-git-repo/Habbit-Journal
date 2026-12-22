@@ -239,6 +239,8 @@ session, and one row per set: weight in kg (− / + in 2.5 kg steps), reps, ✓,
   typing into a set, confirms it. Only confirmed sets are saved. Real copied
   values would record an exercise you skipped as done. Placeholders keep the log
   honest and still show the number to beat.
+  A set with typed numbers is always logged, and ✓ never turns one off. ✕ leaves
+  a set out.
 - **No sets.** An exercise you save with no sets stays in the entry and copies to
   the next session. It reads "No sets logged" and never counts in Lifts, PRs or
   volume. Remove its last row to take it out.
