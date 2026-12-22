@@ -30,6 +30,10 @@ create trigger habit_items_touch_updated_at
 
 alter table public.habit_items enable row level security;
 
+-- Newer Supabase projects do not grant new tables by themselves, and without
+-- this every read and write fails. The policies below still limit rows to their owner.
+grant select, insert, update, delete on public.habit_items to authenticated, service_role;
+
 drop policy if exists "habit_items_select_own" on public.habit_items;
 create policy "habit_items_select_own" on public.habit_items
   for select using (auth.uid() = user_id);
