@@ -33,6 +33,9 @@ function lastDayLabel(archivedOn: ISODate): string {
   return `Last day ${formatShortDate(last)}, ${last.slice(0, 4)}`;
 }
 
+/** A module function, so it runs only when the box mounts. */
+const scrollIntoMiddle = (el: HTMLElement | null) => el?.scrollIntoView({ block: "center" });
+
 export function HabitManager({
   open,
   habits,
@@ -370,7 +373,12 @@ export function HabitManager({
             )}
 
             {confirmingId && archived.some((h) => h.id === confirmingId) && (
-              <div className="anim-rise mt-5 rounded-sm border border-[#e8cfca] bg-[#fdf3f1] px-4 py-3.5">
+              // Delete sits at the end of the sheet, so the question would open below the fold.
+              <div
+                key={confirmingId}
+                ref={scrollIntoMiddle}
+                className="anim-rise mt-5 rounded-sm border border-[#e8cfca] bg-[#fdf3f1] px-4 py-3.5"
+              >
                 <p className="text-[14.5px] text-ink">
                   Delete “{habits.find((h) => h.id === confirmingId)?.name}”? Its subtasks, entries,
                   notes, and photos go with it.
