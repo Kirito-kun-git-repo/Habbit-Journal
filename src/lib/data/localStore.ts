@@ -11,6 +11,7 @@ import { exerciseKey, normalizeEntry, normalizeHabit } from "./normalize";
 import { photoPath } from "./photoPath";
 import {
   DEFAULT_SETTINGS,
+  EXERCISE_IN_USE,
   StoreError,
   type EntryDraft,
   type Exercise,
@@ -394,6 +395,16 @@ export const localStore: RemoteStore = {
     if (clash) throw new StoreError("You already have an exercise with that name.");
     exercise.name = clean;
     exercise.updated_at = now();
+    write(db);
+  },
+
+  async deleteExercise(id) {
+    const userId = currentUserId();
+    const db = read();
+    if (db.entries.some((e) => e.user_id === userId && e.workout?.some((block) => block.exercise_id === id))) {
+      throw new StoreError(EXERCISE_IN_USE);
+    }
+    db.exercises = db.exercises.filter((e) => !(e.id === id && e.user_id === userId));
     write(db);
   },
 

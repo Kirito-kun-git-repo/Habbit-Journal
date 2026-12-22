@@ -65,6 +65,8 @@ export function Modal({
         // An open combobox closes its own list first; the next Escape gets here.
         const target = event.target as Element | null;
         if (target?.closest?.('[role="combobox"][aria-expanded="true"]')) return;
+        // So does a rename field: its Escape drops the edit.
+        if (target?.closest?.("[data-own-escape]")) return;
         event.stopPropagation();
         onClose();
         return;

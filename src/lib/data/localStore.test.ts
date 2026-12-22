@@ -186,6 +186,21 @@ describe("localStore archive", () => {
   });
 });
 
+describe("localStore exercises", () => {
+  it("deletes one that no day uses, and keeps one with logged sets", async () => {
+    const habit = await localStore.createHabit("Gym", "#e11d48");
+    const bench = await localStore.createExercise("Bench press");
+    const spare = await localStore.createExercise("Ex 01");
+    await localStore.upsertEntry({
+      habit_id: habit.id, date: "2026-12-22", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {},
+      amount: null, workout: [{ subtask_id: null, exercise_id: bench.id, sets: [{ weight: 60, reps: 5 }] }], items: [],
+    });
+    await expect(localStore.deleteExercise(bench.id)).rejects.toThrow("This exercise has logged sets, so it stays.");
+    await localStore.deleteExercise(spare.id);
+    expect((await localStore.listExercises()).map((e) => e.name)).toEqual(["Bench press"]);
+  });
+});
+
 describe("localStore lists", () => {
   it("adds a name once per habit, and lists it", async () => {
     const reading = await localStore.createHabit("Book reading", "#e11d48");

@@ -572,6 +572,60 @@ describe("a tap made during a slow refresh", () => {
   });
 });
 
+describe("exercises in Manage habits", () => {
+  const logged = (exercise_id: string) => draft("habit-gym", { workout: [{ subtask_id: null, exercise_id, sets: [{ weight: 60, reps: 5 }] }] });
+
+  it("renames and deletes on the server and in the phone's copy", async () => {
+    const exercise = await fake.remote.createExercise("Ex 01");
+    await store.listExercises();
+    await store.renameExercise(exercise.id, " Bench press ");
+    expect(fake.exercises).toMatchObject([{ name: "Bench press" }]);
+    expect((await db.getSnapshot(USER))?.exercises).toMatchObject([{ name: "Bench press" }]);
+    await store.deleteExercise(exercise.id);
+    expect(fake.exercises).toEqual([]);
+    expect((await db.getSnapshot(USER))?.exercises).toEqual([]);
+  });
+
+  it("reaches the server's row through the phone's own id", async () => {
+    const twin = await fake.remote.createExercise("Ex 01");
+    await store.listExercises();
+    await db.updateSnapshot(USER, (s) => ({ ...s, exerciseAliases: { "ex-phone": twin.id } }));
+    await store.renameExercise("ex-phone", "Bench press");
+    expect(fake.exercises).toMatchObject([{ id: twin.id, name: "Bench press" }]);
+    expect((await db.getSnapshot(USER))?.exercises).toMatchObject([{ id: twin.id, name: "Bench press" }]);
+    await store.deleteExercise("ex-phone");
+    expect(fake.exercises).toEqual([]);
+    expect((await db.getSnapshot(USER))?.exercises).toEqual([]);
+  });
+
+  it("refuses to change one that still waits to sync, or that did not sync", async () => {
+    const exercise = await store.createExercise("Bench press");
+    await expect(store.renameExercise(exercise.id, "Row")).rejects.toThrow("This name is still syncing. Try again in a moment.");
+    await expect(store.deleteExercise(exercise.id)).rejects.toThrow("This name is still syncing. Try again in a moment.");
+    const [op] = await db.listOps(USER);
+    await db.changeOps({ put: [{ ...op, status: "failed", error: "x" }] });
+    await expect(store.renameExercise(exercise.id, "Row")).rejects.toThrow("This name did not sync. Retry it from the sync badge.");
+    expect(fake.calls).not.toContain("renameExercise");
+    expect(fake.calls).not.toContain("deleteExercise");
+  });
+
+  it("keeps one that a workout waiting on this phone uses", async () => {
+    const exercise = await fake.remote.createExercise("Bench press");
+    await store.listExercises();
+    await store.upsertEntry(logged(exercise.id));
+    await expect(store.deleteExercise(exercise.id)).rejects.toThrow("This exercise has logged sets, so it stays.");
+    expect(fake.calls).not.toContain("deleteExercise");
+  });
+
+  it("refuses both offline", async () => {
+    const exercise = await fake.remote.createExercise("Bench press");
+    await store.listExercises();
+    online = false;
+    await expect(store.renameExercise(exercise.id, "Row")).rejects.toThrow("Needs a connection");
+    await expect(store.deleteExercise(exercise.id)).rejects.toThrow("Needs a connection");
+  });
+});
+
 describe("lists", () => {
   it("adds a name offline once per habit", async () => {
     online = false;
