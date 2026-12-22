@@ -40,6 +40,8 @@ type Props = {
   onActivate: (habit: Habit, date: ISODate, anchor: DOMRect) => void;
   /** The ⤢ corner button. The phone Grid leaves it out: a long-press opens the entry there. */
   showCorner?: boolean;
+  /** A compact cell shows its first photo behind the mark, not only a dot: the phone, with no Detailed grid. */
+  showPhoto?: boolean;
 };
 
 /** What a screen reader hears about the day, in the habit's own terms. */
@@ -83,6 +85,7 @@ function HabitCellBase({
   onOpen,
   onActivate,
   showCorner = true,
+  showPhoto = false,
 }: Props) {
   const color = habitColor(habit.color);
   const cell = cellState(habit, entry, subtasks);
@@ -92,6 +95,7 @@ function HabitCellBase({
   const photos = entry ? entryPhotoPaths(entry) : [];
   const hasPhoto = photos.length > 0;
   const detailed = mode === "detailed";
+  const thumb = showPhoto && !detailed && hasPhoto;
   // An amount habit ignores its subtasks, so it doesn't draw them either.
   const showSubtasks = habit.tracking !== "amount" && subtasks.length > 0 && Boolean(entry);
 
@@ -309,6 +313,36 @@ function HabitCellBase({
               />
             )}
           </>
+        ) : thumb ? (
+          // The photo stops short of the edges, so the day's fill still frames it.
+          // It takes no touches: a finger on it taps or holds the cell.
+          <span className="pointer-events-none absolute inset-[3px] overflow-hidden rounded-xs bg-sunken">
+            <EntryPhoto
+              path={photos[0]}
+              alt=""
+              lazy
+              className="h-full w-full"
+              fallback={<span className="flex h-full items-center justify-center">{dots}</span>}
+            />
+            {photos.length > 1 && (
+              // Below the week's pill on a Sunday.
+              <span
+                className={`tabular absolute right-[2px] rounded-full bg-[rgba(12,12,14,0.7)] px-[4px] text-[10px] font-medium leading-[14px] text-white ${
+                  weekResult ? "top-[19px]" : "top-[2px]"
+                }`}
+              >
+                +{photos.length - 1}
+              </span>
+            )}
+            {(cell.kind === "check" || cell.kind === "label" || hasNote) && (
+              <span className="absolute bottom-[2px] left-1/2 flex h-[20px] -translate-x-1/2 items-center gap-[3px] rounded-full bg-surface px-[4px]">
+                {(cell.kind === "check" || cell.kind === "label") && mark}
+                {hasNote && (
+                  <span className="h-[4px] w-[4px] shrink-0 rounded-full opacity-45" style={{ backgroundColor: color }} />
+                )}
+              </span>
+            )}
+          </span>
         ) : (
           <>
             <span className="relative flex items-center justify-center">{mark}</span>
