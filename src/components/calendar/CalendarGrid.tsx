@@ -16,7 +16,14 @@ import {
   weekdayShort,
   type ISODate,
 } from "@/lib/dates";
-import { dayTotal, gridWeeks, habitSubtitle, isOffDay, type DayTotal } from "@/lib/schedule";
+import {
+  dayTotal,
+  gridWeeks,
+  habitSubtitle,
+  isActiveOn,
+  isOffDay,
+  type DayTotal,
+} from "@/lib/schedule";
 import {
   DayTotalChart,
   MAX_CHART_HEIGHT,
@@ -25,7 +32,7 @@ import {
   consistencyTrend,
 } from "./DayTotalChart";
 import { useSettings } from "@/lib/store/settings";
-import { HabitCell, type GridMode } from "./HabitCell";
+import { BlankCell, HabitCell, type GridMode } from "./HabitCell";
 
 // Detailed cells need room for a thumbnail and a few lines of note; compact
 // cells only need to be comfortably clickable.
@@ -64,13 +71,28 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
 ) {
   const todayISO = today();
   const minDayCol = DAY_COL[mode];
+  // A row shows while the leftmost day on screen is active. Activity only ever
+  // ends, so if that day is not active, no day to its right is.
+  const [leftDay, setLeftDay] = useState<ISODate>(todayISO);
+  const rows = useMemo(() => habits.filter((habit) => isActiveOn(habit, leftDay)), [habits, leftDay]);
   const scroller = useDayScroller({
     apiRef,
     days,
     fallbackWidth: minDayCol,
-    onVisibleDateChange,
+    onVisibleDateChange: (date) => {
+      setLeftDay(date);
+      onVisibleDateChange(date);
+    },
     onNeedMore,
   });
+  // Compact and Detailed have different column widths, so a switch changes the
+  // leftmost day without scrolling. Send the scroll event that reports it.
+  const shownMode = useRef(mode);
+  useEffect(() => {
+    if (shownMode.current === mode) return;
+    shownMode.current = mode;
+    scroller.current?.dispatchEvent(new Event("scroll"));
+  }, [mode, scroller]);
   const chartHeight = useSettings((s) => s.chartHeight);
   const setChartHeight = useSettings((s) => s.setChartHeight);
 
@@ -100,7 +122,11 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
   const weekInfo = useMemo(() => {
     const weeks = gridWeeks(habits, days, entryMap, subtasksByHabit, todayISO);
     const subtitles: Record<string, string | null> = {};
-    for (const habit of habits) subtitles[habit.id] = habitSubtitle(habit, weeks.thisWeek[habit.id] ?? null);
+    for (const habit of habits) {
+      subtitles[habit.id] = habit.archived_on
+        ? "Archived"
+        : habitSubtitle(habit, weeks.thisWeek[habit.id] ?? null);
+    }
     return { pills: weeks.pills, subtitles };
   }, [days, habits, entryMap, subtasksByHabit, todayISO]);
 
@@ -138,7 +164,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
     };
   }, [scroller, popover, closePopover]);
 
-  const popoverHabit = popover ? habits.find((h) => h.id === popover.habitId) : undefined;
+  const popoverHabit = popover ? rows.find((h) => h.id === popover.habitId) : undefined;
 
   // --- drag the chart's top edge to resize it ------------------------------
   // Window listeners rather than pointer capture: the handle lives inside a
@@ -237,7 +263,8 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
         className="grid min-h-full min-w-full border-t border-line [--habit-col:148px] sm:[--habit-col:208px]"
         style={{
           gridTemplateColumns: `var(--habit-col) repeat(${days.length}, minmax(${minDayCol}px, 1fr))`,
-          gridTemplateRows: `auto auto repeat(${habits.length}, auto) 1fr auto`,
+          // repeat(0, …) is not valid CSS and would drop the whole line.
+          gridTemplateRows: `auto auto ${rows.length > 0 ? `repeat(${rows.length}, auto) ` : ""}1fr auto`,
           minWidth: `calc(var(--habit-col) + ${days.length * minDayCol}px)`,
         }}
         role="grid"
@@ -296,7 +323,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
         })}
 
         {/* habit rows */}
-        {habits.map((habit) => (
+        {rows.map((habit) => (
           <div key={habit.id} className="contents">
             <div
               className={`sticky left-0 z-10 flex border-b border-r border-line bg-surface px-3 sm:px-4 ${
@@ -320,23 +347,27 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
                 )}
               </span>
             </div>
-            {days.map((date) => (
-              <HabitCell
-                key={date}
-                habit={habit}
-                subtasks={subtasksByHabit[habit.id] ?? []}
-                date={date}
-                entry={entryMap[habit.id]?.[date]}
-                mode={mode}
-                isToday={date === todayISO}
-                isFuture={date > todayISO}
-                isWeekend={isWeekend(date)}
-                offDay={isOffDay(habit, date)}
-                weekResult={weekInfo.pills[habit.id]?.[date] ?? null}
-                onOpen={onOpenCell}
-                onActivate={onActivate}
-              />
-            ))}
+            {days.map((date) =>
+              isActiveOn(habit, date) ? (
+                <HabitCell
+                  key={date}
+                  habit={habit}
+                  subtasks={subtasksByHabit[habit.id] ?? []}
+                  date={date}
+                  entry={entryMap[habit.id]?.[date]}
+                  mode={mode}
+                  isToday={date === todayISO}
+                  isFuture={date > todayISO}
+                  isWeekend={isWeekend(date)}
+                  offDay={isOffDay(habit, date)}
+                  weekResult={weekInfo.pills[habit.id]?.[date] ?? null}
+                  onOpen={onOpenCell}
+                  onActivate={onActivate}
+                />
+              ) : (
+                <BlankCell key={date} habit={habit} date={date} isToday={date === todayISO} />
+              ),
+            )}
           </div>
         ))}
 

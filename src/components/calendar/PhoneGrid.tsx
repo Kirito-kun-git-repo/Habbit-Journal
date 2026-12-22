@@ -3,7 +3,7 @@
 import { forwardRef, useCallback, useMemo, useState } from "react";
 import { HabitBadge } from "@/components/habits/HabitBadge";
 import type { Habit, Subtask } from "@/lib/data";
-import { dayOfMonth, isWeekend, today, weekdayShort, type ISODate } from "@/lib/dates";
+import { dayOfMonth, isWeekend, today, weekdayShort, weekStart, type ISODate } from "@/lib/dates";
 import { PHONE_DAYS } from "@/lib/dayStrip";
 import { useDayScroller, type GridApi } from "@/lib/hooks/useDayScroller";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
@@ -13,11 +13,12 @@ import {
   formatAmount,
   gridWeeks,
   habitSubtitle,
+  isActiveOn,
   isOffDay,
   type DayTotal,
 } from "@/lib/schedule";
 import { DayTotalChart } from "./DayTotalChart";
-import { HabitCell } from "./HabitCell";
+import { BlankCell, HabitCell } from "./HabitCell";
 import { QuickSheet } from "./QuickSheet";
 
 /** A narrow habit column: picture, name and a short second line. */
@@ -59,6 +60,11 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
   apiRef,
 ) {
   const todayISO = today();
+  // As on the desktop, a row shows while the leftmost day is active. Here rows
+  // change only at rest: a change of layout in the middle of a snap could
+  // disturb it. The strip opens on this week's Monday.
+  const [restDay, setRestDay] = useState<ISODate>(() => weekStart(todayISO));
+  const rows = useMemo(() => habits.filter((habit) => isActiveOn(habit, restDay)), [habits, restDay]);
   const scroller = useDayScroller({
     apiRef,
     days,
@@ -66,6 +72,7 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
     snaps: true,
     onVisibleDateChange,
     onNeedMore,
+    onRest: setRestDay,
   });
 
   const [quick, setQuick] = useState<{ habitId: string; date: ISODate } | null>(null);
@@ -89,9 +96,11 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
     const subtitles: Record<string, string | null> = {};
     for (const habit of habits) {
       const week = weeks.thisWeek[habit.id];
-      subtitles[habit.id] = week
-        ? `${formatAmount(week.done)}/${formatAmount(week.total)}`
-        : habitSubtitle(habit, null);
+      subtitles[habit.id] = habit.archived_on
+        ? "Archived"
+        : week
+          ? `${formatAmount(week.done)}/${formatAmount(week.total)}`
+          : habitSubtitle(habit, null);
     }
     return { pills: weeks.pills, subtitles };
   }, [days, habits, entryMap, subtasksByHabit, todayISO]);
@@ -102,7 +111,7 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
     return byDate;
   }, [days, habits, entryMap, subtasksByHabit]);
 
-  const quickHabit = quick ? habits.find((h) => h.id === quick.habitId) : undefined;
+  const quickHabit = quick ? rows.find((h) => h.id === quick.habitId) : undefined;
 
   return (
     <>
@@ -170,7 +179,7 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
           })}
 
           {/* habit rows */}
-          {habits.map((habit) => (
+          {rows.map((habit) => (
             <div key={habit.id} className="contents">
               <div className="sticky left-0 z-10 flex min-w-0 items-center gap-1.5 border-b border-r border-line bg-surface px-2">
                 <HabitBadge imagePath={habit.image_path} color={habit.color} size={28} />
@@ -188,24 +197,28 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
                   )}
                 </span>
               </div>
-              {days.map((date) => (
-                <HabitCell
-                  key={date}
-                  habit={habit}
-                  subtasks={subtasksByHabit[habit.id] ?? []}
-                  date={date}
-                  entry={entryMap[habit.id]?.[date]}
-                  mode="compact"
-                  isToday={date === todayISO}
-                  isFuture={date > todayISO}
-                  isWeekend={isWeekend(date)}
-                  offDay={isOffDay(habit, date)}
-                  weekResult={weekInfo.pills[habit.id]?.[date] ?? null}
-                  onOpen={onOpenCell}
-                  onActivate={onActivate}
-                  showCorner={false}
-                />
-              ))}
+              {days.map((date) =>
+                isActiveOn(habit, date) ? (
+                  <HabitCell
+                    key={date}
+                    habit={habit}
+                    subtasks={subtasksByHabit[habit.id] ?? []}
+                    date={date}
+                    entry={entryMap[habit.id]?.[date]}
+                    mode="compact"
+                    isToday={date === todayISO}
+                    isFuture={date > todayISO}
+                    isWeekend={isWeekend(date)}
+                    offDay={isOffDay(habit, date)}
+                    weekResult={weekInfo.pills[habit.id]?.[date] ?? null}
+                    onOpen={onOpenCell}
+                    onActivate={onActivate}
+                    showCorner={false}
+                  />
+                ) : (
+                  <BlankCell key={date} habit={habit} date={date} isToday={date === todayISO} />
+                ),
+              )}
             </div>
           ))}
 
