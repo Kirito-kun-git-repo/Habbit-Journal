@@ -9,6 +9,7 @@ import { EntryDialog, type EntryTarget } from "@/components/entries/EntryDialog"
 import { RestTimerPill } from "@/components/entries/RestTimerPill";
 import { EmptyState } from "@/components/habits/EmptyState";
 import { HabitManager } from "@/components/habits/HabitManager";
+import { ItemPicker } from "@/components/items/ItemPicker";
 import { ItemsProvider, type ItemsValue } from "@/components/items/ItemsContext";
 import { JournalView } from "@/components/journal/JournalView";
 import { LiftsView } from "@/components/lifts/LiftsView";
@@ -22,7 +23,7 @@ import { useToast } from "@/components/ui/Toast";
 import { VIEWS, type ViewKey } from "@/components/ui/ViewSwitcher";
 import { TodayView } from "@/components/today/TodayView";
 import { WeeklyView } from "@/components/weekly/WeeklyView";
-import { isDemoBackend, offlineStore, store, type Habit, type SessionUser } from "@/lib/data";
+import { isDemoBackend, offlineStore, store, type Habit, type HabitItem, type SessionUser } from "@/lib/data";
 import { stepTarget } from "@/lib/dayStrip";
 import {
   addDays,
@@ -193,7 +194,10 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   // Each Undo restores the entry as it was before its own tap, so an older Undo
   // would also wipe later taps on the same day. Keep one Undo toast per day.
   const undoToasts = useRef(new Map<string, number>());
-  const { quickSave, restoreEntry, subtasksByHabit } = data;
+  const { itemsByHabit, quickSave, restoreEntry, subtasksByHabit } = data;
+  // A toast may name an item added a moment ago, after this callback was made.
+  const itemsRef = useRef(itemsByHabit);
+  itemsRef.current = itemsByHabit;
   const handleQuick = useCallback(
     async (habit: Habit, date: ISODate, change: QuickChange) => {
       // A buzz the moment a finger ticks. An amount saves after a typing pause,
@@ -201,7 +205,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
       if (change.kind !== "amount") haptic("tick");
       const { ok, previous } = await quickSave(habit, date, change);
       if (!ok) return;
-      const message = describeQuick(habit, previous, subtasksByHabit[habit.id] ?? [], change);
+      const message = describeQuick(habit, previous, subtasksByHabit[habit.id] ?? [], change, itemsRef.current[habit.id]);
       const slot = `${habit.id}:${date}`;
       const older = undoToasts.current.get(slot);
       if (older !== undefined) dismiss(older);
@@ -227,7 +231,17 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     [archiveHabit, data.habits, notify, restoreHabit],
   );
 
-  const { itemsByHabit, itemUsage, addItem, addItems, renameItem, finishItem, removeItem } = data;
+  // The picker for a quick log. The day editor shows the same search inline.
+  const [picking, setPicking] = useState<{ habit: Habit; date: ISODate } | null>(null);
+  const closePicker = useCallback(() => setPicking(null), []);
+  const choose = useCallback((habit: Habit, date: ISODate) => setPicking({ habit, date }), []);
+  const pickItem = (item: HabitItem) => {
+    if (!picking) return;
+    setPicking(null);
+    void handleQuick(picking.habit, picking.date, { kind: "item", id: item.id, delta: 1 });
+  };
+
+  const { itemUsage, addItem, addItems, renameItem, finishItem, removeItem } = data;
   const lists = useMemo<ItemsValue>(
     () => ({
       itemsByHabit,
@@ -237,9 +251,9 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
       renameItem,
       finishItem,
       removeItem: (id) => void removeItem(id),
-      choose: () => {},
+      choose,
     }),
-    [addItem, addItems, finishItem, itemUsage, itemsByHabit, removeItem, renameItem],
+    [addItem, addItems, choose, finishItem, itemUsage, itemsByHabit, removeItem, renameItem],
   );
 
   const isDayView = view === "today";
@@ -518,6 +532,10 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
             onSave={data.saveEntry}
             onDelete={data.removeEntry}
           />
+        )}
+
+        {picking && (
+          <ItemPicker habit={picking.habit} date={picking.date} onPick={pickItem} onClose={closePicker} />
         )}
 
         <HabitManager
