@@ -155,3 +155,18 @@ describe("localStore sync calls made for another user", () => {
     expect(await localStore.getEntry("habit-gym", "2026-12-18", "user-1")).toBeNull();
   });
 });
+
+describe("localStore archive", () => {
+  it("sets and clears the date, and still lists the habit", async () => {
+    const habit = await localStore.createHabit("Gym", "#e11d48");
+    expect(habit.archived_on).toBeNull();
+    await localStore.setHabitArchived(habit.id, "2026-12-22");
+    expect((await localStore.listHabits()).map((h) => h.archived_on)).toEqual(["2026-12-22"]);
+    await localStore.setHabitArchived(habit.id, null);
+    expect((await localStore.listHabits())[0].archived_on).toBeNull();
+  });
+
+  it("refuses a habit that is gone", async () => {
+    await expect(localStore.setHabitArchived("nope", "2026-12-22")).rejects.toThrow("That habit no longer exists.");
+  });
+});

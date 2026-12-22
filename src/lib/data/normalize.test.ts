@@ -49,6 +49,7 @@ describe("normalizeHabit", () => {
       tracking: "check",
       target: null,
       unit: null,
+      archived_on: null,
     });
   });
 
@@ -61,6 +62,7 @@ describe("normalizeHabit", () => {
       tracking: "amount" as const,
       target: 15,
       unit: "questions",
+      archived_on: null,
     };
     expect(normalizeHabit(dsa)).toEqual(dsa);
   });
@@ -87,6 +89,12 @@ describe("normalizeHabit", () => {
     expect(normalizeHabit({ ...oldHabit, target: 0 }).target).toBeNull();
     expect(normalizeHabit({ ...oldHabit, target: -3 }).target).toBeNull();
     expect(normalizeHabit({ ...oldHabit, unit: "   " }).unit).toBeNull();
+  });
+
+  it("keeps an archive date, and drops one it can't read", () => {
+    expect(normalizeHabit({ ...oldHabit, archived_on: "2026-12-22" }).archived_on).toBe("2026-12-22");
+    expect(normalizeHabit({ ...oldHabit, archived_on: "yesterday" }).archived_on).toBeNull();
+    expect(normalizeHabit(oldHabit).archived_on).toBeNull();
   });
 });
 

@@ -222,6 +222,8 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
     renameHabit: (id, name) => setup(() => remote.renameHabit(id, name), mapHabit(id, { name })),
     recolorHabit: (id, color) => setup(() => remote.recolorHabit(id, color), mapHabit(id, { color })),
     setHabitImage: (id, path) => setup(() => remote.setHabitImage(id, path), mapHabit(id, { image_path: path })),
+    setHabitArchived: (id, archivedOn) =>
+      setup(() => remote.setHabitArchived(id, archivedOn), mapHabit(id, { archived_on: archivedOn })),
     deleteHabit: (id) =>
       setup(
         () => remote.deleteHabit(id),

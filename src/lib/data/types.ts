@@ -21,6 +21,8 @@ export type Habit = {
   target: number | null;
   /** Label for amounts, e.g. "questions". */
   unit: string | null;
+  /** The first day the habit is no longer active; null while it is not archived. */
+  archived_on: ISODate | null;
   created_at: string;
   updated_at: string;
 };
@@ -127,6 +129,8 @@ export interface HabitStore {
   renameHabit(id: string, name: string): Promise<void>;
   recolorHabit(id: string, color: string): Promise<void>;
   setHabitImage(id: string, path: string | null): Promise<void>;
+  /** Archives from `archivedOn`, the first inactive day; null restores. Entries stay. */
+  setHabitArchived(id: string, archivedOn: ISODate | null): Promise<void>;
   deleteHabit(id: string): Promise<void>;
   reorderHabits(orderedIds: string[]): Promise<void>;
 

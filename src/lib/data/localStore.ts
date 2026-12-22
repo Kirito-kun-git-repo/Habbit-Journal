@@ -161,6 +161,7 @@ export const localStore: RemoteStore = {
       image_path: imagePath,
       position: mine.reduce((max, h) => Math.max(max, h.position), -1) + 1,
       is_active: true,
+      archived_on: null,
       ...settings,
       created_at: now(),
       updated_at: now(),
@@ -207,6 +208,16 @@ export const localStore: RemoteStore = {
     if (!habit) throw new StoreError("That habit no longer exists.");
     const { schedule, weekdays, tracking, target, unit } = settings;
     Object.assign(habit, { schedule, weekdays, tracking, target, unit, updated_at: now() });
+    write(db);
+  },
+
+  async setHabitArchived(id, archivedOn) {
+    const userId = currentUserId();
+    const db = read();
+    const habit = db.habits.find((h) => h.id === id && h.user_id === userId);
+    if (!habit) throw new StoreError("That habit no longer exists.");
+    habit.archived_on = archivedOn;
+    habit.updated_at = now();
     write(db);
   },
 
