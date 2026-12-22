@@ -100,6 +100,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
 
   const [target, setTarget] = useState<EntryTarget | null>(null);
   const [managerOpen, setManagerOpen] = useState(false);
+  const closeManager = useCallback(() => setManagerOpen(false), []);
   const [moreOpen, setMoreOpen] = useState(false);
   const closeMore = useCallback(() => setMoreOpen(false), []);
   // Phones get the tab bar, the one-row header and a Grid seven days wide.
@@ -523,7 +524,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
           open={managerOpen}
           habits={data.habits}
           subtasksByHabit={data.subtasksByHabit}
-          onClose={() => setManagerOpen(false)}
+          onClose={closeManager}
           onAdd={data.addHabit}
           onRename={data.renameHabit}
           onRecolor={data.recolorHabit}

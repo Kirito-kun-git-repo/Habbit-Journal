@@ -57,6 +57,7 @@ export function ItemListEditor({ habit }: { habit: Habit }) {
           className={`${fieldClass} quiet-scroll block resize-y`}
           rows={3}
           value={text}
+          readOnly={busy}
           placeholder="One name per line"
           aria-label={`Names to add to ${habit.name}`}
           onChange={(event) => {
@@ -118,7 +119,6 @@ function ItemRow({
                 event.preventDefault();
                 commit();
               }
-              if (event.key === "Escape") setDraft(null);
             }}
           />
         ) : (

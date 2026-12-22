@@ -578,18 +578,19 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     [addItem],
   );
 
-  /** Shows the change first, and puts back only this item if the write fails. */
+  /** Shows the change first; a failed write puts back only what this call changed, on this item. */
   const changeListItem = useCallback(
     async (id: string, change: Partial<HabitItem>, write: () => Promise<void>, fallback: string) => {
       const before = itemsRef.current.find((i) => i.id === id);
       if (!before) return;
       const put = (item: Partial<HabitItem>) =>
         setItems((current) => current.map((i) => (i.id === id ? { ...i, ...item } : i)));
+      const undo = Object.fromEntries(Object.keys(change).map((key) => [key, before[key as keyof HabitItem]]));
       put(change);
       try {
         await write();
       } catch (error) {
-        put({ name: before.name, finished_on: before.finished_on });
+        put(undo);
         onError(errorMessage(error, fallback));
       }
     },
