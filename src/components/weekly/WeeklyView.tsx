@@ -16,7 +16,7 @@ import type { EntryMap } from "@/lib/hooks/useHabitData";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { formatLongDate, today, weekDays, weekdayShort, dayOfMonth, type ISODate } from "@/lib/dates";
 import { workoutSummary } from "@/lib/workout";
-import { cellState, formatAmount, isOffDay, isWeekly, weekProgress } from "@/lib/schedule";
+import { cellState, formatAmount, isActiveOn, isOffDay, isWeekly, weekProgress } from "@/lib/schedule";
 
 // A 390 px phone: a 96 px habit column, seven day columns of about 32 px,
 // and a 42 px week column. Nothing scrolls sideways.
@@ -42,6 +42,8 @@ export function WeeklyView({
   const days = useMemo(() => weekDays(weekStartISO), [weekStartISO]);
   const todayISO = today();
   const isPhone = useIsPhone();
+  // Activity only ever ends, so a habit gone by Monday has no day in this week.
+  const rows = habits.filter((habit) => isActiveOn(habit, weekStartISO));
 
   const highlights = useMemo(() => {
     // Records compare against every loaded entry, not just this week's.
@@ -50,6 +52,7 @@ export function WeeklyView({
     for (const date of days) {
       const dayEntries: JournalEntry[] = [];
       for (const habit of habits) {
+        if (!isActiveOn(habit, date)) continue;
         const entry = entryMap[habit.id]?.[date];
         if (entry && hasContent(entry)) {
           const item = {
@@ -107,7 +110,7 @@ export function WeeklyView({
             Week
           </div>
 
-          {habits.map((habit) => {
+          {rows.map((habit) => {
             const color = habitColor(habit.color);
             const subtasks = subtasksByHabit[habit.id] ?? [];
             const weekly = isWeekly(habit);
@@ -116,6 +119,8 @@ export function WeeklyView({
             const week = weekly
               ? weekProgress(habit, weekStartISO, (date) => entryMap[habit.id]?.[date], subtasks)
               : null;
+            // The archive cut this week short before it was finished: no result.
+            const cutShort = week !== null && !week.complete && !isActiveOn(habit, days[6]);
 
             return (
               <div key={habit.id} className="contents">
@@ -132,6 +137,16 @@ export function WeeklyView({
                   </span>
                 </div>
                 {days.map((date) => {
+                  if (!isActiveOn(habit, date)) {
+                    return (
+                      <div
+                        key={date}
+                        aria-label={`${habit.name}, ${formatLongDate(date)}. Archived.`}
+                        role="img"
+                        className="h-12 border-b border-r border-line bg-page"
+                      />
+                    );
+                  }
                   const entry = entryMap[habit.id]?.[date];
                   const cell = cellState(habit, entry, subtasks);
                   const off = isOffDay(habit, date);
@@ -201,14 +216,17 @@ export function WeeklyView({
                     isPhone ? "px-0.5" : "px-2"
                   }`}
                   title={
-                    week
-                      ? week.complete
-                        ? "Week complete"
-                        : `${formatAmount(week.done)} of ${formatAmount(week.total)} this week`
-                      : undefined
+                    cutShort
+                      ? "Archived this week"
+                      : week
+                        ? week.complete
+                          ? "Week complete"
+                          : `${formatAmount(week.done)} of ${formatAmount(week.total)} this week`
+                        : undefined
                   }
                 >
-                  {week && (
+                  {cutShort && <span className="text-[13px] text-muted">–</span>}
+                  {week && !cutShort && (
                     <>
                       {isPhone && stackWeek(week) ? (
                         // "120/300" is wider than the 42 px column: done over total, like a fraction.
@@ -237,6 +255,11 @@ export function WeeklyView({
               </div>
             );
           })}
+          {rows.length === 0 && (
+            <p className="col-span-full px-4 py-6 text-center text-[14.5px] text-muted">
+              No active habits this week.
+            </p>
+          )}
         </div>
       </div>
 
