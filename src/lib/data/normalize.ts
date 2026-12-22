@@ -79,7 +79,7 @@ export function normalizeSet(raw: unknown): WorkoutSet | null {
   return { weight: kg, reps: count };
 }
 
-/** Blocks with their bad sets dropped; a block left with no sets, or no exercise, goes too. */
+/** Blocks with their bad sets dropped. One with no sets stays, as an exercise of the day; one with no exercise goes. */
 export function normalizeWorkout(raw: unknown): WorkoutBlock[] {
   if (!Array.isArray(raw)) return [];
   const blocks: WorkoutBlock[] = [];
@@ -87,10 +87,8 @@ export function normalizeWorkout(raw: unknown): WorkoutBlock[] {
     if (!item || typeof item !== "object") continue;
     const { subtask_id, exercise_id, sets } = item as Record<string, unknown>;
     if (typeof exercise_id !== "string" || !exercise_id) continue;
-    const clean = Array.isArray(sets)
-      ? sets.map(normalizeSet).filter((set): set is WorkoutSet => set !== null)
-      : [];
-    if (clean.length === 0) continue;
+    if (!Array.isArray(sets)) continue;
+    const clean = sets.map(normalizeSet).filter((set): set is WorkoutSet => set !== null);
     blocks.push({
       subtask_id: typeof subtask_id === "string" && subtask_id ? subtask_id : null,
       exercise_id,

@@ -33,6 +33,7 @@ import { NotesEditor } from "./NotesEditor";
 import { PhotoGallery, validateImage } from "./PhotoUploader";
 import { WorkoutLog } from "./WorkoutLog";
 import {
+  countLostSets,
   draftFromBlocks,
   isShownBlock,
   prefillGroups,
@@ -122,7 +123,7 @@ export function EntryDialog({
     if (!isWorkout) return { draft: [] as DraftBlock[], copiedFrom: {} as Record<string, ISODate> };
     const shown = (entry?.workout ?? []).filter((block) => isShownBlock(block, subtasks));
     return prefillGroups(
-      draftFromBlocks(shown),
+      draftFromBlocks(shown, history, target.date),
       workoutGroups(subtasks, doneSubtasks),
       history,
       target.habit.id,
@@ -130,6 +131,8 @@ export function EntryDialog({
     );
   });
   const [workout, setWorkout] = useState<DraftBlock[]>(workoutStart.draft);
+  // The draft the user was warned about: a second Save of the same one goes through.
+  const [warned, setWarned] = useState<DraftBlock[] | null>(null);
   const [copiedFrom, setCopiedFrom] = useState<Record<string, ISODate>>(workoutStart.copiedFrom);
 
   // Opened from "Log exercises ›": bring that split's block into view.
@@ -250,7 +253,20 @@ export function EntryDialog({
     releaseIfUnsaved(path);
   };
 
+  const lostSets = isWorkout ? countLostSets(workout, workoutGroups(subtasks, doneSubtasks)) : 0;
+  const saveAnyway = lostSets > 0 && warned === workout;
+
   const handleSave = async () => {
+    if (lostSets > 0 && !saveAnyway) {
+      setWarned(workout);
+      notify(
+        lostSets === 1
+          ? "1 set has no valid reps or weight, so it won't be saved. Fix the red row, or save anyway."
+          : `${lostSets} sets have no valid reps or weight, so they won't be saved. Fix the red rows, or save anyway.`,
+        "error",
+      );
+      return;
+    }
     setSaving(true);
     const trimmed = note.trim();
     const live = new Set(subtasks.map((s) => s.id));
@@ -637,7 +653,7 @@ export function EntryDialog({
             disabled={busy}
             style={{ backgroundColor: color }}
           >
-            {saving ? "Saving…" : "Save"}
+            {saving ? "Saving…" : saveAnyway ? "Save anyway" : "Save"}
           </Button>
           <Button variant="secondary" size={isPhone ? "lg" : "md"} onClick={close} disabled={saving}>
             Close

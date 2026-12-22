@@ -184,17 +184,21 @@ describe("normalizeSet", () => {
 });
 
 describe("normalizeWorkout", () => {
-  it("drops bad sets, then blocks left with no sets or no exercise", () => {
+  it("drops bad sets and blocks with no exercise, and keeps an exercise with no sets", () => {
     const raw = [
       { subtask_id: "gym-chest", exercise_id: "bench", sets: [{ weight: 60, reps: 10 }, { weight: 2000, reps: 5 }] },
       { subtask_id: "gym-chest", exercise_id: "fly", sets: [{ weight: 10, reps: 0 }] },
       { subtask_id: "gym-back", sets: [{ weight: 50, reps: 8 }] },
       { exercise_id: "pullup", sets: [{ weight: null, reps: 8 }] },
+      { subtask_id: "gym-back", exercise_id: "row", sets: [] },
+      { subtask_id: "gym-back", exercise_id: "curl" },
       "not a block",
     ];
     expect(normalizeWorkout(raw)).toEqual([
       { subtask_id: "gym-chest", exercise_id: "bench", sets: [{ weight: 60, reps: 10 }] },
+      { subtask_id: "gym-chest", exercise_id: "fly", sets: [] },
       { subtask_id: null, exercise_id: "pullup", sets: [{ weight: null, reps: 8 }] },
+      { subtask_id: "gym-back", exercise_id: "row", sets: [] },
     ]);
   });
 

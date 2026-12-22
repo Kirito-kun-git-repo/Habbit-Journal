@@ -41,8 +41,8 @@ export function exerciseHistory(entries: HabitEntry[], exerciseId: string): Sess
 }
 
 /**
- * The latest day before `before` on which this habit logged sets for this
- * split — what a new session of the split copies its exercise list from.
+ * The latest day before `before` on which this habit had exercises in this
+ * split, with sets or not — what a new session of the split copies its exercise list from.
  */
 export function lastSession(
   entries: HabitEntry[],
@@ -54,7 +54,7 @@ export function lastSession(
   for (const entry of entries) {
     if (entry.habit_id !== habitId || entry.date >= before) continue;
     if (latest && entry.date <= latest.date) continue;
-    const blocks = entry.workout.filter((b) => b.subtask_id === subtaskId && b.sets.length > 0);
+    const blocks = entry.workout.filter((b) => b.subtask_id === subtaskId);
     if (blocks.length > 0) latest = { date: entry.date, blocks };
   }
   return latest;
@@ -148,17 +148,24 @@ export function workoutSummary(
   ];
   const lines: string[] = [];
   for (const group of groups) {
-    const blocks = entry.workout.filter((b) => b.subtask_id === group.id && b.sets.length > 0);
-    if (blocks.length === 0) continue;
+    const listed = entry.workout.filter((b) => b.subtask_id === group.id);
+    if (listed.length === 0) continue;
+    const blocks = listed.filter((b) => b.sets.length > 0);
+    const count = (n: number) => `${n} ${n === 1 ? "exercise" : "exercises"}`;
+    if (blocks.length === 0) {
+      lines.push(`${group.label} · ${count(listed.length)} · no sets logged`);
+      continue;
+    }
     const volume = blocks.reduce((sum, b) => sum + sessionStats(b.sets).volume, 0);
     const records = blocks.reduce(
       (sum, b) =>
         sum + markPRs(b.sets, priorBest(allEntries, b.exercise_id, entry.date)).filter(Boolean).length,
       0,
     );
-    const parts = [group.label, `${blocks.length} ${blocks.length === 1 ? "exercise" : "exercises"}`];
+    const parts = [group.label, count(blocks.length)];
     if (volume > 0) parts.push(`${formatKg(volume)} kg`);
     if (records > 0) parts.push(`★ ${records} ${records === 1 ? "PR" : "PRs"}`);
+    if (listed.length > blocks.length) parts.push(`${listed.length - blocks.length} with no sets`);
     lines.push(parts.join(" · "));
   }
   return lines;
@@ -179,29 +186,48 @@ const emptySet = (hint: WorkoutSet | null): DraftSet => ({ weight: "", reps: "",
 /** Reads "62,5" from a comma keyboard as 62.5. */
 const toNumber = (text: string) => Number(text.trim().replace(",", "."));
 
-/** Saved blocks as the dialog opens them: every set already confirmed. */
-export function draftFromBlocks(blocks: WorkoutBlock[]): DraftBlock[] {
-  return blocks.map((block) => ({
-    key: crypto.randomUUID(),
-    subtaskId: block.subtask_id,
-    exerciseId: block.exercise_id,
-    sets: block.sets.map((set) => ({
-      weight: set.weight === null ? "" : String(set.weight),
-      reps: String(set.reps),
-      confirmed: true,
-      hint: null,
-    })),
-  }));
+/**
+ * Saved blocks as the dialog opens them: every set already confirmed. One
+ * saved with no sets opens as a newly added exercise does, with rows to fill.
+ */
+export function draftFromBlocks(blocks: WorkoutBlock[], entries: HabitEntry[] = [], date: ISODate = ""): DraftBlock[] {
+  return blocks.map((block) =>
+    block.sets.length === 0
+      ? newBlock(block.exercise_id, block.subtask_id, previousSession(entries, block.exercise_id, date))
+      : {
+          key: crypto.randomUUID(),
+          subtaskId: block.subtask_id,
+          exerciseId: block.exercise_id,
+          sets: block.sets.map((set) => ({
+            weight: set.weight === null ? "" : String(set.weight),
+            reps: String(set.reps),
+            confirmed: true,
+            hint: null,
+          })),
+        },
+  );
 }
 
-/** Last session's blocks as a fresh start: same exercises and set count, values as placeholders. */
-export function draftFromPrevious(blocks: WorkoutBlock[], subtaskId: string | null): DraftBlock[] {
-  return blocks.map((block) => ({
-    key: crypto.randomUUID(),
-    subtaskId,
-    exerciseId: block.exercise_id,
-    sets: block.sets.map((set) => emptySet(set)),
-  }));
+/**
+ * Last session's blocks as a fresh start: same exercises and set count, values
+ * as placeholders. One with no sets then takes them from its own last sets.
+ */
+export function draftFromPrevious(
+  blocks: WorkoutBlock[],
+  subtaskId: string | null,
+  entries: HabitEntry[] = [],
+  date: ISODate = "",
+): DraftBlock[] {
+  return blocks.map((block) =>
+    block.sets.length === 0
+      ? newBlock(block.exercise_id, subtaskId, previousSession(entries, block.exercise_id, date))
+      : {
+          key: crypto.randomUUID(),
+          subtaskId,
+          exerciseId: block.exercise_id,
+          sets: block.sets.map((set) => emptySet(set)),
+        },
+  );
 }
 
 /** A newly added exercise: one hinted row per set of its last session, or one empty row. */
@@ -270,16 +296,21 @@ export function draftSetValue(set: DraftSet): WorkoutSet | null {
   });
 }
 
-/** Confirmed, valid sets only; an exercise left with none is dropped. */
+/** Every exercise, with its confirmed, valid sets only. One left with none keeps its place in the list. */
 export function blocksFromDraft(draft: DraftBlock[]): WorkoutBlock[] {
-  return draft.flatMap((block) => {
-    const sets = block.sets
-      .map((set) => draftSetValue(set))
-      .filter((set): set is WorkoutSet => set !== null);
-    return sets.length > 0
-      ? [{ subtask_id: block.subtaskId, exercise_id: block.exerciseId, sets }]
-      : [];
-  });
+  return draft.map((block) => ({
+    subtask_id: block.subtaskId,
+    exercise_id: block.exerciseId,
+    sets: block.sets.map((set) => draftSetValue(set)).filter((set): set is WorkoutSet => set !== null),
+  }));
+}
+
+/** Rows the user logged that a save would drop, such as a weight with no reps, in the groups shown. */
+export function countLostSets(draft: DraftBlock[], groups: (string | null)[]): number {
+  return draft
+    .filter((block) => groups.includes(block.subtaskId))
+    .flatMap((block) => block.sets)
+    .filter((set) => set.confirmed && draftSetValue(set) === null).length;
 }
 
 /** The groups the log shows: ticked splits in the habit's order, or one group for a habit without splits. */
@@ -312,7 +343,7 @@ export function prefillGroups(
     if (next.some((block) => block.subtaskId === group)) continue;
     const last = lastSession(entries, habitId, group, date);
     if (!last) continue;
-    next = [...next, ...draftFromPrevious(last.blocks, group)];
+    next = [...next, ...draftFromPrevious(last.blocks, group, entries, date)];
     copiedFrom[group ?? "day"] = last.date;
   }
   return { draft: next, copiedFrom };

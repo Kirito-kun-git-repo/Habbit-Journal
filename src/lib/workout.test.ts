@@ -112,9 +112,9 @@ describe("lastSession", () => {
     expect(lastSession(ENTRIES, GYM, CHEST, "2026-12-07")).toBeNull();
   });
 
-  it("ignores blocks with no sets", () => {
+  it("copies a day whose exercises have no sets: the list is what it copies", () => {
     const withEmpty = [...ENTRIES, entry(GYM, "2026-12-16", [block(CHEST, BENCH, [])])];
-    expect(lastSession(withEmpty, GYM, CHEST, "2026-12-17")?.date).toBe("2026-12-14");
+    expect(lastSession(withEmpty, GYM, CHEST, "2026-12-17")?.date).toBe("2026-12-16");
   });
 
   it("never mixes habits", () => {
@@ -255,6 +255,13 @@ describe("workoutSummary", () => {
 
   it("calls a habit without splits Workout and drops a zero volume", () => {
     expect(workoutSummary(ENTRIES[3], [], ENTRIES)).toEqual(["Workout · 1 exercise · ★ 1 PR"]);
+  });
+
+  it("names exercises with no sets, and never counts them as done", () => {
+    const planned = entry(GYM, "2026-12-17", [block(CHEST, BENCH, []), block(CHEST, PUSHUP, [])]);
+    expect(workoutSummary(planned, SPLITS, ENTRIES)).toEqual(["Chest · 2 exercises · no sets logged"]);
+    const mixed = entry(GYM, "2026-12-17", [block(CHEST, BENCH, [s(60, 5)]), block(CHEST, PUSHUP, [])]);
+    expect(workoutSummary(mixed, SPLITS, ENTRIES)).toEqual(["Chest · 1 exercise · 300 kg · 1 with no sets"]);
   });
 
   it("is empty for an entry with no workout", () => {
