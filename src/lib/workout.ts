@@ -240,7 +240,7 @@ export function newBlock(exerciseId: string, subtaskId: string | null, previous:
   };
 }
 
-/** ✓ on a row: log it, filling each empty field with last time's value. */
+/** ✓ on a row: log it, filling each empty field with last time's value. A row already logged stays as it is. */
 export function confirmSet(set: DraftSet): DraftSet {
   const { hint } = set;
   return {

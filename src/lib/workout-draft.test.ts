@@ -126,6 +126,15 @@ describe("editing sets", () => {
     expect(editSet(hinted(s(60, 10)), "reps", "8")).toEqual(typed("60", "8"));
   });
 
+  it("keeps a typed set when ✓ follows, however often", () => {
+    const row = editSet(editSet(hinted(s(60, 10)), "weight", "65"), "reps", "8");
+    expect(confirmSet(confirmSet(row))).toEqual(row);
+    expect(draftSetValue(confirmSet(row))).toEqual(s(65, 8));
+    // A weight cleared for a bodyweight set stays clear too.
+    const bodyweight = editSet(row, "weight", "");
+    expect(draftSetValue(confirmSet(bodyweight))).toEqual(s(null, 8));
+  });
+
   it("keeps a cleared weight clear, which makes it a bodyweight set", () => {
     const cleared = editSet(typed("60", "8", s(60, 10)), "weight", "");
     expect(cleared).toEqual(typed("", "8"));
