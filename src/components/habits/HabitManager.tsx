@@ -263,6 +263,7 @@ export function HabitManager({
                           label={`Archive ${habit.name}`}
                           onClick={() => {
                             if (expanded) setExpandedId(null);
+                            if (confirmingId === habit.id) setConfirmingId(null);
                             onArchive(habit.id);
                           }}
                         >
@@ -368,7 +369,7 @@ export function HabitManager({
               </section>
             )}
 
-            {confirmingId && (
+            {confirmingId && archived.some((h) => h.id === confirmingId) && (
               <div className="anim-rise mt-5 rounded-sm border border-[#e8cfca] bg-[#fdf3f1] px-4 py-3.5">
                 <p className="text-[14.5px] text-ink">
                   Delete “{habits.find((h) => h.id === confirmingId)?.name}”? Its subtasks, entries,
