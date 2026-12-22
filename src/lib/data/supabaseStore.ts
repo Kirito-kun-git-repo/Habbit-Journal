@@ -183,10 +183,10 @@ export const supabaseStore: RemoteStore = {
   },
 
   async updateHabitSettings(id, settings) {
-    const { schedule, weekdays, tracking, target, unit } = settings;
+    const { schedule, weekdays, tracking, target, unit, has_list } = settings;
     const { error, status } = await supabaseClient()
       .from("habits")
-      .update({ schedule, weekdays, tracking, target, unit })
+      .update({ schedule, weekdays, tracking, target, unit, has_list })
       .eq("id", id);
     if (error) fail("Could not save the habit settings", error, status);
   },

@@ -103,6 +103,7 @@ describe("localStore for the sync engine", () => {
     subtask_photos: {},
     amount: null,
     workout: [],
+    items: [],
   };
 
   it("reads one entry, or null", async () => {
@@ -136,7 +137,7 @@ describe("localStore for the sync engine", () => {
 });
 
 describe("localStore sync calls made for another user", () => {
-  const DRAFT = { habit_id: "habit-gym", date: "2026-12-18", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, amount: null, workout: [] };
+  const DRAFT = { habit_id: "habit-gym", date: "2026-12-18", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, amount: null, workout: [], items: [] };
 
   // user-1 is signed in. The calls come from user-2's outbox.
   it.each([

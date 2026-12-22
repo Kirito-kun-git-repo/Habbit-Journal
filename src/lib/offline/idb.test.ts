@@ -23,7 +23,7 @@ function tick(userId: string, key: string): Op {
   return {
     type: "entry.put",
     key,
-    draft: { habit_id: key, date: "2026-12-18", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, amount: null, workout: [] },
+    draft: { habit_id: key, date: "2026-12-18", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, amount: null, workout: [], items: [] },
     editedAt: "2026-12-18T09:00:00.000Z",
     baseStamp: null,
     userId,

@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { HabitSettings } from "./data/types";
 import { cleanSettings, settingsProblem, targetLabel } from "./schedule";
 
-const DAILY_TICK: HabitSettings = { schedule: "daily", weekdays: [], tracking: "check", target: null, unit: null };
-const READ: HabitSettings = { schedule: "daily", weekdays: [], tracking: "amount", target: 20, unit: "pages" };
-const SWIM: HabitSettings = { schedule: "weekdays", weekdays: [0, 2, 4], tracking: "check", target: null, unit: null };
-const DSA: HabitSettings = { schedule: "weekly", weekdays: [], tracking: "amount", target: 15, unit: "questions" };
-const GYM: HabitSettings = { schedule: "weekly", weekdays: [], tracking: "workout", target: null, unit: null };
-const STRETCH: HabitSettings = { schedule: "weekly", weekdays: [], tracking: "check", target: 3, unit: null };
+const DAILY_TICK: HabitSettings = { schedule: "daily", weekdays: [], tracking: "check", target: null, unit: null, has_list: false };
+const READ: HabitSettings = { schedule: "daily", weekdays: [], tracking: "amount", target: 20, unit: "pages", has_list: false };
+const SWIM: HabitSettings = { schedule: "weekdays", weekdays: [0, 2, 4], tracking: "check", target: null, unit: null, has_list: false };
+const DSA: HabitSettings = { schedule: "weekly", weekdays: [], tracking: "amount", target: 15, unit: "questions", has_list: false };
+const GYM: HabitSettings = { schedule: "weekly", weekdays: [], tracking: "workout", target: null, unit: null, has_list: false };
+const STRETCH: HabitSettings = { schedule: "weekly", weekdays: [], tracking: "check", target: 3, unit: null, has_list: false };
 
 describe("targetLabel", () => {
   it("labels the target by what it counts", () => {
@@ -79,7 +79,12 @@ describe("cleanSettings", () => {
     expect(cleanSettings({ ...STRETCH, unit: "sessions" }, false).unit).toBeNull();
   });
 
-  it("returns the five settings and nothing else", () => {
+  it("keeps the list only for an amount", () => {
+    expect(cleanSettings({ ...READ, has_list: true }, false).has_list).toBe(true);
+    expect(cleanSettings({ ...DAILY_TICK, has_list: true }, false).has_list).toBe(false);
+  });
+
+  it("returns the settings and nothing else", () => {
     expect(cleanSettings(DSA, false)).toEqual(DSA);
   });
 });

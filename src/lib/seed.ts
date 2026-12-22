@@ -14,11 +14,11 @@ const HABITS = ["Gym", "Read", "DSA", "Swim", "Drink water", "Meditation", "Slee
 // One habit per schedule and tracking type. Anything not listed is a daily tick.
 const SETTINGS: Record<string, HabitSettings> = {
   // Four splits, each once a week, on whichever day suits.
-  Gym: { schedule: "weekly", weekdays: [], tracking: "workout", target: null, unit: null },
-  Read: { schedule: "daily", weekdays: [], tracking: "amount", target: 20, unit: "pages" },
+  Gym: { schedule: "weekly", weekdays: [], tracking: "workout", target: null, unit: null, has_list: false },
+  Read: { schedule: "daily", weekdays: [], tracking: "amount", target: 20, unit: "pages", has_list: false },
   // A weekly total, done on whichever days suit.
-  DSA: { schedule: "weekly", weekdays: [], tracking: "amount", target: 15, unit: "questions" },
-  Swim: { schedule: "weekdays", weekdays: [0, 2, 4], tracking: "check", target: null, unit: null },
+  DSA: { schedule: "weekly", weekdays: [], tracking: "amount", target: 15, unit: "questions", has_list: false },
+  Swim: { schedule: "weekdays", weekdays: [0, 2, 4], tracking: "check", target: null, unit: null, has_list: false },
 };
 
 const SUBTASKS: Record<string, string[]> = {
@@ -220,6 +220,7 @@ export async function seedDemoData(days = 38) {
         subtask_photos: {},
         amount,
         workout: [],
+        items: [],
       });
     }
   }

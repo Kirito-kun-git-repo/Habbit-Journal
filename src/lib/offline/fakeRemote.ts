@@ -95,6 +95,7 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
         tracking: "check",
         target: null,
         unit: null,
+        has_list: false,
         created_at: at,
         updated_at: at,
       };

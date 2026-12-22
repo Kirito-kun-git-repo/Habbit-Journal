@@ -166,7 +166,7 @@ export function rewriteExerciseId(queue: StoredOp[], from: string, to: string): 
   return changed;
 }
 
-const CONTENT = ["completed", "completed_subtasks", "note", "photo_paths", "subtask_photos", "amount", "workout"] as const;
+const CONTENT = ["completed", "completed_subtasks", "note", "photo_paths", "subtask_photos", "amount", "workout", "items"] as const;
 
 /** JSON with object keys sorted, so two equal objects always print the same. */
 function stable(value: unknown): string {

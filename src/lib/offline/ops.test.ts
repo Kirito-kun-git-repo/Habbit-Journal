@@ -36,6 +36,7 @@ function draft(change: Partial<EntryDraft> = {}): EntryDraft {
     subtask_photos: {},
     amount: null,
     workout: [],
+    items: [],
     ...change,
   };
 }
@@ -275,5 +276,13 @@ describe("orphanedPhotos", () => {
   it("names the photos only the dropped edit used", () => {
     const edit = draft({ photo_paths: ["A", "B"], subtask_photos: { s1: "C" } });
     expect(orphanedPhotos(edit, row("S2", { photo_paths: ["B"] }), row("S1", { subtask_photos: { s1: "C" } }))).toEqual(["A"]);
+  });
+});
+
+describe("sameContent with items", () => {
+  it("sees another book with the same amount as a change", () => {
+    const server = row("2026-12-18T10:00:00.000Z", { amount: 1, items: [{ item_id: "a", count: 1 }] });
+    expect(sameContent(server, draft({ amount: 1, items: [{ item_id: "a", count: 1 }] }))).toBe(true);
+    expect(sameContent(server, draft({ amount: 1, items: [{ item_id: "b", count: 1 }] }))).toBe(false);
   });
 });

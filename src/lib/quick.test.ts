@@ -40,6 +40,7 @@ function entry(overrides: Partial<HabitEntry> = {}): HabitEntry {
     subtask_photos: {},
     amount: null,
     workout: [],
+    items: [],
     created_at: STAMP,
     updated_at: STAMP,
     ...overrides,
@@ -94,6 +95,7 @@ describe("emptyDraft", () => {
       subtask_photos: {},
       amount: null,
       workout: [],
+      items: [],
     });
   });
 });
@@ -116,6 +118,7 @@ describe("draftFromEntry", () => {
       subtask_photos: {},
       amount: null,
       workout: [],
+      items: [],
     });
     expect(draft).not.toHaveProperty("id");
     expect(draft).not.toHaveProperty("user_id");
@@ -285,6 +288,7 @@ describe("applyQuick", () => {
       completed: false,
       note: "Felt good",
       workout: [],
+      items: [],
     });
     // Ticking it again never touches the blocks.
     const again = entry({ habit_id: "h-solo", date: "2026-12-14", completed: false, workout: [pushups] });

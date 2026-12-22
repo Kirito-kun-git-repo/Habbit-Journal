@@ -40,6 +40,7 @@ function draft(habitId: string, change: Partial<EntryDraft> = {}): EntryDraft {
     subtask_photos: {},
     amount: null,
     workout: [],
+    items: [],
     ...change,
   };
 }

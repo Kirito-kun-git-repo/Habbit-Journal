@@ -26,6 +26,7 @@ function draft(change: Partial<EntryDraft> = {}): EntryDraft {
     subtask_photos: {},
     amount: null,
     workout: [],
+    items: [],
     ...change,
   };
 }

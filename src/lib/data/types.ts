@@ -21,13 +21,15 @@ export type Habit = {
   target: number | null;
   /** Label for amounts, e.g. "questions". */
   unit: string | null;
+  /** An amount habit whose days name what was counted: books, topics. */
+  has_list: boolean;
   /** The first day the habit is no longer active; null while it is not archived. */
   archived_on: ISODate | null;
   created_at: string;
   updated_at: string;
 };
 
-export type HabitSettings = Pick<Habit, "schedule" | "weekdays" | "tracking" | "target" | "unit">;
+export type HabitSettings = Pick<Habit, "schedule" | "weekdays" | "tracking" | "target" | "unit" | "has_list">;
 
 /** How every habit behaved before schedules existed: due daily, one tick. */
 export const DEFAULT_SETTINGS: HabitSettings = {
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: HabitSettings = {
   tracking: "check",
   target: null,
   unit: null,
+  has_list: false,
 };
 
 export type Subtask = {
@@ -50,6 +53,21 @@ export type Subtask = {
 };
 
 export type Exercise = { id: string; user_id: string; name: string; created_at: string; updated_at: string };
+
+/** One book or topic in a habit's list. */
+export type HabitItem = {
+  id: string;
+  habit_id: string;
+  user_id: string;
+  name: string;
+  /** The day it was finished; null while it is open. */
+  finished_on: ISODate | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** What one day logged against one item, e.g. 2 chapters of a book. */
+export type EntryItem = { item_id: string; count: number };
 
 /** kg; null = bodyweight. */
 export type WorkoutSet = { weight: number | null; reps: number };
@@ -79,6 +97,8 @@ export type HabitEntry = {
   amount: number | null;
   /** Exercise blocks for a workout habit; [] for every other habit. */
   workout: WorkoutBlock[];
+  /** What the amount was made of, for a habit with a list; [] for every other habit. */
+  items: EntryItem[];
   created_at: string;
   updated_at: string;
 };
@@ -93,6 +113,7 @@ export type EntryDraft = {
   subtask_photos: SubtaskPhotos;
   amount: number | null;
   workout: WorkoutBlock[];
+  items: EntryItem[];
 };
 
 export type SessionUser = { id: string; email: string | null };
@@ -124,7 +145,7 @@ export interface HabitStore {
     imagePath?: string | null,
     settings?: HabitSettings,
   ): Promise<Habit>;
-  /** Schedule, tracking, target and unit, saved together. History is re-scored, not rewritten. */
+  /** Schedule, tracking, target, unit and list, saved together. History is re-scored, not rewritten. */
   updateHabitSettings(id: string, settings: HabitSettings): Promise<void>;
   renameHabit(id: string, name: string): Promise<void>;
   recolorHabit(id: string, color: string): Promise<void>;

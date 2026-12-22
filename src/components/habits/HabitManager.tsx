@@ -612,6 +612,7 @@ function settingsOf(habit: Habit): HabitSettings {
     tracking: habit.tracking,
     target: habit.target,
     unit: habit.unit,
+    has_list: habit.has_list,
   };
 }
 

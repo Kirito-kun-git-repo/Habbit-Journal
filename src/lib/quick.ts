@@ -19,6 +19,7 @@ export function emptyDraft(habitId: string, date: ISODate): EntryDraft {
     subtask_photos: {},
     amount: null,
     workout: [],
+    items: [],
   };
 }
 
@@ -34,6 +35,7 @@ export function draftFromEntry(entry: HabitEntry): EntryDraft {
     subtask_photos: { ...entry.subtask_photos },
     amount: entry.amount,
     workout: entry.workout,
+    items: entry.items,
   };
 }
 

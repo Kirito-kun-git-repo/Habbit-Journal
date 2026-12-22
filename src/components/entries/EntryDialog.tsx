@@ -250,6 +250,7 @@ export function EntryDialog({
       subtask_photos: keptSubtaskPhotos,
       amount: savedAmount,
       workout: savedWorkout,
+      items: entry?.items ?? [],
     });
     setSaving(false);
     if (!ok) return;

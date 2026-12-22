@@ -17,6 +17,7 @@ function put(change: Partial<EntryDraft>): StoredOp & EntryPutOp {
     subtask_photos: {},
     amount: null,
     workout: [],
+    items: [],
     ...change,
   };
   return { ...base, type: "entry.put", key: entryKey("habit-gym", "2026-12-18"), draft, editedAt: "x", baseStamp: null };
