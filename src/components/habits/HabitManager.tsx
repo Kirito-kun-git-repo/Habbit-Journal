@@ -3,19 +3,35 @@
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
-import { ArrowDownIcon, ArrowUpIcon, CloseIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
+import {
+  ArchiveIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  PlusIcon,
+  TrashIcon,
+} from "@/components/ui/icons";
 import { DEFAULT_SETTINGS, type Habit, type HabitSettings, type Subtask } from "@/lib/data";
 import { habitColor, nextColorForPosition } from "@/lib/colors";
+import { addDays, formatShortDate, type ISODate } from "@/lib/dates";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { useOnline } from "@/lib/hooks/useOnline";
 import { SHEET_BODY_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { cleanSettings, formatAmount, settingsProblem, weekdaysLabel } from "@/lib/schedule";
 import { ColorPicker } from "./ColorPicker";
+import { HabitBadge } from "./HabitBadge";
 import { ImagePicker } from "./ImagePicker";
 import { ScheduleEditor } from "./ScheduleEditor";
 
 const inputClass =
   "w-full rounded-sm border border-line-strong bg-surface px-3 py-2 text-[15px] text-ink placeholder:text-muted/70 transition-colors duration-150 focus:border-accent";
+
+/** "Last day Dec 21, 2026": the day before the first inactive one. */
+function lastDayLabel(archivedOn: ISODate): string {
+  const last = addDays(archivedOn, -1);
+  return `Last day ${formatShortDate(last)}, ${last.slice(0, 4)}`;
+}
 
 export function HabitManager({
   open,
@@ -27,6 +43,8 @@ export function HabitManager({
   onRecolor,
   onUpdateSettings,
   onSetHabitImage,
+  onArchive,
+  onRestore,
   onDelete,
   onMove,
   onAddSubtask,
@@ -43,6 +61,8 @@ export function HabitManager({
   onRecolor: (id: string, color: string) => void;
   onUpdateSettings: (id: string, settings: HabitSettings) => void;
   onSetHabitImage: (id: string, path: string | null) => void;
+  onArchive: (id: string) => void;
+  onRestore: (id: string) => void;
   onDelete: (id: string) => void;
   onMove: (id: string, direction: -1 | 1) => void;
   onAddSubtask: (habitId: string, name: string, imagePath: string | null) => void;
@@ -61,8 +81,12 @@ export function HabitManager({
   const [draftName, setDraftName] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
 
   if (!open) return null;
+
+  const active = habits.filter((h) => !h.archived_on);
+  const archived = habits.filter((h) => h.archived_on);
 
   // A new habit has no subtasks yet, so its settings are checked without them.
   const newProblem = settingsProblem(newSettings, false);
@@ -173,7 +197,7 @@ export function HabitManager({
             </form>
 
             <ul className="mt-5 divide-y divide-line border-y border-line">
-              {habits.map((habit, index) => {
+              {active.map((habit, index) => {
                 const color = habitColor(habit.color);
                 const subtasks = subtasksByHabit[habit.id] ?? [];
                 const expanded = expandedId === habit.id;
@@ -230,17 +254,19 @@ export function HabitManager({
                         </IconButton>
                         <IconButton
                           label={`Move ${habit.name} down`}
-                          disabled={index === habits.length - 1}
+                          disabled={index === active.length - 1}
                           onClick={() => onMove(habit.id, 1)}
                         >
                           <ArrowDownIcon className="h-[16px] w-[16px]" />
                         </IconButton>
                         <IconButton
-                          label={`Delete ${habit.name}`}
-                          danger
-                          onClick={() => setConfirmingId(habit.id)}
+                          label={`Archive ${habit.name}`}
+                          onClick={() => {
+                            if (expanded) setExpandedId(null);
+                            onArchive(habit.id);
+                          }}
                         >
-                          <TrashIcon className="h-[16px] w-[16px]" />
+                          <ArchiveIcon className="h-[16px] w-[16px]" />
                         </IconButton>
                       </div>
                     </div>
@@ -287,10 +313,59 @@ export function HabitManager({
               })}
             </ul>
 
-            {habits.length === 0 && (
+            {active.length === 0 && (
               <p className="mt-5 text-[14.5px] text-muted">
-                No habits yet. Add your first one above.
+                {archived.length === 0
+                  ? "No habits yet. Add your first one above."
+                  : "No active habits. Add one above, or restore one below."}
               </p>
+            )}
+
+            {archived.length > 0 && (
+              <section className="mt-6">
+                <button
+                  type="button"
+                  aria-expanded={showArchived}
+                  onClick={() => setShowArchived((value) => !value)}
+                  className="flex items-center gap-1 text-[12.5px] font-semibold uppercase tracking-[0.08em] text-muted transition-colors duration-150 hover:text-ink max-md:min-h-11"
+                >
+                  Archived ({archived.length})
+                  <ChevronRightIcon
+                    className={`h-[14px] w-[14px] transition-transform duration-150 ${showArchived ? "rotate-90" : ""}`}
+                  />
+                </button>
+                {showArchived && (
+                  <ul className="mt-2 divide-y divide-line border-y border-line">
+                    {archived.map((habit) => (
+                      <li key={habit.id} className="flex items-center gap-2.5 py-2.5">
+                        <HabitBadge imagePath={habit.image_path} color={habit.color} size={32} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[15px] text-ink">{habit.name}</span>
+                          <span className="block text-[13px] text-muted">{lastDayLabel(habit.archived_on!)}</span>
+                        </span>
+                        <Button
+                          size={isPhone ? "lg" : "sm"}
+                          aria-label={`Restore ${habit.name}`}
+                          onClick={() => {
+                            // A delete still waiting for its answer must not outlive the restore.
+                            if (confirmingId === habit.id) setConfirmingId(null);
+                            onRestore(habit.id);
+                          }}
+                        >
+                          Restore
+                        </Button>
+                        <IconButton
+                          label={`Delete ${habit.name}`}
+                          danger
+                          onClick={() => setConfirmingId(habit.id)}
+                        >
+                          <TrashIcon className="h-[16px] w-[16px]" />
+                        </IconButton>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             )}
 
             {confirmingId && (
