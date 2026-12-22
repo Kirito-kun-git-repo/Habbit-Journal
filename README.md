@@ -33,7 +33,7 @@ A day with no due habits draws no bar.
 
 A line **rides along the tops of the bars**, lifted a few pixels clear so it
 reads as sitting on them rather than cutting through, with a dot at each day.
-An arrow at the top of the label column gives the direction — the last 7 days
+An arrow at the top of the label column gives the direction — the last 7 days with something due
 against the 7 before. Direction only: the bars already say how much by.
 
 **Drag the chart's top edge** to resize it, 96px to 460px; the height is

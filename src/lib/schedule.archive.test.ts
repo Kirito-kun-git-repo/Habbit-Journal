@@ -4,6 +4,7 @@ import { addDays, dateRange, monthDays, type ISODate } from "./dates";
 import {
   archiveDate,
   dayTotal,
+  dueFractions,
   gridWeeks,
   isActiveOn,
   isDue,
@@ -61,6 +62,24 @@ describe("an archived habit's days", () => {
     const habits = [meditate, archived(read, "2026-12-22")];
     expect(dayTotal(habits, "2026-12-21", {}, {}).due).toBe(2);
     expect(dayTotal(habits, "2026-12-22", {}, {}).due).toBe(1);
+  });
+});
+
+describe("dueFractions", () => {
+  const days = dateRange("2026-12-01", "2026-12-10");
+  const totalsFor = (habit: Habit, ...dates: ISODate[]) => {
+    const entryMap = { meditate: Object.fromEntries(done("meditate", ...dates).map((e) => [e.date, e])) };
+    return Object.fromEntries(days.map((date) => [date, dayTotal([habit], date, entryMap, {})]));
+  };
+
+  it("gives only the active days of an archived habit (Dec 1–7, all 1)", () => {
+    const totals = totalsFor(archived(meditate, "2026-12-08"), ...dateRange("2026-12-01", "2026-12-07"));
+    expect(dueFractions(days, totals, "2026-12-10")).toEqual([1, 1, 1, 1, 1, 1, 1]);
+  });
+
+  it("keeps a missed due day as 0, and leaves out a future day", () => {
+    const totals = totalsFor(meditate, "2026-12-01", "2026-12-03", "2026-12-04");
+    expect(dueFractions(days, totals, "2026-12-03")).toEqual([1, 0, 1]);
   });
 });
 

@@ -279,6 +279,11 @@ export function dayTotal(
   return { fraction: sum / due.length, done, due: due.length, segments };
 }
 
+/** The fraction of each day up to today that had something due, in the order of `days`. */
+export function dueFractions(days: ISODate[], totals: Record<ISODate, DayTotal>, todayISO: ISODate): number[] {
+  return days.filter((date) => date <= todayISO && (totals[date]?.due ?? 0) > 0).map((date) => totals[date].fraction);
+}
+
 /**
  * A habit's month as a 0–100 integer.
  *

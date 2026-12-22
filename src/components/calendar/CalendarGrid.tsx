@@ -18,6 +18,7 @@ import {
 } from "@/lib/dates";
 import {
   dayTotal,
+  dueFractions,
   gridWeeks,
   habitSubtitle,
   isActiveOn,
@@ -131,7 +132,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
   }, [days, habits, entryMap, subtasksByHabit, todayISO]);
 
   const trend = useMemo(
-    () => consistencyTrend(days.filter((d) => d <= todayISO).map((d) => dayTotals[d]?.fraction ?? 0)),
+    () => consistencyTrend(dueFractions(days, dayTotals, todayISO)),
     [days, dayTotals, todayISO],
   );
 
