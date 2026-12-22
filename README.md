@@ -201,10 +201,18 @@ view.
   change an amount. In this tab, ‹ › step one day.
 - In the **grid**, a tap on a past or today cell ticks a plain habit straight
   away. A habit with subtasks, an amount or a workout opens a small popover at
-  the cell. A tap on a future cell still opens the entry, so a stray tap can't
-  mark tomorrow done.
+  the cell.
+- A day that hasn't come yet can't be ticked or opened, in any view, and the
+  Today tab stops at today. An entry already on a future day opens only to be
+  deleted.
+- The day changes at midnight. When you come back to an app left open
+  overnight, Today and Weekly go to the new day.
 - The ⤢ corner button opens the full entry. It shows on hover in Compact mode
   and always in Detailed mode. On touch, a 500 ms long-press does the same.
+- In the **grid**, drag a filled cell along its row to move the entry, photos
+  included, to an empty day up to today. On touch, hold the cell for 500 ms,
+  then drag. The toast has **Undo**. If another device filled that day first,
+  the entry goes back to the day it came from.
 - Every quick change raises a toast with **Undo** for 5 seconds. A habit has one
   live Undo toast per habit and day. It restores the entry as it was before the
   latest quick change.

@@ -16,6 +16,7 @@ import { habitColor } from "@/lib/colors";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { formatLongDate, today, weekDays, weekdayShort, dayOfMonth, type ISODate } from "@/lib/dates";
+import { canLogOn } from "@/lib/moves";
 import { workoutSummary } from "@/lib/workout";
 import { cellState, formatAmount, isActiveOn, isOffDay, isWeekly, weekProgress } from "@/lib/schedule";
 
@@ -151,13 +152,17 @@ export function WeeklyView({
                   }
                   const entry = entryMap[habit.id]?.[date];
                   const cell = cellState(habit, entry, subtasks);
+                  // Nothing can be logged on a day that hasn't come.
+                  const locked = !entry && !canLogOn(date, todayISO);
                   const off = isOffDay(habit, date);
                   const pct = Math.round(cell.fraction * 100);
                   const logged =
                     cell.label && habit.tracking === "amount"
                       ? [cell.label, habit.unit].filter(Boolean).join(" ")
                       : cell.label;
-                  const state = logged
+                  const state = locked
+                    ? "Not yet"
+                    : logged
                     ? `${logged} logged`
                     : cell.complete
                       ? "Completed"
@@ -171,11 +176,14 @@ export function WeeklyView({
                       key={date}
                       type="button"
                       onClick={() => onOpenCell(habit.id, date)}
+                      disabled={locked}
                       aria-label={`${habit.name}, ${formatLongDate(date)}. ${state}${
                         off ? ", not a scheduled day" : ""
                       }.`}
                       aria-pressed={cell.complete}
-                      className={`relative flex h-12 items-center justify-center border-b border-r border-line transition-colors duration-150 hover:bg-sunken ${
+                      className={`relative flex h-12 items-center justify-center border-b border-r border-line transition-colors duration-150 ${
+                        locked ? "opacity-45" : "hover:bg-sunken"
+                      } ${
                         off ? "habit-offday" : ""
                       }`}
                       style={

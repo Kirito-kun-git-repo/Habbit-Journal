@@ -303,6 +303,51 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     [onError],
   );
 
+  /** Moves an entry to an empty day of its habit. Its photos go with it. */
+  const moveEntry = useCallback(
+    async (habitId: string, from: ISODate, to: ISODate): Promise<boolean> => {
+      const kFrom = key(habitId, from);
+      const kTo = key(habitId, to);
+      const entry = entriesRef.current[kFrom];
+      if (!entry || entriesRef.current[kTo]) {
+        onError(entry ? "That day already has an entry." : "That entry is no longer there.");
+        return false;
+      }
+      setEntries((current) => {
+        const next = { ...current, [kTo]: { ...entry, id: `pending-${kTo}`, date: to } };
+        delete next[kFrom];
+        return next;
+      });
+      markPending(kFrom, 1);
+      markPending(kTo, 1);
+      // The move waits for the earlier writes of both days, and the later ones wait for it.
+      const clear = writes.current.run(kTo, async () => {});
+      const left = writes.current.run(kFrom, async () => {
+        await clear.done;
+        return offlineStore.moveEntry(habitId, from, to);
+      });
+      const arrived = writes.current.run(kTo, () => left.done);
+      try {
+        const saved = await arrived.done;
+        if (writes.current.isLatest(kTo, arrived.seq)) setEntries((current) => ({ ...current, [kTo]: saved }));
+        return true;
+      } catch (error) {
+        setEntries((current) => {
+          const next = { ...current };
+          if (writes.current.isLatest(kTo, arrived.seq)) delete next[kTo];
+          if (writes.current.isLatest(kFrom, left.seq)) next[kFrom] = entry;
+          return next;
+        });
+        onError(errorMessage(error, "Could not move the entry."));
+        return false;
+      } finally {
+        markPending(kFrom, -1);
+        markPending(kTo, -1);
+      }
+    },
+    [onError],
+  );
+
   const addHabit = useCallback(
     async (name: string, color?: string, imagePath?: string | null, settings?: HabitSettings) => {
       try {
@@ -748,6 +793,7 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     removeEntry,
     quickSave,
     restoreEntry,
+    moveEntry,
     addHabit,
     renameHabit,
     recolorHabit,

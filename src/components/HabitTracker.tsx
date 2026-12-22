@@ -6,6 +6,7 @@ import { CalendarHeader } from "@/components/calendar/CalendarHeader";
 import { PhoneGrid } from "@/components/calendar/PhoneGrid";
 import { ConsistencyView } from "@/components/consistency/ConsistencyView";
 import { EntryDialog, type EntryTarget } from "@/components/entries/EntryDialog";
+import { FutureEntryDialog } from "@/components/entries/FutureEntryDialog";
 import { RestTimerPill } from "@/components/entries/RestTimerPill";
 import { EmptyState } from "@/components/habits/EmptyState";
 import { HabitManager } from "@/components/habits/HabitManager";
@@ -50,6 +51,8 @@ import { useHabitData } from "@/lib/hooks/useHabitData";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { useOnline } from "@/lib/hooks/useOnline";
 import { useSync } from "@/lib/hooks/useSync";
+import { useToday } from "@/lib/hooks/useToday";
+import { canLogOn } from "@/lib/moves";
 import { MAIN_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { useSyncStatus } from "@/lib/offline/syncStatus";
 import { describeQuick, type QuickChange } from "@/lib/quick";
@@ -67,6 +70,7 @@ const MAX_DAYS = 900;
 // hidden, or no longer exists, falls back to the first tab that is on offer.
 const LIFTS_HIDDEN: readonly ViewKey[] = ["lifts"];
 const NONE_HIDDEN: readonly ViewKey[] = [];
+const NOT_YET = "That day hasn't come yet.";
 
 function visibleView(saved: ViewKey, hidden: readonly ViewKey[]): ViewKey {
   if (VIEWS.includes(saved) && !hidden.includes(saved)) return saved;
@@ -124,9 +128,20 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const [weekStartISO, setWeekStartISO] = useState(() => weekStart(today()));
   // The day the Today view shows; its header arrows step one day.
   const [dayISO, setDayISO] = useState<ISODate>(() => today());
+  // An app left open overnight still shows yesterday. When the user comes back,
+  // Today and Weekly go to the new day, unless they were on some other one.
+  const todayISO = useToday((now, before) => {
+    setDayISO((current) => (current === before ? now : current));
+    setWeekStartISO((current) => (current === weekStart(before) ? weekStart(now) : current));
+  });
   // One day back or forward: the header arrows, and a swipe on the Today list.
+  // It stops at today: nothing can be logged on a later day.
   const stepDay = useCallback(
-    (delta: -1 | 1) => setDayISO((current) => addDays(current, delta)),
+    (delta: -1 | 1) =>
+      setDayISO((current) => {
+        const next = addDays(current, delta);
+        return canLogOn(next, today()) ? next : current;
+      }),
     [],
   );
   // One week back or forward: Weekly's arrows.
@@ -179,6 +194,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     [isPhone],
   );
 
+  const { getEntry } = data;
   const openCell = useCallback(
     (habitId: string, date: ISODate, focus?: string) => {
       const habit = data.habits.find((h) => h.id === habitId);
@@ -186,9 +202,13 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         notify("That habit no longer exists.", "error");
         return;
       }
+      if (!canLogOn(date, today()) && !getEntry(habitId, date)) {
+        notify(NOT_YET, "info");
+        return;
+      }
       setTarget({ habit, date, focus });
     },
-    [data.habits, notify],
+    [data.habits, getEntry, notify],
   );
 
   // Today-view and one-tap changes save at once and offer Undo for a few
@@ -202,6 +222,10 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   itemsRef.current = itemsByHabit;
   const handleQuick = useCallback(
     async (habit: Habit, date: ISODate, change: QuickChange) => {
+      if (!canLogOn(date, today())) {
+        notify(NOT_YET, "info");
+        return;
+      }
       // A buzz the moment a finger ticks. An amount saves after a typing pause,
       // when a buzz would feel random, so it stays quiet.
       if (change.kind !== "amount") haptic("tick");
@@ -221,6 +245,30 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
       undoToasts.current.set(slot, id);
     },
     [dismiss, notify, quickSave, restoreEntry, subtasksByHabit],
+  );
+
+  const { moveEntry } = data;
+  const handleMoveEntry = useCallback(
+    async (habitId: string, from: ISODate, to: ISODate) => {
+      const name = data.habits.find((h) => h.id === habitId)?.name;
+      if (!name || !(await moveEntry(habitId, from, to))) return;
+      haptic("tick");
+      // An older Undo would put an entry back on one of the two days.
+      const slots = [`${habitId}:${from}`, `${habitId}:${to}`];
+      for (const slot of slots) {
+        const older = undoToasts.current.get(slot);
+        if (older !== undefined) dismiss(older);
+      }
+      const id = notify(`Moved ${name} to ${formatShortDate(to)}`, "info", {
+        label: "Undo",
+        onClick: () => {
+          for (const slot of slots) if (undoToasts.current.get(slot) === id) undoToasts.current.delete(slot);
+          void moveEntry(habitId, to, from);
+        },
+      });
+      for (const slot of slots) undoToasts.current.set(slot, id);
+    },
+    [data.habits, dismiss, moveEntry, notify],
   );
 
   const { archiveHabit, restoreHabit } = data;
@@ -404,6 +452,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
           todayLabel="Today"
           prevLabel={`Previous ${stepUnit}`}
           nextLabel={`Next ${stepUnit}`}
+          nextDisabled={isDayView && dayISO >= todayISO}
           gridMode={view === "grid" ? gridMode : null}
           onGridModeChange={setGridMode}
           onManageHabits={() => setManagerOpen(true)}
@@ -464,6 +513,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
               subtasksByHabit={data.subtasksByHabit}
               onOpenCell={openCell}
               onQuick={handleQuick}
+              onMoveEntry={handleMoveEntry}
               onVisibleDateChange={setAnchor}
               onNeedMore={growRange}
             />
@@ -477,6 +527,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
               mode={gridMode}
               onOpenCell={openCell}
               onQuick={handleQuick}
+              onMoveEntry={handleMoveEntry}
               onVisibleDateChange={setAnchor}
               onNeedMore={growRange}
             />
@@ -521,7 +572,16 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
 
         <RestTimerPill />
 
-        {target && (
+        {target && !canLogOn(target.date, todayISO) && (
+          <FutureEntryDialog
+            habit={target.habit}
+            date={target.date}
+            onClose={closeEntry}
+            onDelete={data.removeEntry}
+          />
+        )}
+
+        {target && canLogOn(target.date, todayISO) && (
           <EntryDialog
             key={`${target.habit.id}|${target.date}`}
             target={target}

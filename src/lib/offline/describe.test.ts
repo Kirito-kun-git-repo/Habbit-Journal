@@ -49,6 +49,13 @@ describe("toast texts", () => {
     expect(habitDeletedMessage(put({}), name)).toBe("Gym was deleted on another device. Its Dec 18 change was dropped.");
   });
 
+  it("say where a move went, and where it went back to", () => {
+    const moved = put({}) as Extract<Parameters<typeof describeOp>[0], { type: "entry.put" }>;
+    moved.moved = { from: "2026-12-19", at: "x" };
+    expect(describeOp(moved, name)).toBe("Gym · Dec 18 — moved from Dec 19");
+    expect(conflictMessage(moved, name)).toBe("Gym · Dec 18 already has an entry from another device. Yours went back to Dec 19.");
+  });
+
   it("count the waiting changes for the sign-out dialog", () => {
     expect(waitingMessage(1)).toBe("1 change hasn't synced yet.");
     expect(waitingMessage(3)).toBe("3 changes haven't synced yet.");

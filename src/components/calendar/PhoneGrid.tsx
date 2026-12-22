@@ -8,7 +8,9 @@ import { dayOfMonth, isWeekend, today, weekdayShort, weekStart, type ISODate } f
 import { PHONE_DAYS } from "@/lib/dayStrip";
 import { useDayScroller, type GridApi } from "@/lib/hooks/useDayScroller";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
+import { useMoveEntry } from "@/lib/hooks/useMoveEntry";
 import { itemNames } from "@/lib/items";
+import { canMoveTo, moveMark } from "@/lib/moves";
 import type { QuickChange } from "@/lib/quick";
 import {
   dayTotal,
@@ -21,6 +23,7 @@ import {
 } from "@/lib/schedule";
 import { DayTotalChart } from "./DayTotalChart";
 import { BlankCell, HabitCell } from "./HabitCell";
+import { MoveLabel } from "./MoveLabel";
 import { QuickSheet } from "./QuickSheet";
 
 /** A narrow habit column: picture, name and a short second line. */
@@ -44,6 +47,8 @@ type Props = {
   subtasksByHabit: Record<string, Subtask[]>;
   onOpenCell: (habitId: string, date: ISODate) => void;
   onQuick: (habit: Habit, date: ISODate, change: QuickChange) => void;
+  /** A filled cell was dragged to an empty day of its row. */
+  onMoveEntry: (habitId: string, from: ISODate, to: ISODate) => void;
   /** Leftmost visible day, so the header can name the seven days on screen. */
   onVisibleDateChange: (date: ISODate) => void;
   onNeedMore: (edge: "start" | "end") => void;
@@ -54,11 +59,12 @@ type Props = {
  * days to a screen. It scrolls sideways with the finger's momentum, and when
  * it comes to rest it snaps so a whole day sits against the habit column. A
  * tap ticks a plain habit or opens the quick sheet for one with splits or an
- * amount; a long-press opens the full entry. A drag only scrolls: the browser
- * sends no click once a finger pans, and HabitCell drops its long-press timer.
+ * amount; a long-press opens the full entry. A swipe only scrolls: the browser
+ * sends no click once a finger pans, and the long-press timer stops. A filled
+ * cell comes loose after the long-press: a drag from there moves its entry.
  */
 export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
-  { habits, days, entryMap, subtasksByHabit, onOpenCell, onQuick, onVisibleDateChange, onNeedMore },
+  { habits, days, entryMap, subtasksByHabit, onOpenCell, onQuick, onMoveEntry, onVisibleDateChange, onNeedMore },
   apiRef,
 ) {
   const todayISO = today();
@@ -91,6 +97,17 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
     [onQuick, subtasksByHabit],
   );
 
+  // --- drag an entry to another day -----------------------------------------
+  const canDrop = useCallback(
+    (habitId: string, date: ISODate) => {
+      const habit = habits.find((h) => h.id === habitId);
+      return !!habit && canMoveTo(habit, date, todayISO, Boolean(entryMap[habitId]?.[date]));
+    },
+    [entryMap, habits, todayISO],
+  );
+  const move = useMoveEntry({ scroller, canDrop, onMove: onMoveEntry, onOpen: onOpenCell });
+  const moving = move.drag;
+
   // Weekly habits are scored by the week, as on the desktop Grid: a pill on the
   // Sunday of every week that has started, and this week's tally under the
   // name, in short ("2/4", "9/15"). The rest keep their usual line.
@@ -122,6 +139,7 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
           The padding makes a snapped day land just right of the habit column. */}
       <div
         ref={scroller}
+        onClickCapture={move.onClickCapture}
         className="@container h-full snap-x snap-mandatory overflow-auto overscroll-x-contain quiet-scroll [touch-action:pan-x_pan-y_pinch-zoom]"
         style={{ scrollPaddingLeft: HABIT_COL }}
       >
@@ -217,6 +235,11 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
                     weekResult={weekInfo.pills[habit.id]?.[date] ?? null}
                     onOpen={onOpenCell}
                     onActivate={onActivate}
+                    move={
+                      moving?.habitId === habit.id
+                        ? moveMark(moving, habit, date, todayISO, Boolean(entryMap[habit.id]?.[date]))
+                        : undefined
+                    }
                     showCorner={false}
                     showPhoto
                   />
@@ -244,6 +267,8 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
           </div>
         </div>
       </div>
+
+      {moving && <MoveLabel drag={moving} labelRef={move.label} />}
 
       {/* Outside the scroller, so a drag inside the sheet never moves the days. */}
       {quick && quickHabit && (

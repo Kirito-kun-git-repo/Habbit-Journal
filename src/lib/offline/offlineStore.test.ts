@@ -714,3 +714,179 @@ describe("lists", () => {
     expect(await store.listItems()).toEqual([]);
   });
 });
+
+describe("moving an entry to another day", () => {
+  const TO = "2026-12-17";
+  const FROM_KEY = entryKey("habit-gym", DAY);
+  const TO_KEY = entryKey("habit-gym", TO);
+  const PHOTO = `${USER}/habit-gym/${DAY}-p1.jpg`;
+  const logged = (change: Partial<EntryDraft> = {}) => draft("habit-gym", { note: "legs", photo_paths: [PHOTO], ...change });
+  const days = async () => (await store.readSnapshotView(USER))?.entries.map((e) => [e.date, e.note]) ?? [];
+  const sync = async () => {
+    const engine = store.startSync(USER);
+    await engine.syncNow();
+  };
+  /** An entry the server and the phone both hold, with its photo. */
+  const synced = async () => {
+    fake.photos.set(PHOTO, new Blob(["x"]));
+    await fake.remote.upsertEntry(logged());
+    await store.listAllEntries();
+  };
+
+  it("shows it on the new day at once, and moves it on the server with its photo", async () => {
+    await synced();
+    await store.moveEntry("habit-gym", DAY, TO);
+    expect(await days()).toEqual([[TO, "legs"]]);
+    await sync();
+    expect([...fake.entries.keys()]).toEqual([TO_KEY]);
+    expect(fake.entries.get(TO_KEY)).toMatchObject({ date: TO, note: "legs", photo_paths: [PHOTO] });
+    expect(fake.photos.has(PHOTO)).toBe(true);
+    expect(await store.pendingCount(USER)).toBe(0);
+  });
+
+  it("writes the new day before it deletes the old one", async () => {
+    await synced();
+    await store.moveEntry("habit-gym", DAY, TO);
+    fake.failNext("upsertEntry", new StoreError("no", { status: 400 }));
+    await sync();
+    // The write was refused: the old day must still be on the server.
+    expect([...fake.entries.keys()]).toEqual([FROM_KEY]);
+    expect(await days()).toEqual([[TO, "legs"]]);
+    const failed = (await db.listOps(USER)).find((op) => op.status === "failed");
+    await store.discard(failed!.seq);
+    expect(await days()).toEqual([[DAY, "legs"]]);
+    expect(await store.pendingCount(USER)).toBe(0);
+    expect(fake.photos.has(PHOTO)).toBe(true);
+  });
+
+  it("puts it back when another device filled the new day first", async () => {
+    await synced();
+    await fake.remote.upsertEntry({ ...draft("habit-gym"), date: TO, note: "theirs" });
+    await db.updateSnapshot(USER, (s) => ({ ...s, entries: s.entries.filter((e) => e.date !== TO) }));
+    // The move is newer than their row by the phone's clock, and still must not write over it.
+    store = createOfflineStore(fake.remote, { db, isOnline: () => online, now: () => "2027-01-01T00:00:00.000Z" });
+    const events: SyncEvent[] = [];
+    store.subscribe((event) => events.push(event));
+    await store.moveEntry("habit-gym", DAY, TO);
+    await sync();
+    expect(fake.entries.get(TO_KEY)).toMatchObject({ note: "theirs" });
+    expect(fake.entries.get(FROM_KEY)).toMatchObject({ note: "legs", photo_paths: [PHOTO] });
+    expect((await days()).sort()).toEqual([[TO, "theirs"], [DAY, "legs"]]);
+    expect(fake.photos.has(PHOTO)).toBe(true);
+    expect(events.some((e) => e.type === "conflict")).toBe(true);
+    expect(await store.pendingCount(USER)).toBe(0);
+  });
+
+  it("puts back an entry the server never had", async () => {
+    online = false;
+    await store.upsertEntry(logged({ photo_paths: [] }));
+    await store.moveEntry("habit-gym", DAY, TO);
+    await fake.remote.upsertEntry({ ...draft("habit-gym"), date: TO, note: "theirs" });
+    online = true;
+    await db.changeOps({ put: (await db.listOps(USER)).map((op) => (op.type === "entry.put" ? { ...op, moved: { ...op.moved!, at: "2027-01-01T00:00:00.000Z" } } : op)) });
+    await sync();
+    expect(fake.entries.get(TO_KEY)).toMatchObject({ note: "theirs" });
+    expect(fake.entries.get(FROM_KEY)).toMatchObject({ note: "legs" });
+  });
+
+  it("moves one that was never sent, with the photo still on the phone", async () => {
+    online = false;
+    const path = await store.uploadPhoto(new File(["x"], "a.jpg", { type: "image/jpeg" }), "habit-gym", DAY);
+    await store.upsertEntry(logged({ photo_paths: [path] }));
+    await store.moveEntry("habit-gym", DAY, TO);
+    expect((await db.listOps(USER)).map((op) => op.type)).toEqual(["photo.upload", "entry.put"]);
+    online = true;
+    await sync();
+    expect([...fake.entries.keys()]).toEqual([TO_KEY]);
+    expect(fake.photos.has(path)).toBe(true);
+  });
+
+  it("comes back whole on Undo, before and after a sync", async () => {
+    await synced();
+    await store.moveEntry("habit-gym", DAY, TO);
+    await store.moveEntry("habit-gym", TO, DAY);
+    expect(await days()).toEqual([[DAY, "legs"]]);
+    await sync();
+    expect([...fake.entries.keys()]).toEqual([FROM_KEY]);
+    await store.moveEntry("habit-gym", DAY, TO);
+    await store.syncNow();
+    await store.moveEntry("habit-gym", TO, DAY);
+    await store.syncNow();
+    expect([...fake.entries.keys()]).toEqual([FROM_KEY]);
+    expect(fake.entries.get(FROM_KEY)).toMatchObject({ note: "legs", photo_paths: [PHOTO] });
+    expect(fake.photos.has(PHOTO)).toBe(true);
+  });
+
+  it("keeps the first day until a second move lands", async () => {
+    await synced();
+    await store.moveEntry("habit-gym", DAY, TO);
+    await store.moveEntry("habit-gym", TO, "2026-12-16");
+    fake.failNext("upsertEntry", new StoreError("no", { status: 400 }));
+    await sync();
+    expect([...fake.entries.keys()]).toEqual([FROM_KEY]);
+    const failed = (await db.listOps(USER)).find((op) => op.status === "failed");
+    await store.retry(failed!.seq);
+    expect([...fake.entries.keys()]).toEqual([entryKey("habit-gym", "2026-12-16")]);
+  });
+
+  it("keeps the move through a later edit of the new day", async () => {
+    await synced();
+    online = false;
+    await store.moveEntry("habit-gym", DAY, TO);
+    await store.upsertEntry({ ...logged({ note: "edited" }), date: TO });
+    online = true;
+    await sync();
+    expect([...fake.entries.values()]).toMatchObject([{ date: TO, note: "edited" }]);
+  });
+
+  it("deletes the photo with the moved entry, though its name holds the old day", async () => {
+    await synced();
+    await store.moveEntry("habit-gym", DAY, TO);
+    await sync();
+    await store.deleteEntry("habit-gym", TO);
+    await store.removePhoto(PHOTO);
+    await store.syncNow();
+    expect(fake.entries.size).toBe(0);
+    expect(fake.photos.has(PHOTO)).toBe(false);
+  });
+
+  it("keeps a photo while the moved entry still shows it", async () => {
+    await synced();
+    await store.moveEntry("habit-gym", DAY, TO);
+    await sync();
+    await store.removePhoto(PHOTO);
+    await store.syncNow();
+    expect(fake.photos.has(PHOTO)).toBe(true);
+  });
+
+  it("falls back to the first day when a move already on its way meets another row", async () => {
+    await synced();
+    const third = "2026-12-16";
+    const getEntry = fake.remote.getEntry;
+    let moved = false;
+    fake.remote.getEntry = async (habitId, date, asUser) => {
+      if (date === TO && !moved) {
+        // While the first move is out, the user drags the entry on, and another device fills the day.
+        moved = true;
+        await store.moveEntry("habit-gym", TO, third);
+        fake.writeElsewhere({ ...draft("habit-gym"), date: TO, note: "theirs" }, "2026-12-18T08:00:00.000Z");
+      }
+      return getEntry(habitId, date, asUser);
+    };
+    await store.moveEntry("habit-gym", DAY, TO);
+    await sync();
+    await store.syncNow();
+    expect(moved).toBe(true);
+    expect([...fake.entries.values()].map((e) => [e.date, e.note]).sort()).toEqual([[third, "legs"], [TO, "theirs"]]);
+    expect(fake.entries.get(entryKey("habit-gym", third))).toMatchObject({ photo_paths: [PHOTO] });
+    expect(fake.photos.has(PHOTO)).toBe(true);
+    expect(await store.pendingCount(USER)).toBe(0);
+  });
+
+  it("refuses a day that has an entry, and a day with nothing to move", async () => {
+    await synced();
+    await store.upsertEntry({ ...draft("habit-gym"), date: TO });
+    await expect(store.moveEntry("habit-gym", DAY, TO)).rejects.toThrow("That day already has an entry.");
+    await expect(store.moveEntry("habit-gym", "2026-12-01", "2026-12-02")).rejects.toThrow("That entry is no longer there.");
+  });
+});
