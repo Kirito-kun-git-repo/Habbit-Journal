@@ -13,11 +13,13 @@ import {
   type Subtask,
 } from "@/lib/data";
 import { nextColorForPosition } from "@/lib/colors";
-import type { ISODate } from "@/lib/dates";
+import { today, type ISODate } from "@/lib/dates";
+import { moveHabitInList } from "@/lib/habitOrder";
 import { createKeyedQueue } from "@/lib/keyedQueue";
 import type { View } from "@/lib/offline/ops";
 import { classifyError } from "@/lib/offline/sync";
 import { applyQuick, draftFromEntry, emptyDraft, type QuickChange } from "@/lib/quick";
+import { archiveDate } from "@/lib/schedule";
 
 export type EntryMap = Record<string, Record<ISODate, HabitEntry>>;
 
@@ -52,6 +54,9 @@ export function useHabitData(userId: string, onError: (message: string) => void)
   // ago still builds on what is on screen, and the callbacks stay stable.
   const entriesRef = useRef(entries);
   entriesRef.current = entries;
+  // An Undo runs from a toast made renders ago, so it reads the habits here.
+  const habitsRef = useRef(habits);
+  habitsRef.current = habits;
   // Writes to one entry go to the server in the order they were made, and only
   // the newest one may touch the screen when it finishes. Without this, a fast
   // double tap can leave the screen showing a row the database no longer has.
@@ -408,6 +413,41 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     [habits, onError],
   );
 
+  const setArchived = useCallback(
+    async (id: string, archivedOn: ISODate | null, fallback: string): Promise<boolean> => {
+      const before = habitsRef.current.find((h) => h.id === id);
+      if (!before) return false;
+      const put = (value: ISODate | null) =>
+        setHabits((current) => current.map((h) => (h.id === id ? { ...h, archived_on: value } : h)));
+      put(archivedOn);
+      try {
+        await store.setHabitArchived(id, archivedOn);
+        return true;
+      } catch (error) {
+        // Only this field goes back: an older copy of the list could undo a later change.
+        put(before.archived_on ?? null);
+        onError(errorMessage(error, fallback));
+        return false;
+      }
+    },
+    [onError],
+  );
+
+  /** Hides the habit from today on, or from tomorrow when today already has a log. */
+  const archiveHabit = useCallback(
+    (id: string) => {
+      const day = today();
+      const logged = Boolean(entriesRef.current[key(id, day)]);
+      return setArchived(id, archiveDate(day, logged), "Could not archive the habit.");
+    },
+    [setArchived],
+  );
+
+  const restoreHabit = useCallback(
+    (id: string) => setArchived(id, null, "Could not restore the habit."),
+    [setArchived],
+  );
+
   const deleteHabit = useCallback(
     async (id: string) => {
       const previousHabits = habits;
@@ -438,12 +478,9 @@ export function useHabitData(userId: string, onError: (message: string) => void)
 
   const moveHabit = useCallback(
     async (id: string, direction: -1 | 1) => {
-      const index = habits.findIndex((h) => h.id === id);
-      const target = index + direction;
-      if (index < 0 || target < 0 || target >= habits.length) return;
+      const reordered = moveHabitInList(habits, id, direction);
+      if (!reordered) return;
       const previous = habits;
-      const reordered = [...habits];
-      [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
       setHabits(reordered.map((h, i) => ({ ...h, position: i })));
       try {
         await store.reorderHabits(reordered.map((h) => h.id));
@@ -564,6 +601,8 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     recolorHabit,
     updateHabitSettings,
     setHabitImage,
+    archiveHabit,
+    restoreHabit,
     deleteHabit,
     moveHabit,
     addSubtask,
