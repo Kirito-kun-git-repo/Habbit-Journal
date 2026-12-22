@@ -310,7 +310,8 @@ so the two agree. At 768 px and wider nothing changes.
   no snap running), because a snap in progress would undo the correction. Weekly habits show this week's tally
   and a result pill on each Sunday. One tap ticks a plain habit; a habit with
   splits or an amount opens a small sheet; a 500 ms long-press opens the entry;
-  a drag only scrolls. The Detailed grid is desktop only.
+  a drag only scrolls. A day with photos shows the first one in its cell, with
+  the mark on top and "+1" for one more. The Detailed grid is desktop only.
 - **Swipe** — on Today a sideways swipe moves one day: left is the next day,
   right the previous one. A swipe counts when the finger moves at least 60 px,
   at least 1.5 times as far sideways as up or down, within 600 ms. Anything

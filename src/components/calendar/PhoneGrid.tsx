@@ -218,6 +218,7 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
                     onOpen={onOpenCell}
                     onActivate={onActivate}
                     showCorner={false}
+                    showPhoto
                   />
                 ) : (
                   <BlankCell key={date} habit={habit} date={date} isToday={date === todayISO} />

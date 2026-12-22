@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { store } from "@/lib/data";
 import { useOnline } from "@/lib/hooks/useOnline";
 
@@ -26,11 +26,17 @@ export function EntryPhoto({
   alt,
   className = "",
   fit = "cover",
+  lazy = false,
+  fallback,
 }: {
   path: string;
   alt: string;
   className?: string;
   fit?: "cover" | "contain";
+  /** Downloads the file only near the screen: for a long strip of cells. */
+  lazy?: boolean;
+  /** Shown in place of the words when the photo can't load, where they don't fit. */
+  fallback?: ReactNode;
 }) {
   const online = useOnline();
   const [url, setUrl] = useState<string | null>(null);
@@ -63,6 +69,8 @@ export function EntryPhoto({
     }
   }, [online]);
 
+  if (failed && fallback !== undefined) return <>{fallback}</>;
+
   if (failed) {
     return (
       <div
@@ -78,6 +86,7 @@ export function EntryPhoto({
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
+      loading={lazy ? "lazy" : undefined}
       src={url}
       alt={alt}
       onError={() => setFailed(true)}
