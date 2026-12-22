@@ -68,6 +68,8 @@ export function useHabitData(userId: string, onError: (message: string) => void)
   const writes = useRef(createKeyedQueue());
   // Counts archive and restore calls per habit, so only the newest one touches the screen afterwards.
   const archiveCalls = useRef(new Map<string, number>());
+  // The same for the changes to a list item, per item and field: "id|name", "id|finished_on".
+  const itemCalls = useRef(new Map<string, number>());
   // Keys with a write still on its way through the store. A view of the
   // phone's copy read at that moment may not hold the write yet, and must not
   // undo it on screen.
@@ -578,19 +580,30 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     [addItem],
   );
 
-  /** Shows the change first; a failed write puts back only what this call changed, on this item. */
+  /** Shows the change first; a failed write puts back only this field, on this item. */
   const changeListItem = useCallback(
-    async (id: string, change: Partial<HabitItem>, write: () => Promise<void>, fallback: string) => {
+    async <F extends "name" | "finished_on">(
+      id: string,
+      field: F,
+      value: HabitItem[F],
+      write: () => Promise<void>,
+      fallback: string,
+    ) => {
       const before = itemsRef.current.find((i) => i.id === id);
       if (!before) return;
-      const put = (item: Partial<HabitItem>) =>
-        setItems((current) => current.map((i) => (i.id === id ? { ...i, ...item } : i)));
-      const undo = Object.fromEntries(Object.keys(change).map((key) => [key, before[key as keyof HabitItem]]));
-      put(change);
+      const put = (next: HabitItem[F]) =>
+        setItems((current) => current.map((i) => (i.id === id ? { ...i, [field]: next } : i)));
+      const k = `${id}|${field}`;
+      const call = (itemCalls.current.get(k) ?? 0) + 1;
+      itemCalls.current.set(k, call);
+      const isLatest = () => itemCalls.current.get(k) === call;
+      put(value);
       try {
         await write();
+        // A sync refresh during the request shows the phone's copy, which still had the old value.
+        if (isLatest()) put(value);
       } catch (error) {
-        put(undo);
+        if (isLatest()) put(before[field]);
         onError(errorMessage(error, fallback));
       }
     },
@@ -599,14 +612,14 @@ export function useHabitData(userId: string, onError: (message: string) => void)
 
   const renameItem = useCallback(
     (id: string, name: string) =>
-      void changeListItem(id, { name: name.trim() }, () => store.renameItem(id, name), "Could not rename it."),
+      void changeListItem(id, "name", name.trim(), () => store.renameItem(id, name), "Could not rename it."),
     [changeListItem],
   );
 
   const finishItem = useCallback(
     (id: string, finished: boolean) => {
       const finished_on = finished ? today() : null;
-      void changeListItem(id, { finished_on }, () => store.setItemFinished(id, finished_on), "Could not update the list.");
+      void changeListItem(id, "finished_on", finished_on, () => store.setItemFinished(id, finished_on), "Could not update the list.");
     },
     [changeListItem],
   );
@@ -615,9 +628,12 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     async (id: string) => {
       const before = itemsRef.current.find((i) => i.id === id);
       if (!before) return;
-      setItems((current) => current.filter((i) => i.id !== id));
+      const drop = () => setItems((current) => current.filter((i) => i.id !== id));
+      drop();
       try {
         await store.deleteItem(id);
+        // A sync refresh during the request can bring the item back from the phone's copy.
+        drop();
       } catch (error) {
         setItems((current) => (current.some((i) => i.id === id) ? current : [...current, before]));
         onError(errorMessage(error, "Could not delete it from the list."));
