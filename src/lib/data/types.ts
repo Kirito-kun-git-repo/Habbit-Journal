@@ -75,7 +75,7 @@ export type WorkoutBlock = {
   /** The split; null when the habit has no subtasks. */
   subtask_id: string | null;
   exercise_id: string;
-  /** Only confirmed sets are ever stored. */
+  /** Only confirmed sets are ever stored. Empty: the exercise was on the list, with nothing logged. */
   sets: WorkoutSet[];
 };
 
@@ -219,7 +219,7 @@ export interface SyncRemote {
 /** A backend: what the app calls, and what the sync engine calls. */
 export type RemoteStore = HabitStore & SyncRemote;
 
-export const EXERCISE_IN_USE = "This exercise has logged sets, so it stays.";
+export const EXERCISE_IN_USE = "An entry uses this exercise, so it stays.";
 
 export class StoreError extends Error {
   /** The Postgres error code, e.g. "23503" for a foreign key, or "storage" when this phone's offline storage failed. */

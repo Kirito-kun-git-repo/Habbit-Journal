@@ -195,7 +195,7 @@ describe("localStore exercises", () => {
       habit_id: habit.id, date: "2026-12-22", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {},
       amount: null, workout: [{ subtask_id: null, exercise_id: bench.id, sets: [{ weight: 60, reps: 5 }] }], items: [],
     });
-    await expect(localStore.deleteExercise(bench.id)).rejects.toThrow("This exercise has logged sets, so it stays.");
+    await expect(localStore.deleteExercise(bench.id)).rejects.toThrow("An entry uses this exercise, so it stays.");
     await localStore.deleteExercise(spare.id);
     expect((await localStore.listExercises()).map((e) => e.name)).toEqual(["Bench press"]);
   });

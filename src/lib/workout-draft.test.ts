@@ -3,6 +3,7 @@ import type { HabitEntry, Subtask, WorkoutBlock, WorkoutSet } from "./data/types
 import {
   addSet,
   blocksFromDraft,
+  countLostSets,
   confirmSet,
   draftFromBlocks,
   draftFromPrevious,
@@ -178,7 +179,7 @@ describe("draftSetValue", () => {
 });
 
 describe("blocksFromDraft", () => {
-  it("keeps confirmed valid sets and drops exercises left with none", () => {
+  it("keeps confirmed valid sets, and an exercise left with none", () => {
     const draft: DraftBlock[] = [
       {
         key: "a",
@@ -191,7 +192,42 @@ describe("blocksFromDraft", () => {
     ];
     expect(blocksFromDraft(draft)).toEqual([
       block("chest", "bench", [s(60, 10), s(70, 6)]),
+      block("chest", "fly", []),
       block(null, "pushup", [s(null, 15)]),
+    ]);
+  });
+});
+
+describe("countLostSets", () => {
+  it("counts the logged rows a save would drop, in the shown splits only", () => {
+    const draft: DraftBlock[] = [
+      { key: "a", subtaskId: "chest", exerciseId: "bench", sets: [typed("60", "10"), typed("60", ""), hinted(s(65, 8))] },
+      { key: "b", subtaskId: "chest", exerciseId: "fly", sets: [typed("", "")] },
+      { key: "c", subtaskId: "back", exerciseId: "row", sets: [typed("50", "")] },
+    ];
+    expect(countLostSets(draft, ["chest"])).toBe(2);
+    expect(countLostSets(draft, ["back"])).toBe(1);
+    expect(countLostSets([], ["chest"])).toBe(0);
+  });
+});
+
+describe("an exercise saved with no sets", () => {
+  const history = [
+    entry("2026-12-07", [block("chest", "bench", [s(60, 10), s(65, 8)])]),
+    entry("2026-12-14", [block("chest", "bench", []), block("chest", "fly", [])]),
+  ];
+
+  it("opens with rows to fill, hinted by its own last sets", () => {
+    const draft = draftFromBlocks(history[1].workout, history, "2026-12-14");
+    expect(draft.map((b) => b.sets)).toEqual([[hinted(s(60, 10)), hinted(s(65, 8))], [hinted(null)]]);
+  });
+
+  it("copies to the next session of the split", () => {
+    const { draft, copiedFrom } = prefillGroups([], ["chest"], history, "gym", "2026-12-21");
+    expect(copiedFrom).toEqual({ chest: "2026-12-14" });
+    expect(draft.map((b) => [b.exerciseId, b.sets])).toEqual([
+      ["bench", [hinted(s(60, 10)), hinted(s(65, 8))]],
+      ["fly", [hinted(null)]],
     ]);
   });
 });

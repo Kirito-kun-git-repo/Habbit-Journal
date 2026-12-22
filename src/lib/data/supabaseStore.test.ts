@@ -275,7 +275,7 @@ describe("deleteExercise", () => {
 
   it("deletes nothing when another device logged it", async () => {
     answer = () => json([{ id: "row-1" }]);
-    await expect(supabaseStore.deleteExercise("ex-1")).rejects.toThrow("This exercise has logged sets, so it stays.");
+    await expect(supabaseStore.deleteExercise("ex-1")).rejects.toThrow("An entry uses this exercise, so it stays.");
     expect(calls.filter((c) => c.method === "DELETE")).toEqual([]);
   });
 });

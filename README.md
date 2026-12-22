@@ -231,6 +231,11 @@ session, and one row per set: weight in kg (− / + in 2.5 kg steps), reps, ✓,
   typing into a set, confirms it. Only confirmed sets are saved. Real copied
   values would record an exercise you skipped as done. Placeholders keep the log
   honest and still show the number to beat.
+- **No sets.** An exercise you save with no sets stays in the entry and copies to
+  the next session. It reads "No sets logged" and never counts in Lifts, PRs or
+  volume. Remove its last row to take it out.
+- **Incomplete sets.** A weight with no reps can't be saved. The first Save warns
+  and keeps the entry open, and **Save anyway** drops that set.
 - **PRs.** A set is a PR when its weight beats every earlier date and every
   earlier set of the same session. A tie is not a PR. Bodyweight sets compare
   reps. The first session of an exercise shows no PRs.
@@ -260,8 +265,8 @@ goes while the tab is open, the app falls back to Today.
   follows the new name. A name that is already taken is refused with a toast.
 - Lifts lists only logged exercises. In **Manage habits**, open a workout habit
   and tap **Exercises** to see every one, and tap a name to rename it. All
-  workout habits share the list. An exercise with logged sets can't be deleted,
-  because its sets would lose their name.
+  workout habits share the list. An exercise that an entry uses can't be
+  deleted, because the entry would lose its name.
 
 ## Views
 

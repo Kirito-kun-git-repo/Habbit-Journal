@@ -144,7 +144,7 @@ export function WorkoutLog({
             {copied && pending && (
               <p className="text-[13px] leading-relaxed text-muted">
                 Grey numbers are last session. Tap ✓ to log a set as it was, or type over it.
-                Sets you leave grey are not saved.
+                Sets you leave grey are not saved. The exercise stays in the list.
               </p>
             )}
 
@@ -242,6 +242,7 @@ function ExerciseCard({
         {previous
           ? `Last time · ${formatShortDate(previous.date)} · ${formatSets(previous.sets)}`
           : "First time. Nothing to beat yet."}
+        {values.every((value) => value === null) && " · No sets logged"}
       </p>
 
       <ol className="mt-2 space-y-1.5">

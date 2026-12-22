@@ -92,7 +92,7 @@ export function HabitManager({
   onSetSubtaskImage: (id: string, path: string | null) => void;
   onDeleteSubtask: (id: string) => void;
   exercises: Exercise[];
-  /** Every entry: an exercise with logged sets can't be deleted. */
+  /** Every entry: an exercise that one uses can't be deleted. */
   entries: HabitEntry[];
   onRenameExercise: (id: string, name: string) => Promise<boolean>;
   onDeleteExercise: (id: string) => void;

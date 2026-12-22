@@ -613,7 +613,7 @@ describe("exercises in Manage habits", () => {
     const exercise = await fake.remote.createExercise("Bench press");
     await store.listExercises();
     await store.upsertEntry(logged(exercise.id));
-    await expect(store.deleteExercise(exercise.id)).rejects.toThrow("This exercise has logged sets, so it stays.");
+    await expect(store.deleteExercise(exercise.id)).rejects.toThrow("An entry uses this exercise, so it stays.");
     expect(fake.calls).not.toContain("deleteExercise");
   });
 

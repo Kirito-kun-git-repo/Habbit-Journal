@@ -106,12 +106,12 @@ function ExerciseRow({
           <span className="block truncate text-[14.5px] text-ink">{exercise.name}</span>
           <span className="block truncate text-[12.5px] text-muted">
             {usage
-              ? `Logged on ${usage.days} ${usage.days === 1 ? "day" : "days"} · ${formatShortDate(usage.last)}`
-              : "Not logged yet"}
+              ? `Used on ${usage.days} ${usage.days === 1 ? "day" : "days"} · ${formatShortDate(usage.last)}`
+              : "Not used yet"}
           </span>
         </button>
       )}
-      {/* Its sets would lose their name, so a logged exercise has no delete. */}
+      {/* An entry would lose the name, so a used exercise has no delete. */}
       {!usage && (
         <button
           type="button"
