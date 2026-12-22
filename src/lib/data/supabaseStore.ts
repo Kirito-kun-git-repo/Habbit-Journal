@@ -368,7 +368,9 @@ export const supabaseStore: RemoteStore = {
   async createItem(habitId, name, id?: string, asUser?: string) {
     const userId = await requireUserId(asUser);
     const clean = name.trim();
+    // The phone's own row comes first: another device may have renamed it since a lost answer.
     const match = (rows: HabitItem[]) =>
+      rows.find((item) => item.id === id) ??
       rows.find((item) => item.habit_id === habitId && exerciseKey(item.name) === exerciseKey(clean));
     const existing = match(await this.listItems());
     if (existing) return existing;

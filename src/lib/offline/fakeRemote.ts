@@ -200,7 +200,9 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
       call("createItem");
       checkUser(asUser);
       const clean = name.trim();
-      const twin = items.find((i) => i.habit_id === habitId && exerciseKey(i.name) === exerciseKey(clean));
+      const twin =
+        items.find((i) => i.id === id) ??
+        items.find((i) => i.habit_id === habitId && exerciseKey(i.name) === exerciseKey(clean));
       if (twin) return twin;
       const at = tick();
       const item: HabitItem = { id: id ?? `item-${items.length + 1}`, habit_id: habitId, user_id: FAKE_USER.id, name: clean, finished_on: null, created_at: at, updated_at: at };

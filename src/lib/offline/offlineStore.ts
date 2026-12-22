@@ -29,11 +29,11 @@ import {
 import { classifyError, createSyncEngine, type SyncEngine, type SyncEvent } from "./sync";
 
 /**
- * The store the app uses. Logging writes (entries, new exercises, entry
- * photos) go to the outbox on this phone and return at once; the sync engine
- * sends them. Reads ask the server and keep its answer as the phone's copy,
- * and answer from that copy when the network is gone. Habit setup goes
- * straight to the server and needs a connection.
+ * The store the app uses. Logging writes (entries, new exercises, new list
+ * items, entry photos) go to the outbox on this phone and return at once;
+ * the sync engine sends them. Reads ask the server and keep its answer as the
+ * phone's copy, and answer from that copy when the network is gone. Habit
+ * setup goes straight to the server and needs a connection.
  */
 
 export type OfflineStore = HabitStore & {
@@ -125,9 +125,9 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
 
   /**
    * The server's answer must not undo what the engine wrote while the request
-   * was out. A key or exercise that had an op waiting when the request started,
-   * or that this tab queued since, keeps the copy's current version: the
-   * engine's write puts the fresh row there.
+   * was out. A key, exercise or list item that had an op waiting when the
+   * request started, or that this tab queued since, keeps the copy's current
+   * version: the engine's write puts the fresh row there.
    */
   function keepPending(current: Snapshot, next: Snapshot, pending: StoredOp[], count: number): Snapshot {
     const keys = new Set([
@@ -159,9 +159,11 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
   /** The server's id for an item. One that has not synced yet has no row to change there. */
   async function serverItemId(id: string): Promise<string> {
     const uid = await userId();
-    if ((await db.listOps(uid)).some((op) => op.type === "item.create" && op.id === id)) {
-      throw new StoreError("This name is still syncing. Try again in a moment.");
+    const waiting = (await db.listOps(uid)).find((op) => op.type === "item.create" && op.id === id);
+    if (waiting?.status === "failed") {
+      throw new StoreError("This name did not sync. Retry it from the sync badge.");
     }
+    if (waiting) throw new StoreError("This name is still syncing. Try again in a moment.");
     return (await db.getSnapshot(uid))?.itemAliases[id] ?? id;
   }
 

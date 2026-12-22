@@ -411,9 +411,10 @@ export const localStore: RemoteStore = {
       throw new StoreError("That habit no longer exists.", { code: "23503" });
     }
     const clean = name.trim();
-    const existing = db.items.find(
-      (item) => item.habit_id === habitId && exerciseKey(item.name) === exerciseKey(clean),
-    );
+    // A retry finds its own row by id, also after a rename.
+    const existing =
+      db.items.find((item) => item.id === id) ??
+      db.items.find((item) => item.habit_id === habitId && exerciseKey(item.name) === exerciseKey(clean));
     if (existing) return existing;
     const item: HabitItem = {
       id: id ?? crypto.randomUUID(),

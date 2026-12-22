@@ -612,6 +612,29 @@ describe("lists", () => {
     expect(fake.calls).not.toContain("deleteItem");
   });
 
+  it("changes the server's row and the phone's copy through the phone's own id", async () => {
+    const twin = await fake.remote.createItem("habit-read", "Dune");
+    await store.listItems();
+    await db.updateSnapshot(USER, (s) => ({ ...s, itemAliases: { "i-phone": twin.id } }));
+    await store.renameItem("i-phone", "Dune Messiah");
+    await store.setItemFinished("i-phone", "2026-12-22");
+    expect((await db.getSnapshot(USER))?.items).toMatchObject([{ id: twin.id, name: "Dune Messiah", finished_on: "2026-12-22" }]);
+    expect(fake.items).toMatchObject([{ id: twin.id, name: "Dune Messiah", finished_on: "2026-12-22" }]);
+    await store.deleteItem("i-phone");
+    expect((await db.getSnapshot(USER))?.items).toEqual([]);
+    expect(fake.items).toEqual([]);
+  });
+
+  it("points to the sync badge for a name that did not sync", async () => {
+    const item = await store.createItem("habit-read", "Dune");
+    const [op] = await db.listOps(USER);
+    await db.changeOps({ put: [{ ...op, status: "failed", error: "x" }] });
+    const message = "This name did not sync. Retry it from the sync badge.";
+    await expect(store.renameItem(item.id, "Emma")).rejects.toThrow(message);
+    await expect(store.setItemFinished(item.id, "2026-12-22")).rejects.toThrow(message);
+    await expect(store.deleteItem(item.id)).rejects.toThrow(message);
+  });
+
   it("keeps a name typed during a slow refresh of the list", async () => {
     await store.listItems();
     const held = holdRead("listItems");

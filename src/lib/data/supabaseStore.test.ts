@@ -199,6 +199,7 @@ describe("a sync call made for another user", () => {
     ["upsertEntry", () => supabaseStore.upsertEntry(DRAFT, OTHER_ID)],
     ["deleteEntry", () => supabaseStore.deleteEntry("habit-gym", "2026-12-18", OTHER_ID)],
     ["createExercise", () => supabaseStore.createExercise("Bench press", "ex-phone", OTHER_ID)],
+    ["createItem", () => supabaseStore.createItem("habit-read", "Dune", "item-phone", OTHER_ID)],
     ["uploadPhotoAt", () => supabaseStore.uploadPhotoAt(`${OTHER_ID}/habit-gym/2026-12-18-abc.jpg`, new Blob(["x"]), "image/jpeg", OTHER_ID)],
     ["removePhoto", () => supabaseStore.removePhoto(`${OTHER_ID}/habit-gym/2026-12-18-abc.jpg`, OTHER_ID)],
   ])("refuses %s as signed out, and asks the server nothing but who is signed in", async (_name, call) => {
@@ -234,6 +235,25 @@ describe("createItem with the phone's id", () => {
       return json(lists === 1 ? [] : [{ ...row, id: "item-server", name: "dune" }]);
     };
     expect((await supabaseStore.createItem("habit-read", "Dune", "item-phone")).id).toBe("item-server");
+  });
+
+  it("finds its own row by id when another device renamed it since the lost answer", async () => {
+    const renamed = { ...row, name: "Dune Messiah" };
+    answer = (call) => (call.url.pathname === "/auth/v1/user" ? userReply() : json([{ ...row, id: "item-server" }, renamed]));
+    expect(await supabaseStore.createItem("habit-read", "Dune", "item-phone")).toEqual(renamed);
+    expect(calls.filter((c) => c.method === "POST")).toEqual([]);
+  });
+
+  it("finds its own row by id after the insert hits it", async () => {
+    let lists = 0;
+    const renamed = { ...row, name: "Dune Messiah" };
+    answer = (call) => {
+      if (call.url.pathname === "/auth/v1/user") return userReply();
+      if (call.method === "POST") return json({ code: "23505", message: "duplicate key value", details: null, hint: null }, 409);
+      lists += 1;
+      return json(lists === 1 ? [] : [renamed]);
+    };
+    expect(await supabaseStore.createItem("habit-read", "Dune", "item-phone")).toEqual(renamed);
   });
 
   it("names the clash when a rename meets another item", async () => {

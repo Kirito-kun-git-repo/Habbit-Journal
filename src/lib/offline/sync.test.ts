@@ -621,4 +621,72 @@ describe("list items", () => {
     await engine.retry(failed.seq);
     expect(fake.items).toHaveLength(1);
   });
+
+  it("counts its own row as sent, though another device renamed it: the first answer was lost", async () => {
+    fake.items.push({ id: "i-phone", habit_id: GYM, user_id: USER, name: "Dune Messiah", finished_on: null, created_at: "x", updated_at: "x" });
+    await queue(create());
+    await engine.syncNow();
+    expect(await db.listOps(USER)).toEqual([]);
+    expect(fake.items.map((i) => i.name)).toEqual(["Dune Messiah"]);
+  });
+
+  const named = () => put({ draft: draft({ amount: 1, items: [{ item_id: "i-phone", count: 1 }] }) });
+  const otherKey = entryKey(GYM, "2026-12-17");
+  const otherDay = () => put({ key: otherKey, draft: draft({ date: "2026-12-17" }) });
+  /** The name is refused; returns its parked op. */
+  async function park() {
+    fake.failNext("createItem", new StoreError("Could not add it to the list", { status: 400 }));
+    await queue(create(), named(), otherDay());
+    await engine.syncNow();
+    return (await db.listOps(USER))[0];
+  }
+
+  it("holds back the entry that names a parked item, and sends the other days", async () => {
+    await park();
+    expect([...fake.entries.keys()]).toEqual([otherKey]);
+    expect(await db.listOps(USER)).toMatchObject([
+      { type: "item.create", status: "failed" },
+      { type: "entry.put", key: KEY, status: "queued" },
+    ]);
+    expect(lastState()).toMatchObject({ state: "failed" });
+  });
+
+  it("sends the name and then its entry on Retry", async () => {
+    const failed = await park();
+    await engine.retry(failed.seq);
+    expect(fake.items.map((i) => i.id)).toEqual(["i-phone"]);
+    expect(fake.entries.get(KEY)?.items).toEqual([{ item_id: "i-phone", count: 1 }]);
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+
+  it("sends the held entry under the server's twin on Retry", async () => {
+    const failed = await park();
+    fake.items.push({ id: "i-server", habit_id: GYM, user_id: USER, name: "dune", finished_on: null, created_at: "x", updated_at: "x" });
+    await engine.retry(failed.seq);
+    expect(fake.entries.get(KEY)?.items).toEqual([{ item_id: "i-server", count: 1 }]);
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+
+  it("sends the entry with its amount and without the item on Discard", async () => {
+    const failed = await park();
+    await engine.discard(failed.seq);
+    expect(fake.entries.get(KEY)).toMatchObject({ amount: 1, items: [] });
+    expect(fake.items).toEqual([]);
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+
+  it("takes a discarded name out of a failed entry too, and leaves an older build's op alone", async () => {
+    const old = draft({ date: "2026-12-16" }) as Partial<EntryDraft>;
+    delete old.items;
+    await queue(
+      { ...create(), status: "failed" },
+      { ...named(), status: "failed" },
+      put({ key: entryKey(GYM, "2026-12-16"), draft: old as EntryDraft, status: "failed" }),
+    );
+    const [first] = await db.listOps(USER);
+    await engine.discard(first.seq);
+    const [entry, older] = await db.listOps(USER);
+    expect(entry).toMatchObject({ status: "failed", draft: { amount: 1, items: [] } });
+    expect(older).toMatchObject({ draft: old });
+  });
 });

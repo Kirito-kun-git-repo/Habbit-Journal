@@ -196,6 +196,15 @@ describe("localStore lists", () => {
     expect(await localStore.listItems()).toHaveLength(2);
   });
 
+  it("finds its own row by id on a retry, also after a rename", async () => {
+    const reading = await localStore.createHabit("Book reading", "#e11d48");
+    await localStore.createItem(reading.id, "Dune", "item-phone");
+    await localStore.renameItem("item-phone", "Dune Messiah");
+    await localStore.createItem(reading.id, "Dune", "item-other");
+    expect(await localStore.createItem(reading.id, "Dune", "item-phone")).toMatchObject({ id: "item-phone", name: "Dune Messiah" });
+    expect(await localStore.listItems()).toHaveLength(2);
+  });
+
   it("renames, finishes, reopens and deletes", async () => {
     const reading = await localStore.createHabit("Book reading", "#e11d48");
     const dune = await localStore.createItem(reading.id, "Dune");

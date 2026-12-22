@@ -197,6 +197,14 @@ export function rewriteItemId(queue: StoredOp[], from: string, to: string): Stor
   });
 }
 
+/** A discarded name never reaches the server: waiting and failed entries let it go. Their amount stays. */
+export function withoutItem(queue: StoredOp[], id: string): StoredOp[] {
+  return queue.flatMap((op): StoredOp[] => {
+    if (op.type !== "entry.put" || !op.draft.items?.some((item) => item.item_id === id)) return [];
+    return [{ ...op, draft: { ...op.draft, items: op.draft.items.filter((item) => item.item_id !== id) } }];
+  });
+}
+
 const CONTENT = ["completed", "completed_subtasks", "note", "photo_paths", "subtask_photos", "amount", "workout", "items"] as const;
 
 /** JSON with object keys sorted, so two equal objects always print the same. */
