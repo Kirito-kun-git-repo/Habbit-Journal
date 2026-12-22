@@ -5,6 +5,7 @@ import {
   type Exercise,
   type Habit,
   type HabitEntry,
+  type HabitItem,
   type HabitStore,
   type RemoteStore,
   type Subtask,
@@ -18,6 +19,7 @@ import {
   isEntryOp,
   mergeEntryOp,
   photoKey,
+  withServerItems,
   type EntryOp,
   type Op,
   type Snapshot,
@@ -59,6 +61,12 @@ const mapHabit = (id: string, change: Partial<Habit>) => (s: Snapshot): Snapshot
   habits: s.habits.map((h) => (h.id === id ? { ...h, ...change } : h)),
 });
 
+/** `id` may be the one this phone chose before it met the server's twin. */
+const mapItem = (id: string, change: Partial<HabitItem>) => (s: Snapshot): Snapshot => ({
+  ...s,
+  items: s.items.map((i) => (i.id === (s.itemAliases[id] ?? id) ? { ...i, ...change } : i)),
+});
+
 const mapSubtask = (id: string, change: Partial<Subtask>) => (s: Snapshot): Snapshot => ({
   ...s,
   subtasks: s.subtasks.map((t) => (t.id === id ? { ...t, ...change } : t)),
@@ -84,6 +92,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
   let queuedCount = 0;
   const queuedEntryKeys = new Map<string, number>();
   const queuedExerciseIds = new Map<string, number>();
+  const queuedItemIds = new Map<string, number>();
   const markQueued = (marks: Map<string, number>, id: string) => marks.set(id, ++queuedCount);
   const queuedSince = (marks: Map<string, number>, count: number) =>
     [...marks].flatMap(([id, at]) => (at > count ? [id] : []));
@@ -131,13 +140,29 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
         ...queuedSince(queuedExerciseIds, count),
       ].flatMap((id) => (current.exerciseAliases[id] ? [id, current.exerciseAliases[id]] : [id])),
     );
-    if (keys.size === 0 && ids.size === 0) return next;
+    const itemIds = new Set(
+      [
+        ...pending.flatMap((op) => (op.type === "item.create" ? [op.id] : [])),
+        ...queuedSince(queuedItemIds, count),
+      ].flatMap((id) => (current.itemAliases[id] ? [id, current.itemAliases[id]] : [id])),
+    );
+    if (keys.size === 0 && ids.size === 0 && itemIds.size === 0) return next;
     const keyOf = (e: HabitEntry) => entryKey(e.habit_id, e.date);
     return {
       ...next,
       entries: [...next.entries.filter((e) => !keys.has(keyOf(e))), ...current.entries.filter((e) => keys.has(keyOf(e)))],
       exercises: [...next.exercises.filter((e) => !ids.has(e.id)), ...current.exercises.filter((e) => ids.has(e.id))],
+      items: [...next.items.filter((i) => !itemIds.has(i.id)), ...current.items.filter((i) => itemIds.has(i.id))],
     };
+  }
+
+  /** The server's id for an item. One that has not synced yet has no row to change there. */
+  async function serverItemId(id: string): Promise<string> {
+    const uid = await userId();
+    if ((await db.listOps(uid)).some((op) => op.type === "item.create" && op.id === id)) {
+      throw new StoreError("This name is still syncing. Try again in a moment.");
+    }
+    return (await db.getSnapshot(uid))?.itemAliases[id] ?? id;
   }
 
   /** Asks the server and keeps its answer; answers from the copy when the network is gone. */
@@ -205,6 +230,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
     listHabits: () => read(() => remote.listHabits(), (s, habits) => ({ ...s, habits }), (v) => v.habits),
     listSubtasks: () => read(() => remote.listSubtasks(), (s, subtasks) => ({ ...s, subtasks }), (v) => v.subtasks),
     listExercises: () => read(() => remote.listExercises(), (s, exercises) => ({ ...s, exercises }), (v) => v.exercises),
+    listItems: () => read(() => remote.listItems(), (s, items) => ({ ...s, items }), (v) => v.items),
     listAllEntries: () => read(() => remote.listAllEntries(), (s, entries) => ({ ...s, entries }), (v) => v.entries),
     listEntries: (from, to) =>
       read(
@@ -232,6 +258,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
           habits: s.habits.filter((h) => h.id !== id),
           subtasks: s.subtasks.filter((t) => t.habit_id !== id),
           entries: s.entries.filter((e) => e.habit_id !== id),
+          items: s.items.filter((i) => i.habit_id !== id),
         }),
       ),
     reorderHabits: (orderedIds) =>
@@ -256,6 +283,15 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
         () => remote.renameExercise(id, name),
         (s) => ({ ...s, exercises: s.exercises.map((e) => (e.id === id ? { ...e, name: name.trim() } : e)) }),
       ),
+    renameItem: (id, name) =>
+      setup(async () => remote.renameItem(await serverItemId(id), name.trim()), mapItem(id, { name: name.trim() })),
+    setItemFinished: (id, finishedOn) =>
+      setup(async () => remote.setItemFinished(await serverItemId(id), finishedOn), mapItem(id, { finished_on: finishedOn })),
+    deleteItem: (id) =>
+      setup(
+        async () => remote.deleteItem(await serverItemId(id)),
+        (s) => ({ ...s, items: s.items.filter((i) => i.id !== (s.itemAliases[id] ?? id)) }),
+      ),
     uploadIcon: (file, kind) => setup(() => remote.uploadIcon(file, kind)),
 
     async upsertEntry(draft) {
@@ -269,6 +305,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
         const clean = {
           ...draft,
           workout: draft.workout.map((b) => (aliases[b.exercise_id] ? { ...b, exercise_id: aliases[b.exercise_id] } : b)),
+          items: withServerItems(draft.items, snapshot?.itemAliases ?? {}),
         };
         const row = snapshot?.entries.find((e) => entryKey(e.habit_id, e.date) === key);
         const editedAt = now();
@@ -324,6 +361,28 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
       await queue({ type: "exercise.create", id: exercise.id, name: clean, userId: uid, createdAt: at, status: "queued" });
       markQueued(queuedExerciseIds, exercise.id);
       return exercise;
+    },
+
+    async createItem(habitId, name, id) {
+      const uid = await writerId();
+      const clean = name.trim();
+      const known = (await currentView(uid)).items.find(
+        (i) => i.habit_id === habitId && exerciseKey(i.name) === exerciseKey(clean),
+      );
+      if (known) return known;
+      const at = now();
+      const item: HabitItem = {
+        id: id ?? crypto.randomUUID(),
+        habit_id: habitId,
+        user_id: uid,
+        name: clean,
+        finished_on: null,
+        created_at: at,
+        updated_at: at,
+      };
+      await queue({ type: "item.create", id: item.id, habitId, name: clean, userId: uid, createdAt: at, status: "queued" });
+      markQueued(queuedItemIds, item.id);
+      return item;
     },
 
     async uploadPhoto(file, habitId, date) {

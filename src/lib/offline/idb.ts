@@ -39,8 +39,10 @@ export function emptySnapshot(userId: string): Snapshot {
     habits: [],
     subtasks: [],
     exercises: [],
+    items: [],
     entries: [],
     exerciseAliases: {},
+    itemAliases: {},
     savedAt: new Date(0).toISOString(),
   };
 }

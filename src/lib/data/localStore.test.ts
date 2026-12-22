@@ -184,3 +184,37 @@ describe("localStore archive", () => {
     await expect(localStore.setHabitArchived("nope", "2026-12-22")).rejects.toThrow("That habit no longer exists.");
   });
 });
+
+describe("localStore lists", () => {
+  it("adds a name once per habit, and lists it", async () => {
+    const reading = await localStore.createHabit("Book reading", "#e11d48");
+    const topics = await localStore.createHabit("System design", "#0ea5e9");
+    const dune = await localStore.createItem(reading.id, "  Dune ", "item-phone");
+    expect(dune).toMatchObject({ id: "item-phone", name: "Dune", finished_on: null });
+    expect((await localStore.createItem(reading.id, "dune")).id).toBe("item-phone");
+    expect((await localStore.createItem(topics.id, "Dune")).id).not.toBe("item-phone");
+    expect(await localStore.listItems()).toHaveLength(2);
+  });
+
+  it("renames, finishes, reopens and deletes", async () => {
+    const reading = await localStore.createHabit("Book reading", "#e11d48");
+    const dune = await localStore.createItem(reading.id, "Dune");
+    await localStore.createItem(reading.id, "Emma");
+    await expect(localStore.renameItem(dune.id, " emma ")).rejects.toThrow("That name is already in the list.");
+    await localStore.renameItem(dune.id, "Dune Messiah");
+    await localStore.setItemFinished(dune.id, "2026-12-22");
+    expect((await localStore.listItems()).find((i) => i.id === dune.id)).toMatchObject({ name: "Dune Messiah", finished_on: "2026-12-22" });
+    await localStore.setItemFinished(dune.id, null);
+    expect((await localStore.listItems()).find((i) => i.id === dune.id)?.finished_on).toBeNull();
+    await localStore.deleteItem(dune.id);
+    expect((await localStore.listItems()).map((i) => i.name)).toEqual(["Emma"]);
+  });
+
+  it("refuses a name for a habit that is gone, and a deleted habit takes its list along", async () => {
+    await expect(localStore.createItem("nope", "Dune")).rejects.toMatchObject({ code: "23503" });
+    const reading = await localStore.createHabit("Book reading", "#e11d48");
+    await localStore.createItem(reading.id, "Dune");
+    await localStore.deleteHabit(reading.id);
+    expect(await localStore.listItems()).toEqual([]);
+  });
+});

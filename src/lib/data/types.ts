@@ -175,6 +175,20 @@ export interface HabitStore {
   /** Throws StoreError("You already have an exercise with that name.") on a clash. */
   renameExercise(id: string, name: string): Promise<void>;
 
+  /** Every item of every habit, finished ones included. */
+  listItems(): Promise<HabitItem[]>;
+  /**
+   * Returns the existing row when the habit's list already has the name (case
+   * and outer spaces ignored). `id` is the ID a phone chose offline.
+   */
+  createItem(habitId: string, name: string, id?: string): Promise<HabitItem>;
+  /** Throws StoreError("That name is already in the list.") on a clash. */
+  renameItem(id: string, name: string): Promise<void>;
+  /** The day it was finished; null opens it again. */
+  setItemFinished(id: string, finishedOn: ISODate | null): Promise<void>;
+  /** Days that name the item keep their count. */
+  deleteItem(id: string): Promise<void>;
+
   uploadPhoto(file: File, habitId: string, date: ISODate): Promise<string>;
   /** Upload an identifying image for a habit or subtask. */
   uploadIcon(file: File, kind: "habits" | "subtasks"): Promise<string>;
@@ -194,6 +208,7 @@ export interface SyncRemote {
   upsertEntry(draft: EntryDraft, asUser?: string): Promise<HabitEntry>;
   deleteEntry(habitId: string, date: ISODate, asUser?: string): Promise<void>;
   createExercise(name: string, id?: string, asUser?: string): Promise<Exercise>;
+  createItem(habitId: string, name: string, id?: string, asUser?: string): Promise<HabitItem>;
   /** Uploads to a path chosen in advance. A file already there counts as done: the op may be a retry. */
   uploadPhotoAt(path: string, file: Blob, contentType: string, asUser?: string): Promise<void>;
   removePhoto(path: string, asUser?: string): Promise<void>;

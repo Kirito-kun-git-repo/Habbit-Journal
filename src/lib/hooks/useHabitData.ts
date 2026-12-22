@@ -9,6 +9,7 @@ import {
   type Exercise,
   type Habit,
   type HabitEntry,
+  type HabitItem,
   type HabitSettings,
   type Subtask,
 } from "@/lib/data";
@@ -46,6 +47,7 @@ export function useHabitData(userId: string, onError: (message: string) => void)
   const [habits, setHabits] = useState<Habit[]>([]);
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [exercises, setExercises] = useState<Exercise[]>([]);
+  const [items, setItems] = useState<HabitItem[]>([]);
   const [entries, setEntries] = useState<Record<string, HabitEntry>>({});
   const [loading, setLoading] = useState(true);
   const loadedAll = useRef(false);
@@ -81,6 +83,7 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     setHabits(view.habits);
     setSubtasks(view.subtasks);
     setExercises(view.exercises);
+    setItems(view.items);
     setEntries((current) => {
       const next: Record<string, HabitEntry> = Object.fromEntries(
         view.entries.map((e) => [key(e.habit_id, e.date), e]),
@@ -112,11 +115,12 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     async (quiet = false) => {
       if (!quiet) setLoading(true);
       try {
-        const [nextHabits, nextSubtasks, allEntries, nextExercises] = await Promise.all([
+        const [nextHabits, nextSubtasks, allEntries, nextExercises, nextItems] = await Promise.all([
           store.listHabits(),
           store.listSubtasks(),
           store.listAllEntries(),
           store.listExercises(),
+          store.listItems(),
         ]);
         loadedAll.current = true;
         // Each list read the outbox when it answered, so a tap queued after the
@@ -124,7 +128,15 @@ export function useHabitData(userId: string, onError: (message: string) => void)
         // the screen. The copy now holds the server's rows with every waiting
         // change over them; a sign-out during the reload leaves only the lists.
         const view = await offlineStore.readSnapshotView(userId).catch(() => null);
-        applyView(view ?? { habits: nextHabits, subtasks: nextSubtasks, exercises: nextExercises, entries: allEntries });
+        applyView(
+          view ?? {
+            habits: nextHabits,
+            subtasks: nextSubtasks,
+            exercises: nextExercises,
+            items: nextItems,
+            entries: allEntries,
+          },
+        );
       } catch (error) {
         // Behind the phone's copy, a lost network or an ended session changes
         // nothing on screen: SessionGate and the sync badge ask for a sign-in.
@@ -534,6 +546,13 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     [exercises, onError],
   );
 
+  /** itemsByHabit[habitId] — the list of a habit that names what it counts. */
+  const itemsByHabit = useMemo(() => {
+    const map: Record<string, HabitItem[]> = {};
+    for (const item of items) (map[item.habit_id] ??= []).push(item);
+    return map;
+  }, [items]);
+
   const entryList = useMemo(() => Object.values(entries), [entries]);
 
   /** subtasksByHabit[habitId] — ordered, so the grid and dialog agree. */
@@ -619,6 +638,7 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     exercises,
     addExercise,
     renameExercise,
+    itemsByHabit,
     reload,
   };
 }

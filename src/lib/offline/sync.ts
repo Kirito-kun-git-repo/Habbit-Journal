@@ -12,6 +12,7 @@ import {
   photoKey,
   rebaseAfterWrite,
   rewriteExerciseId,
+  rewriteItemId,
   type EntryOp,
   type EntryPutOp,
   type Op,
@@ -258,6 +259,20 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       emit({ type: "changed" });
       return;
     }
+    if (op.type === "item.create") {
+      const saved = await remote.createItem(op.habitId, op.name, op.id, userId);
+      await saveSnapshot((s) => ({
+        ...s,
+        items: s.items.some((i) => i.id === saved.id) ? s.items : [...s.items, saved],
+        itemAliases: saved.id === op.id ? s.itemAliases : { ...s.itemAliases, [op.id]: saved.id },
+      }));
+      await outbox.run(async () => {
+        const ops = await db.listOps(userId);
+        await db.changeOps({ remove: [op.seq], put: saved.id === op.id ? [] : rewriteItemId(ops, op.id, saved.id) });
+      });
+      emit({ type: "changed" });
+      return;
+    }
     if (op.type === "photo.upload") {
       const photo = await db.getPhoto(op.path);
       // A photo removed before it uploaded leaves nothing to send.
@@ -277,6 +292,9 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     if (kind === "habitGone" && isEntryOp(op)) {
       await outbox.run(() => dropEntryOp(op, null));
       emit({ type: "habitDeleted", op });
+    } else if (kind === "habitGone" && op.type === "item.create") {
+      // Its list went with the habit. The entry that names it says so in its own turn.
+      await outbox.run(() => db.changeOps({ remove: [op.seq] }));
     } else if (op.type === "photo.upload") {
       await outbox.run(() => dropUpload(op));
       emit({ type: "photoFailed", op });

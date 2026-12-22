@@ -581,3 +581,44 @@ describe("createSyncEngine", () => {
     expect(await db.listOps(USER)).toEqual([]);
   });
 });
+
+describe("list items", () => {
+  const create = (): Op => ({ type: "item.create", id: "i-phone", habitId: GYM, name: "Dune", userId: USER, createdAt: "x", status: "queued" });
+
+  it("sends the name before the entry that uses it", async () => {
+    await queue(create(), put({ draft: draft({ amount: 1, items: [{ item_id: "i-phone", count: 1 }] }) }));
+    await engine.syncNow();
+    expect(fake.calls.indexOf("createItem")).toBeLessThan(fake.calls.indexOf("upsertEntry"));
+    expect(fake.items.map((i) => i.id)).toEqual(["i-phone"]);
+    expect((await db.getSnapshot(USER))?.items.map((i) => i.id)).toEqual(["i-phone"]);
+    expect(await db.listOps(USER)).toEqual([]);
+  });
+
+  it("points the entry at the server's item when the name was already there", async () => {
+    fake.items.push({ id: "i-server", habit_id: GYM, user_id: USER, name: "dune", finished_on: null, created_at: "x", updated_at: "x" });
+    await queue(create(), put({ draft: draft({ amount: 1, items: [{ item_id: "i-phone", count: 1 }] }) }));
+    await engine.syncNow();
+    expect(fake.entries.get(KEY)?.items).toEqual([{ item_id: "i-server", count: 1 }]);
+    const snapshot = await db.getSnapshot(USER);
+    expect(snapshot?.itemAliases).toEqual({ "i-phone": "i-server" });
+    expect(snapshot?.items.map((i) => i.id)).toEqual(["i-server"]);
+  });
+
+  it("drops the name when another device deleted the habit", async () => {
+    await queue(create());
+    fake.failNext("createItem", new StoreError("Could not add it to the list", { code: "23503", status: 409 }));
+    await engine.syncNow();
+    expect(await db.listOps(USER)).toEqual([]);
+    expect(lastState()).toMatchObject({ state: "idle" });
+  });
+
+  it("parks any other error, so the sync sheet can offer Retry", async () => {
+    await queue(create());
+    fake.failNext("createItem", new StoreError("Could not add it to the list: bad value", { status: 400 }));
+    await engine.syncNow();
+    const [failed] = await db.listOps(USER);
+    expect(failed).toMatchObject({ type: "item.create", status: "failed" });
+    await engine.retry(failed.seq);
+    expect(fake.items).toHaveLength(1);
+  });
+});

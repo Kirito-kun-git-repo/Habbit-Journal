@@ -30,6 +30,8 @@ export function describeOp(op: StoredOp, habitName: HabitName): string {
       return `${habitName(op.habitId)} · ${formatMonthDay(op.date)} — cleared`;
     case "exercise.create":
       return `New exercise · ${op.name}`;
+    case "item.create":
+      return `New list item · ${op.name}`;
     case "photo.upload":
     case "photo.remove": {
       const label = op.type === "photo.upload" ? "Photo" : "Remove photo";

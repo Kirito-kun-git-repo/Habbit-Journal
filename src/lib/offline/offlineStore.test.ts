@@ -339,7 +339,7 @@ describe("a tap while the engine sends", () => {
 });
 
 /** The fake server holds its answer to `method` until `deliver()`. The rows are read when the call starts. */
-function holdRead(method: "listAllEntries" | "listEntries" | "listExercises" | "listHabits") {
+function holdRead(method: "listAllEntries" | "listEntries" | "listExercises" | "listHabits" | "listItems") {
   const original = fake.remote[method] as (...args: unknown[]) => Promise<unknown>;
   let deliver = () => {};
   let asked = () => {};
@@ -569,5 +569,71 @@ describe("a tap made during a slow refresh", () => {
     held.deliver();
     expect((await reading).map((e) => e.id)).toEqual([exercise.id]);
     expect((await db.getSnapshot(USER))?.exercises.map((e) => e.id)).toEqual([exercise.id]);
+  });
+});
+
+describe("lists", () => {
+  it("adds a name offline once per habit", async () => {
+    online = false;
+    const first = await store.createItem("habit-read", "Dune");
+    const second = await store.createItem("habit-read", "  dune ");
+    const other = await store.createItem("habit-sd", "Dune");
+    expect(second.id).toBe(first.id);
+    expect(other.id).not.toBe(first.id);
+    expect(await db.listOps(USER)).toMatchObject([
+      { type: "item.create", id: first.id, habitId: "habit-read", name: "Dune" },
+      { type: "item.create", id: other.id, habitId: "habit-sd" },
+    ]);
+  });
+
+  it("saves a day under the server's item id once the phone knows it", async () => {
+    await db.updateSnapshot(USER, (s) => ({ ...s, itemAliases: { "i-phone": "i-server" } }));
+    await store.upsertEntry(draft("habit-read", { amount: 1, items: [{ item_id: "i-phone", count: 1 }] }));
+    expect(await db.listOps(USER)).toMatchObject([{ draft: { items: [{ item_id: "i-server", count: 1 }] } }]);
+  });
+
+  it("changes an item on the server and in the phone's copy", async () => {
+    const item = await fake.remote.createItem("habit-read", "Dune");
+    await store.listItems();
+    await store.renameItem(item.id, " Dune Messiah ");
+    await store.setItemFinished(item.id, "2026-12-22");
+    expect((await db.getSnapshot(USER))?.items).toMatchObject([{ name: "Dune Messiah", finished_on: "2026-12-22" }]);
+    expect(fake.items).toMatchObject([{ name: "Dune Messiah", finished_on: "2026-12-22" }]);
+    await store.deleteItem(item.id);
+    expect((await db.getSnapshot(USER))?.items).toEqual([]);
+    expect(fake.items).toEqual([]);
+  });
+
+  it("refuses to change the list offline, or an item that still waits to sync", async () => {
+    const item = await store.createItem("habit-read", "Dune");
+    await expect(store.deleteItem(item.id)).rejects.toThrow("This name is still syncing. Try again in a moment.");
+    online = false;
+    await expect(store.renameItem(item.id, "Emma")).rejects.toThrow("Needs a connection");
+    expect(fake.calls).not.toContain("deleteItem");
+  });
+
+  it("keeps a name typed during a slow refresh of the list", async () => {
+    await store.listItems();
+    const held = holdRead("listItems");
+    const reading = store.listItems();
+    await held.asked;
+    const typed = await store.createItem("habit-read", "Dune");
+    const engine = store.startSync(USER);
+    await engine.syncNow();
+    store.stopSync();
+    held.deliver();
+    expect((await reading).map((i) => i.id)).toEqual([typed.id]);
+    expect((await db.getSnapshot(USER))?.items.map((i) => i.id)).toEqual([typed.id]);
+  });
+
+  it("reads a copy saved by an older build", async () => {
+    await db.updateSnapshot(USER, (s) => {
+      const old: Partial<typeof s> = { ...s };
+      delete old.items;
+      delete old.itemAliases;
+      return old as typeof s;
+    });
+    fake.failNext("listItems", unreachable());
+    expect(await store.listItems()).toEqual([]);
   });
 });
