@@ -258,8 +258,9 @@ goes while the tab is open, the app falls back to Today.
   date it was first reached.
 - The pencil renames an exercise. Entries store the exercise id, so history
   follows the new name. A name that is already taken is refused with a toast.
-- Lifts lists only logged exercises. **Manage habits → Exercises** lists every
-  one: tap a name to rename it. An exercise with logged sets can't be deleted,
+- Lifts lists only logged exercises. In **Manage habits**, open a workout habit
+  and tap **Exercises** to see every one, and tap a name to rename it. All
+  workout habits share the list. An exercise with logged sets can't be deleted,
   because its sets would lose their name.
 
 ## Views

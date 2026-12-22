@@ -337,6 +337,30 @@ export function HabitManager({
                             onDelete={onDeleteSubtask}
                           />
                         )}
+                        {/* One list for every workout habit, so a lift keeps one history. */}
+                        {habit.tracking === "workout" && exercises.length > 0 && (
+                          <section>
+                            <button
+                              type="button"
+                              aria-expanded={showExercises}
+                              onClick={() => setShowExercises((value) => !value)}
+                              className={sectionToggle}
+                            >
+                              Exercises ({exercises.length})
+                              <ChevronRightIcon
+                                className={`h-[14px] w-[14px] transition-transform duration-150 ${showExercises ? "rotate-90" : ""}`}
+                              />
+                            </button>
+                            {showExercises && (
+                              <ExerciseListEditor
+                                exercises={exercises}
+                                usage={usage}
+                                onRename={onRenameExercise}
+                                onDelete={onDeleteExercise}
+                              />
+                            )}
+                          </section>
+                        )}
                       </div>
                     )}
                   </li>
@@ -350,30 +374,6 @@ export function HabitManager({
                   ? "No habits yet. Add your first one above."
                   : "No active habits. Add one above, or restore one below."}
               </p>
-            )}
-
-            {exercises.length > 0 && (
-              <section className="mt-6">
-                <button
-                  type="button"
-                  aria-expanded={showExercises}
-                  onClick={() => setShowExercises((value) => !value)}
-                  className={sectionToggle}
-                >
-                  Exercises ({exercises.length})
-                  <ChevronRightIcon
-                    className={`h-[14px] w-[14px] transition-transform duration-150 ${showExercises ? "rotate-90" : ""}`}
-                  />
-                </button>
-                {showExercises && (
-                  <ExerciseListEditor
-                    exercises={exercises}
-                    usage={usage}
-                    onRename={onRenameExercise}
-                    onDelete={onDeleteExercise}
-                  />
-                )}
-              </section>
             )}
 
             {archived.length > 0 && (

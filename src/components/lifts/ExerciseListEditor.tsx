@@ -12,7 +12,7 @@ const fieldClass =
 
 const byName = (a: Exercise, b: Exercise) => a.name.localeCompare(b.name, undefined, { numeric: true });
 
-/** Every exercise in Manage habits, logged or not: rename any, delete one that no day uses. */
+/** Every exercise, in a workout habit's Manage habits panel, logged or not: rename any, delete one that no day uses. */
 export function ExerciseListEditor({
   exercises,
   usage,
