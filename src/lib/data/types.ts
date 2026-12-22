@@ -174,6 +174,8 @@ export interface HabitStore {
   createExercise(name: string, id?: string): Promise<Exercise>;
   /** Throws StoreError("You already have an exercise with that name.") on a clash. */
   renameExercise(id: string, name: string): Promise<void>;
+  /** Throws StoreError(EXERCISE_IN_USE) when a day has sets for it: they would lose their name. */
+  deleteExercise(id: string): Promise<void>;
 
   /** Every item of every habit, finished ones included. */
   listItems(): Promise<HabitItem[]>;
@@ -216,6 +218,8 @@ export interface SyncRemote {
 
 /** A backend: what the app calls, and what the sync engine calls. */
 export type RemoteStore = HabitStore & SyncRemote;
+
+export const EXERCISE_IN_USE = "This exercise has logged sets, so it stays.";
 
 export class StoreError extends Error {
   /** The Postgres error code, e.g. "23503" for a foreign key, or "storage" when this phone's offline storage failed. */

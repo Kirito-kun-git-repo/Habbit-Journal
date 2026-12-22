@@ -189,8 +189,15 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
       exercises.push(exercise);
       return exercise;
     },
-    async renameExercise() {
+    async renameExercise(id, name) {
       call("renameExercise");
+      const index = exercises.findIndex((e) => e.id === id);
+      if (index >= 0) exercises[index] = { ...exercises[index], name };
+    },
+    async deleteExercise(id) {
+      call("deleteExercise");
+      const index = exercises.findIndex((e) => e.id === id);
+      if (index >= 0) exercises.splice(index, 1);
     },
     async listItems() {
       call("listItems");

@@ -261,3 +261,21 @@ describe("createItem with the phone's id", () => {
     await expect(supabaseStore.renameItem("item-1", "Dune")).rejects.toThrow("That name is already in the list.");
   });
 });
+
+describe("deleteExercise", () => {
+  it("asks for a day that uses it, then deletes the row", async () => {
+    answer = (call) => (call.method === "DELETE" ? new Response(null, { status: 204 }) : json([]));
+    await supabaseStore.deleteExercise("ex-1");
+    const asked = calls.find((c) => c.url.pathname === "/rest/v1/habit_entries");
+    expect(asked?.url.searchParams.get("workout")).toBe('cs.[{"exercise_id":"ex-1"}]');
+    const deleted = calls.find((c) => c.method === "DELETE");
+    expect(deleted?.url.pathname).toBe("/rest/v1/exercises");
+    expect(deleted?.url.searchParams.get("id")).toBe("eq.ex-1");
+  });
+
+  it("deletes nothing when another device logged it", async () => {
+    answer = () => json([{ id: "row-1" }]);
+    await expect(supabaseStore.deleteExercise("ex-1")).rejects.toThrow("This exercise has logged sets, so it stays.");
+    expect(calls.filter((c) => c.method === "DELETE")).toEqual([]);
+  });
+});

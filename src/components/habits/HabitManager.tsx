@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import {
@@ -13,7 +13,15 @@ import {
   TrashIcon,
 } from "@/components/ui/icons";
 import { ItemListEditor } from "@/components/items/ItemListEditor";
-import { DEFAULT_SETTINGS, type Habit, type HabitSettings, type Subtask } from "@/lib/data";
+import { ExerciseListEditor } from "@/components/lifts/ExerciseListEditor";
+import {
+  DEFAULT_SETTINGS,
+  type Exercise,
+  type Habit,
+  type HabitEntry,
+  type HabitSettings,
+  type Subtask,
+} from "@/lib/data";
 import { habitColor, nextColorForPosition } from "@/lib/colors";
 import { addDays, formatShortDate, type ISODate } from "@/lib/dates";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
@@ -21,6 +29,7 @@ import { useOnline } from "@/lib/hooks/useOnline";
 import { usesList } from "@/lib/items";
 import { SHEET_BODY_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { cleanSettings, formatAmount, settingsProblem, weekdaysLabel } from "@/lib/schedule";
+import { exerciseUsage } from "@/lib/workout";
 import { ColorPicker } from "./ColorPicker";
 import { HabitBadge } from "./HabitBadge";
 import { ImagePicker } from "./ImagePicker";
@@ -28,6 +37,10 @@ import { ScheduleEditor } from "./ScheduleEditor";
 
 const inputClass =
   "w-full rounded-sm border border-line-strong bg-surface px-3 py-2 text-[15px] text-ink placeholder:text-muted/70 transition-colors duration-150 focus:border-accent";
+
+/** The header that folds a section: Exercises, Archived. */
+const sectionToggle =
+  "flex items-center gap-1 text-[12.5px] font-semibold uppercase tracking-[0.08em] text-muted transition-colors duration-150 hover:text-ink max-md:min-h-11";
 
 /** "Last day Dec 21, 2026": the day before the first inactive one. */
 function lastDayLabel(archivedOn: ISODate): string {
@@ -56,6 +69,10 @@ export function HabitManager({
   onRenameSubtask,
   onSetSubtaskImage,
   onDeleteSubtask,
+  exercises,
+  entries,
+  onRenameExercise,
+  onDeleteExercise,
 }: {
   open: boolean;
   habits: Habit[];
@@ -74,6 +91,11 @@ export function HabitManager({
   onRenameSubtask: (id: string, name: string) => void;
   onSetSubtaskImage: (id: string, path: string | null) => void;
   onDeleteSubtask: (id: string) => void;
+  exercises: Exercise[];
+  /** Every entry: an exercise with logged sets can't be deleted. */
+  entries: HabitEntry[];
+  onRenameExercise: (id: string, name: string) => Promise<boolean>;
+  onDeleteExercise: (id: string) => void;
 }) {
   const titleId = useId();
   const isPhone = useIsPhone();
@@ -87,6 +109,8 @@ export function HabitManager({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [showExercises, setShowExercises] = useState(false);
+  const usage = useMemo(() => exerciseUsage(showExercises ? entries : []), [entries, showExercises]);
 
   if (!open) return null;
 
@@ -328,13 +352,37 @@ export function HabitManager({
               </p>
             )}
 
+            {exercises.length > 0 && (
+              <section className="mt-6">
+                <button
+                  type="button"
+                  aria-expanded={showExercises}
+                  onClick={() => setShowExercises((value) => !value)}
+                  className={sectionToggle}
+                >
+                  Exercises ({exercises.length})
+                  <ChevronRightIcon
+                    className={`h-[14px] w-[14px] transition-transform duration-150 ${showExercises ? "rotate-90" : ""}`}
+                  />
+                </button>
+                {showExercises && (
+                  <ExerciseListEditor
+                    exercises={exercises}
+                    usage={usage}
+                    onRename={onRenameExercise}
+                    onDelete={onDeleteExercise}
+                  />
+                )}
+              </section>
+            )}
+
             {archived.length > 0 && (
               <section className="mt-6">
                 <button
                   type="button"
                   aria-expanded={showArchived}
                   onClick={() => setShowArchived((value) => !value)}
-                  className="flex items-center gap-1 text-[12.5px] font-semibold uppercase tracking-[0.08em] text-muted transition-colors duration-150 hover:text-ink max-md:min-h-11"
+                  className={sectionToggle}
                 >
                   Archived ({archived.length})
                   <ChevronRightIcon

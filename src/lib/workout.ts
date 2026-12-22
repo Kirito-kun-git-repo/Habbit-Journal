@@ -472,3 +472,21 @@ export function liftGroups(
       items: items.sort((a, b) => a.exercise.name.localeCompare(b.exercise.name)),
     }));
 }
+
+/** How many days name an exercise, and the latest of them. */
+export type ExerciseUsage = { days: number; last: ISODate };
+
+/** Exercise id → its days. Hidden blocks count too: their sets still need the name. */
+export function exerciseUsage(entries: Iterable<HabitEntry>): Map<string, ExerciseUsage> {
+  const usage = new Map<string, ExerciseUsage>();
+  for (const entry of entries) {
+    for (const id of new Set(entry.workout.map((block) => block.exercise_id))) {
+      const seen = usage.get(id);
+      usage.set(id, {
+        days: (seen?.days ?? 0) + 1,
+        last: seen && seen.last > entry.date ? seen.last : entry.date,
+      });
+    }
+  }
+  return usage;
+}

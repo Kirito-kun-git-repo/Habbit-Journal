@@ -1,6 +1,7 @@
 import { exerciseKey } from "@/lib/data/normalize";
 import { photoPath } from "@/lib/data/photoPath";
 import {
+  EXERCISE_IN_USE,
   StoreError,
   type Exercise,
   type Habit,
@@ -156,16 +157,19 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
     };
   }
 
-  /** The server's id for an item. One that has not synced yet has no row to change there. */
-  async function serverItemId(id: string): Promise<string> {
+  /** The server's id for an exercise or item. One that has not synced yet has no row to change there. */
+  async function serverId(type: "exercise.create" | "item.create", id: string): Promise<string> {
     const uid = await userId();
-    const waiting = (await db.listOps(uid)).find((op) => op.type === "item.create" && op.id === id);
+    const waiting = (await db.listOps(uid)).find((op) => op.type === type && op.id === id);
     if (waiting?.status === "failed") {
       throw new StoreError("This name did not sync. Retry it from the sync badge.");
     }
     if (waiting) throw new StoreError("This name is still syncing. Try again in a moment.");
-    return (await db.getSnapshot(uid))?.itemAliases[id] ?? id;
+    const snapshot = await db.getSnapshot(uid);
+    return (type === "item.create" ? snapshot?.itemAliases : snapshot?.exerciseAliases)?.[id] ?? id;
   }
+  const serverItemId = (id: string) => serverId("item.create", id);
+  const serverExerciseId = (id: string) => serverId("exercise.create", id);
 
   /** Asks the server and keeps its answer; answers from the copy when the network is gone. */
   async function read<T>(
@@ -282,8 +286,24 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
       setup(() => remote.deleteSubtask(id), (s) => ({ ...s, subtasks: s.subtasks.filter((t) => t.id !== id) })),
     renameExercise: (id, name) =>
       setup(
-        () => remote.renameExercise(id, name),
-        (s) => ({ ...s, exercises: s.exercises.map((e) => (e.id === id ? { ...e, name: name.trim() } : e)) }),
+        async () => remote.renameExercise(await serverExerciseId(id), name.trim()),
+        (s) => ({
+          ...s,
+          exercises: s.exercises.map((e) => (e.id === (s.exerciseAliases[id] ?? id) ? { ...e, name: name.trim() } : e)),
+        }),
+      ),
+    deleteExercise: (id) =>
+      setup(
+        async () => {
+          const target = await serverExerciseId(id);
+          // The server does not know a workout that still waits on this phone.
+          const { entries } = await currentView(await userId());
+          if (entries.some((e) => e.workout.some((b) => b.exercise_id === target || b.exercise_id === id))) {
+            throw new StoreError(EXERCISE_IN_USE);
+          }
+          await remote.deleteExercise(target);
+        },
+        (s) => ({ ...s, exercises: s.exercises.filter((e) => e.id !== (s.exerciseAliases[id] ?? id)) }),
       ),
     renameItem: (id, name) =>
       setup(async () => remote.renameItem(await serverItemId(id), name.trim()), mapItem(id, { name: name.trim() })),

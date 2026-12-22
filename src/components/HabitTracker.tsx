@@ -558,6 +558,10 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
           onRenameSubtask={data.renameSubtask}
           onSetSubtaskImage={data.setSubtaskImage}
           onDeleteSubtask={data.deleteSubtask}
+          exercises={data.exercises}
+          entries={data.entryList}
+          onRenameExercise={data.renameExercise}
+          onDeleteExercise={(id) => void data.deleteExercise(id)}
         />
 
         <SyncSheet open={syncOpen} onClose={closeSyncSheet} habits={data.habits} onSignIn={onSignedOut} />

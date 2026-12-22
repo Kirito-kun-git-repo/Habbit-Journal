@@ -258,6 +258,9 @@ goes while the tab is open, the app falls back to Today.
   date it was first reached.
 - The pencil renames an exercise. Entries store the exercise id, so history
   follows the new name. A name that is already taken is refused with a toast.
+- Lifts lists only logged exercises. **Manage habits → Exercises** lists every
+  one: tap a name to rename it. An exercise with logged sets can't be deleted,
+  because its sets would lose their name.
 
 ## Views
 
@@ -415,7 +418,7 @@ Logging works with no network: ticks, amounts, notes, workouts (with new exercis
 - **Offline banner.** While the network is gone, a banner says *Offline — changes save on this phone and sync when you're back online.*
 - **Sync badge.** ☁ N in the header counts the changes waiting to sync; a spinner shows while they send; "!" means one could not sync or the session ended. Tap it for the list, Retry/Discard, and Sync now.
 - **Conflicts.** The newest edit wins per habit and day. Before it writes, the phone reads the server's row; if another device wrote it after your edit, the phone keeps that row and says so.
-- **Setup needs a connection.** Adding, renaming, recolouring, reordering, archiving or deleting habits and subtasks, pasting names into a list, renaming, finishing or deleting a name in a list, changing their icons, and renaming exercises are greyed out with *Needs a connection* until the network comes back.
+- **Setup needs a connection.** Adding, renaming, recolouring, reordering, archiving or deleting habits and subtasks, pasting names into a list, renaming, finishing or deleting a name in a list, changing their icons, and renaming or deleting exercises are greyed out with *Needs a connection* until the network comes back.
 - **Signing out** with changes waiting asks first. "Sign out anyway" keeps them on this phone for your next sign-in here; the journal copy is deleted. Online, a sign-out ends your session on every device. Offline, or when the server cannot be reached, it ends the session on this phone only: the server never hears it, so this session's refresh token stays valid there, and your other devices stay signed in.
 
 Known limits:

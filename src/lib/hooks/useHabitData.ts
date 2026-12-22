@@ -62,6 +62,8 @@ export function useHabitData(userId: string, onError: (message: string) => void)
   habitsRef.current = habits;
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const exercisesRef = useRef(exercises);
+  exercisesRef.current = exercises;
   // Writes to one entry go to the server in the order they were made, and only
   // the newest one may touch the screen when it finishes. Without this, a fast
   // double tap can leave the screen showing a row the database no longer has.
@@ -70,6 +72,8 @@ export function useHabitData(userId: string, onError: (message: string) => void)
   const archiveCalls = useRef(new Map<string, number>());
   // The same for the changes to a list item, per item and field: "id|name", "id|finished_on".
   const itemCalls = useRef(new Map<string, number>());
+  // And for exercise renames, per exercise.
+  const exerciseCalls = useRef(new Map<string, number>());
   // Keys with a write still on its way through the store. A view of the
   // phone's copy read at that moment may not hold the write yet, and must not
   // undo it on screen.
@@ -535,20 +539,45 @@ export function useHabitData(userId: string, onError: (message: string) => void)
 
   const renameExercise = useCallback(
     async (id: string, name: string): Promise<boolean> => {
-      const previous = exercises;
-      setExercises((current) =>
-        current.map((e) => (e.id === id ? { ...e, name: name.trim() } : e)),
-      );
+      const before = exercisesRef.current.find((e) => e.id === id);
+      if (!before) return false;
+      const put = (next: string) =>
+        setExercises((current) => current.map((e) => (e.id === id ? { ...e, name: next } : e)));
+      const call = (exerciseCalls.current.get(id) ?? 0) + 1;
+      exerciseCalls.current.set(id, call);
+      const isLatest = () => exerciseCalls.current.get(id) === call;
+      put(name.trim());
       try {
         await store.renameExercise(id, name.trim());
+        // A sync refresh during the request shows the phone's copy, which still had the old name.
+        if (isLatest()) put(name.trim());
         return true;
       } catch (error) {
-        setExercises(previous);
+        // Only this name goes back: other renames may have landed meanwhile.
+        if (isLatest()) put(before.name);
         onError(errorMessage(error, "Could not rename the exercise."));
         return false;
       }
     },
-    [exercises, onError],
+    [onError],
+  );
+
+  const deleteExercise = useCallback(
+    async (id: string) => {
+      const before = exercisesRef.current.find((e) => e.id === id);
+      if (!before) return;
+      const drop = () => setExercises((current) => current.filter((e) => e.id !== id));
+      drop();
+      try {
+        await store.deleteExercise(id);
+        // A sync refresh during the request can bring it back from the phone's copy.
+        drop();
+      } catch (error) {
+        setExercises((current) => (current.some((e) => e.id === id) ? current : [...current, before]));
+        onError(errorMessage(error, "Could not delete the exercise."));
+      }
+    },
+    [onError],
   );
 
   /** Adds one name to a habit's list. Works offline, like a new exercise. */
@@ -735,6 +764,7 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     exercises,
     addExercise,
     renameExercise,
+    deleteExercise,
     itemsByHabit,
     itemUsage: usage,
     addItem,

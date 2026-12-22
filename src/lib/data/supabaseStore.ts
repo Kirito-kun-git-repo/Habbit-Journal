@@ -5,6 +5,7 @@ import type { ISODate } from "@/lib/dates";
 import { exerciseKey, normalizeEntry, normalizeHabit } from "./normalize";
 import { photoPath } from "./photoPath";
 import {
+  EXERCISE_IN_USE,
   StoreError,
   type EntryDraft,
   type Exercise,
@@ -354,6 +355,19 @@ export const supabaseStore: RemoteStore = {
       throw new StoreError("You already have an exercise with that name.");
     }
     if (error) fail("Could not rename the exercise", error, status);
+  },
+
+  async deleteExercise(id) {
+    // Another device may have logged it since this one last read the entries.
+    const used = await supabaseClient()
+      .from("habit_entries")
+      .select("id")
+      .contains("workout", JSON.stringify([{ exercise_id: id }]))
+      .limit(1);
+    if (used.error) fail("Could not delete the exercise", used.error, used.status);
+    if (used.data?.length) throw new StoreError(EXERCISE_IN_USE);
+    const { error, status } = await supabaseClient().from("exercises").delete().eq("id", id);
+    if (error) fail("Could not delete the exercise", error, status);
   },
 
   async listItems() {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Exercise, Habit, HabitEntry, Subtask, WorkoutBlock } from "./data/types";
 import { formatShortDate } from "./dates";
 import {
+  exerciseUsage,
   formatBest,
   formatSessionDate,
   liftGroups,
@@ -266,5 +267,21 @@ describe("formatSessionDate", () => {
     expect(formatSessionDate("2025-12-14", "2026-12-17")).toBe(
       `${formatShortDate("2025-12-14")}, 2025`,
     );
+  });
+});
+
+describe("exerciseUsage", () => {
+  const day = (date: string, ids: string[]) =>
+    ({ date, workout: ids.map((exercise_id) => ({ subtask_id: null, exercise_id, sets: [{ weight: 60, reps: 5 }] })) }) as unknown as HabitEntry;
+
+  it("counts the days that name an exercise, with the latest", () => {
+    const usage = exerciseUsage([day("2026-12-20", ["bench"]), day("2026-12-18", ["bench", "row"])]);
+    expect(usage.get("bench")).toEqual({ days: 2, last: "2026-12-20" });
+    expect(usage.get("row")).toEqual({ days: 1, last: "2026-12-18" });
+    expect(usage.get("squat")).toBeUndefined();
+  });
+
+  it("counts a day once when two splits log the same exercise", () => {
+    expect(exerciseUsage([day("2026-12-20", ["bench", "bench"])]).get("bench")).toEqual({ days: 1, last: "2026-12-20" });
   });
 });
