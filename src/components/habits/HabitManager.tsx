@@ -12,11 +12,13 @@ import {
   PlusIcon,
   TrashIcon,
 } from "@/components/ui/icons";
+import { ItemListEditor } from "@/components/items/ItemListEditor";
 import { DEFAULT_SETTINGS, type Habit, type HabitSettings, type Subtask } from "@/lib/data";
 import { habitColor, nextColorForPosition } from "@/lib/colors";
 import { addDays, formatShortDate, type ISODate } from "@/lib/dates";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { useOnline } from "@/lib/hooks/useOnline";
+import { usesList } from "@/lib/items";
 import { SHEET_BODY_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { cleanSettings, formatAmount, settingsProblem, weekdaysLabel } from "@/lib/schedule";
 import { ColorPicker } from "./ColorPicker";
@@ -297,6 +299,7 @@ export function HabitManager({
                           onChange={(key) => onRecolor(habit.id, key)}
                           label={`Colour for ${habit.name}`}
                         />
+                        {usesList(habit) && <ItemListEditor habit={habit} />}
                         {/* An amount habit records a number; subtasks would be ignored. */}
                         {habit.tracking !== "amount" && (
                           <SubtaskEditor
@@ -634,7 +637,7 @@ function settingsSummary(habit: Habit, subtaskCount: number): string {
         : habit.tracking === "workout"
           ? "Workout"
           : "Tick";
-  return `${when} · ${what}`;
+  return [when, what, usesList(habit) && "List"].filter(Boolean).join(" · ");
 }
 
 

@@ -16,6 +16,7 @@ import {
 import { nextColorForPosition } from "@/lib/colors";
 import { today, type ISODate } from "@/lib/dates";
 import { moveHabitInList } from "@/lib/habitOrder";
+import { itemUsage } from "@/lib/items";
 import { createKeyedQueue } from "@/lib/keyedQueue";
 import type { View } from "@/lib/offline/ops";
 import { classifyError } from "@/lib/offline/sync";
@@ -59,6 +60,8 @@ export function useHabitData(userId: string, onError: (message: string) => void)
   // An Undo runs from a toast made renders ago, so it reads the habits here.
   const habitsRef = useRef(habits);
   habitsRef.current = habits;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   // Writes to one entry go to the server in the order they were made, and only
   // the newest one may touch the screen when it finishes. Without this, a fast
   // double tap can leave the screen showing a row the database no longer has.
@@ -546,6 +549,82 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     [exercises, onError],
   );
 
+  /** Adds one name to a habit's list. Works offline, like a new exercise. */
+  const addItem = useCallback(
+    async (habitId: string, name: string): Promise<HabitItem | null> => {
+      try {
+        const item = await store.createItem(habitId, name.trim());
+        // A name clash hands back a row the list may already hold.
+        setItems((current) => (current.some((i) => i.id === item.id) ? current : [...current, item]));
+        return item;
+      } catch (error) {
+        onError(errorMessage(error, "Could not add it to the list."));
+        return null;
+      }
+    },
+    [onError],
+  );
+
+  /** One at a time and in order, and it stops at the first failure: one message, not twenty. */
+  const addItems = useCallback(
+    async (habitId: string, names: string[]): Promise<number> => {
+      let added = 0;
+      for (const name of names) {
+        if (!(await addItem(habitId, name))) break;
+        added += 1;
+      }
+      return added;
+    },
+    [addItem],
+  );
+
+  /** Shows the change first, and puts back only this item if the write fails. */
+  const changeListItem = useCallback(
+    async (id: string, change: Partial<HabitItem>, write: () => Promise<void>, fallback: string) => {
+      const before = itemsRef.current.find((i) => i.id === id);
+      if (!before) return;
+      const put = (item: Partial<HabitItem>) =>
+        setItems((current) => current.map((i) => (i.id === id ? { ...i, ...item } : i)));
+      put(change);
+      try {
+        await write();
+      } catch (error) {
+        put({ name: before.name, finished_on: before.finished_on });
+        onError(errorMessage(error, fallback));
+      }
+    },
+    [onError],
+  );
+
+  const renameItem = useCallback(
+    (id: string, name: string) =>
+      void changeListItem(id, { name: name.trim() }, () => store.renameItem(id, name), "Could not rename it."),
+    [changeListItem],
+  );
+
+  const finishItem = useCallback(
+    (id: string, finished: boolean) => {
+      const finished_on = finished ? today() : null;
+      void changeListItem(id, { finished_on }, () => store.setItemFinished(id, finished_on), "Could not update the list.");
+    },
+    [changeListItem],
+  );
+
+  const removeItem = useCallback(
+    async (id: string) => {
+      const before = itemsRef.current.find((i) => i.id === id);
+      if (!before) return;
+      setItems((current) => current.filter((i) => i.id !== id));
+      try {
+        await store.deleteItem(id);
+      } catch (error) {
+        setItems((current) => (current.some((i) => i.id === id) ? current : [...current, before]));
+        onError(errorMessage(error, "Could not delete it from the list."));
+      }
+    },
+    [onError],
+  );
+
   /** itemsByHabit[habitId] — the list of a habit that names what it counts. */
   const itemsByHabit = useMemo(() => {
     const map: Record<string, HabitItem[]> = {};
@@ -554,6 +633,7 @@ export function useHabitData(userId: string, onError: (message: string) => void)
   }, [items]);
 
   const entryList = useMemo(() => Object.values(entries), [entries]);
+  const usage = useMemo(() => itemUsage(entryList), [entryList]);
 
   /** subtasksByHabit[habitId] — ordered, so the grid and dialog agree. */
   const subtasksByHabit = useMemo(() => {
@@ -639,6 +719,12 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     addExercise,
     renameExercise,
     itemsByHabit,
+    itemUsage: usage,
+    addItem,
+    addItems,
+    renameItem,
+    finishItem,
+    removeItem,
     reload,
   };
 }
