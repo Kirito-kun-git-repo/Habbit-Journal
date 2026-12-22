@@ -154,6 +154,23 @@ ticked splits. Its label shows this week's progress (`2/4 this week`,
 
 Changing a habit's settings re-scores its history. No stored data changes.
 
+## Archive
+
+Manage habits → the box icon archives a habit. `habits.archived_on` holds its
+first inactive day: today, or tomorrow when today already has a log, so that log
+does not vanish. One rule, `isActiveOn()` in `src/lib/schedule.ts`, decides every
+view.
+
+- Days before the archive keep the habit, its marks and its scores. Later days do
+  not show it, and it leaves their day total.
+- A Grid row shows while the leftmost day on screen is active. Its later cells are
+  blank.
+- A week cut short by the archive counts only if it was complete.
+- An archived habit keeps its best streak and has no current one.
+- The Journal and Lifts keep its history.
+- **Restore** clears the date, so the days in between count as missed.
+- **Delete** is in the Archived section only. It removes the entries for good.
+
 ## Quick ticks
 
 - **Today** is the first tab. It lists the habits due on the selected day, then
@@ -376,7 +393,7 @@ Logging works with no network: ticks, amounts, notes, workouts (with new exercis
 - **Offline banner.** While the network is gone, a banner says *Offline — changes save on this phone and sync when you're back online.*
 - **Sync badge.** ☁ N in the header counts the changes waiting to sync; a spinner shows while they send; "!" means one could not sync or the session ended. Tap it for the list, Retry/Discard, and Sync now.
 - **Conflicts.** The newest edit wins per habit and day. Before it writes, the phone reads the server's row; if another device wrote it after your edit, the phone keeps that row and says so.
-- **Setup needs a connection.** Adding, renaming, recolouring, reordering or deleting habits and subtasks, changing their icons, and renaming exercises are greyed out with *Needs a connection* until the network comes back.
+- **Setup needs a connection.** Adding, renaming, recolouring, reordering, archiving or deleting habits and subtasks, changing their icons, and renaming exercises are greyed out with *Needs a connection* until the network comes back.
 - **Signing out** with changes waiting asks first. "Sign out anyway" keeps them on this phone for your next sign-in here; the journal copy is deleted. Online, a sign-out ends your session on every device. Offline, or when the server cannot be reached, it ends the session on this phone only: the server never hears it, so this session's refresh token stays valid there, and your other devices stay signed in.
 
 Known limits:
@@ -430,9 +447,10 @@ production build (see *Phone app (PWA)*).
    `profiles`, `habits`, and `habit_entries` with indexes, the
    `(user_id, habit_id, date)` unique constraint, row-level security on every
    table, and a private `habit-photos` storage bucket scoped to `auth.uid()`.
-3. Run `0002` to `0006` in order. Each one is safe to re-run. `0006` adds the
+3. Run `0002` to `0007` in order. Each one is safe to re-run. `0006` adds the
    schedule and tracking columns on `habits`, `amount` and `workout` on
-   `habit_entries`, and the `exercises` table with its RLS policies.
+   `habit_entries`, and the `exercises` table with its RLS policies. `0007` adds
+   `archived_on` on `habits`.
 4. Add to `.env.local`:
 
    ```
@@ -449,11 +467,12 @@ No secrets are committed; the anon key is public by design and every table is
 protected by RLS.
 
 Run each new migration in the SQL editor **before** you deploy the code that
-needs it. For this version that is `0006_schedules_amounts_workouts.sql`. Old
-code works on the new schema, because every new column has a default. New code
-fails on the old schema: saves send `amount` and `workout`, and the initial
-load reads `exercises`. On a database that is not migrated, entries fail to
-save and the app fails to load.
+needs it. For this version that is `0007_archive_habits.sql`. Old code works
+on the new schema and ignores the new column. New code without the column still
+loads and saves, but Archive fails.
+
+`0006_schedules_amounts_workouts.sql` must be there too. Without it, entries
+fail to save and the app fails to load.
 
 ## Layout
 
