@@ -148,3 +148,9 @@ export function itemLines(habit: Habit, entry: HabitEntry | undefined, items: Ha
   const rest = unnamedAmount(entry);
   return rest > 0 ? [...lines, `${UNNAMED} · ${countText(rest, habit.unit)}`] : lines;
 }
+
+/** "Atomic Habits, Deep Work" for a day, or undefined when it names nothing. */
+export function itemNames(habit: Habit, entry: HabitEntry | undefined, items: HabitItem[] = []): string | undefined {
+  if (!entry || !usesList(habit) || entry.items.length === 0) return undefined;
+  return entry.items.map(({ item_id }) => itemName(items, item_id)).join(", ");
+}

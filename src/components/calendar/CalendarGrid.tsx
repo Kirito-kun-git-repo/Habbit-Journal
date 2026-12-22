@@ -2,9 +2,11 @@
 
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Habit, Subtask } from "@/lib/data";
+import { useItems } from "@/components/items/ItemsContext";
 import { HabitBadge } from "@/components/habits/HabitBadge";
 import { useDayScroller, type GridApi } from "@/lib/hooks/useDayScroller";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
+import { itemNames } from "@/lib/items";
 import type { QuickChange } from "@/lib/quick";
 import { QuickPopover } from "./QuickPopover";
 import {
@@ -71,6 +73,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
   apiRef,
 ) {
   const todayISO = today();
+  const { itemsByHabit } = useItems();
   const minDayCol = DAY_COL[mode];
   // A row shows while the leftmost day on screen is active. Activity only ever
   // ends, so if that day is not active, no day to its right is.
@@ -361,6 +364,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
                   isFuture={date > todayISO}
                   isWeekend={isWeekend(date)}
                   offDay={isOffDay(habit, date)}
+                  itemNames={itemNames(habit, entryMap[habit.id]?.[date], itemsByHabit[habit.id])}
                   weekResult={weekInfo.pills[habit.id]?.[date] ?? null}
                   onOpen={onOpenCell}
                   onActivate={onActivate}

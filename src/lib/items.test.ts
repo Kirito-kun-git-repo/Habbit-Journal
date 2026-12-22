@@ -4,6 +4,7 @@ import {
   changeItem,
   changeUnnamed,
   itemLines,
+  itemNames,
   itemUsage,
   parseNames,
   searchItems,
@@ -121,6 +122,12 @@ describe("itemLines", () => {
   it("writes one line per item, then the unnamed rest", () => {
     const entry = makeEntry("reading", "2026-12-20", { amount: 4, items: [{ item_id: "a", count: 2 }, { item_id: "gone", count: 1 }] });
     expect(itemLines(reading, entry, list)).toEqual(["Atomic Habits · 2 chapters", "Removed item · 1 chapters", "No name · 1 chapters"]);
+  });
+
+  it("joins the names alone for a grid cell", () => {
+    const entry = makeEntry("reading", "2026-12-20", { amount: 3, items: [{ item_id: "a", count: 2 }, { item_id: "b", count: 1 }] });
+    expect(itemNames(reading, entry, list)).toBe("Atomic Habits, Deep Work");
+    expect(itemNames(reading, makeEntry("reading", "2026-12-20", { amount: 2 }), list)).toBeUndefined();
   });
 
   it("writes nothing for a plain amount, or while the list is off", () => {
