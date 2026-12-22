@@ -1,12 +1,15 @@
-import type { EntryDraft, Habit, HabitEntry, Subtask } from "@/lib/data/types";
+import type { EntryDraft, Habit, HabitEntry, HabitItem, Subtask } from "@/lib/data/types";
 import type { ISODate } from "@/lib/dates";
+import { UNNAMED, changeItem, changeUnnamed, countText, itemName, unnamedAmount } from "@/lib/items";
 import { formatAmount, storedCompleted } from "@/lib/schedule";
 
 /** What one tap in the Today view or the grid asks for. */
 export type QuickChange =
   | { kind: "toggle" }
   | { kind: "subtask"; id: string }
-  | { kind: "amount"; value: number };
+  | { kind: "amount"; value: number }
+  /** One more or one less of a book or topic; null is the part with no name. A step, not a total, so fast taps add up. */
+  | { kind: "item"; id: string | null; delta: 1 | -1 };
 
 export function emptyDraft(habitId: string, date: ISODate): EntryDraft {
   return {
@@ -51,6 +54,7 @@ export function isEmptyDraft(draft: EntryDraft, subtasks: Subtask[]): boolean {
     !draft.completed_subtasks.some((id) => live.has(id)) &&
     !((draft.amount ?? 0) > 0) &&
     draft.workout.length === 0 &&
+    draft.items.length === 0 &&
     !draft.note?.trim() &&
     draft.photo_paths.length === 0 &&
     Object.keys(draft.subtask_photos).length === 0
@@ -90,8 +94,15 @@ export function applyQuick(
     } else {
       next.completed_subtasks = [...next.completed_subtasks, change.id];
     }
+  } else if (change.kind === "item") {
+    Object.assign(
+      next,
+      change.id === null ? changeUnnamed(next, change.delta) : changeItem(next, change.id, change.delta),
+    );
   } else {
     next.amount = change.value > 0 ? change.value : null;
+    // Nothing logged means nothing to name.
+    if (next.amount === null) next.items = [];
   }
 
   next.completed = storedCompleted(habit, next, subtasks);
@@ -104,6 +115,7 @@ export function describeQuick(
   previous: HabitEntry | undefined,
   subtasks: Subtask[],
   change: QuickChange,
+  items: HabitItem[] = [],
 ): string {
   if (change.kind === "toggle") {
     return `${habit.name} ${previous?.completed ? "unticked" : "done"}`;
@@ -112,6 +124,14 @@ export function describeQuick(
     const name = subtasks.find((s) => s.id === change.id)?.name ?? "Subtask";
     const wasTicked = previous?.completed_subtasks.includes(change.id) ?? false;
     return `${habit.name} · ${name} ${wasTicked ? "unticked" : "done"}`;
+  }
+  if (change.kind === "item") {
+    const day = { amount: previous?.amount ?? null, items: previous?.items ?? [] };
+    const name = change.id === null ? UNNAMED : itemName(items, change.id);
+    const after = change.id === null ? changeUnnamed(day, change.delta) : changeItem(day, change.id, change.delta);
+    const count =
+      change.id === null ? unnamedAmount(after) : (after.items.find((item) => item.item_id === change.id)?.count ?? 0);
+    return `${habit.name} · ${name} · ${count > 0 ? countText(count, habit.unit) : "cleared"}`;
   }
   if (change.value <= 0) return `${habit.name} · cleared`;
   return `${habit.name} · ${formatAmount(change.value)}${habit.unit ? ` ${habit.unit}` : ""}`;

@@ -381,3 +381,45 @@ describe("describeQuick", () => {
     expect(describeQuick(water, undefined, [], { kind: "amount", value: 2.5 })).toBe("Water · 2.5");
   });
 });
+
+describe("a habit with a list", () => {
+  const reading = habit({ id: "h-book", name: "Book reading", tracking: "amount", target: 1, unit: "chapters", has_list: true });
+  const topics = habit({ id: "h-sd", name: "System design", schedule: "weekly", tracking: "amount", target: 3, unit: "topics", has_list: true });
+  const names = [
+    { id: "a", habit_id: "h-book", user_id: "u-1", name: "Atomic Habits", finished_on: null, created_at: STAMP, updated_at: STAMP },
+  ];
+  const plus = (id: string | null) => ({ kind: "item", id, delta: 1 }) as const;
+  const minus = (id: string | null) => ({ kind: "item", id, delta: -1 }) as const;
+
+  it("logs one, and the day is complete at its target", () => {
+    const draft = applyQuick(reading, "2026-12-22", undefined, [], plus("a"));
+    expect(draft).toMatchObject({ amount: 1, items: [{ item_id: "a", count: 1 }], completed: true });
+  });
+
+  it("completes a weekly day at any amount", () => {
+    expect(applyQuick(topics, "2026-12-22", undefined, [], plus("t"))).toMatchObject({ amount: 1, completed: true });
+  });
+
+  it("removes the row once the last item goes, and keeps one that has a note", () => {
+    const logged = entry({ habit_id: "h-book", amount: 1, items: [{ item_id: "a", count: 1 }], completed: true });
+    expect(applyQuick(reading, logged.date, logged, [], minus("a"))).toBeNull();
+    expect(applyQuick(reading, logged.date, { ...logged, note: "Ch. 3" }, [], minus("a"))).toMatchObject({ amount: null, items: [], completed: false });
+  });
+
+  it("lowers the part with no name on its own", () => {
+    const logged = entry({ habit_id: "h-book", amount: 3, items: [{ item_id: "a", count: 1 }] });
+    expect(applyQuick(reading, logged.date, logged, [], minus(null))).toMatchObject({ amount: 2, items: [{ item_id: "a", count: 1 }] });
+  });
+
+  it("drops the names when a plain amount goes to 0", () => {
+    const logged = entry({ habit_id: "h-book", amount: 1, items: [{ item_id: "a", count: 1 }] });
+    expect(applyQuick({ ...reading, has_list: false }, logged.date, logged, [], { kind: "amount", value: 0 })).toBeNull();
+  });
+
+  it("says what a tap did", () => {
+    const logged = entry({ habit_id: "h-book", amount: 1, items: [{ item_id: "a", count: 1 }] });
+    expect(describeQuick(reading, undefined, [], plus("a"), names)).toBe("Book reading · Atomic Habits · 1 chapters");
+    expect(describeQuick(reading, logged, [], plus("a"), names)).toBe("Book reading · Atomic Habits · 2 chapters");
+    expect(describeQuick(reading, logged, [], minus("a"), names)).toBe("Book reading · Atomic Habits · cleared");
+  });
+});
