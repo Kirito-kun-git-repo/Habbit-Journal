@@ -100,6 +100,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const view = visibleView(savedView, hiddenViews);
 
   const [target, setTarget] = useState<EntryTarget | null>(null);
+  // Stable: a name added or finished in the editor re-renders this, and focus must not move.
+  const closeEntry = useCallback(() => setTarget(null), []);
   const [managerOpen, setManagerOpen] = useState(false);
   const closeManager = useCallback(() => setManagerOpen(false), []);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -528,7 +530,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
             history={data.entryList}
             exercises={data.exercises}
             onCreateExercise={data.addExercise}
-            onClose={() => setTarget(null)}
+            onClose={closeEntry}
             onSave={data.saveEntry}
             onDelete={data.removeEntry}
           />

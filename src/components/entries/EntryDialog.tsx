@@ -8,18 +8,24 @@ import { useToast } from "@/components/ui/Toast";
 import {
   store,
   type EntryDraft,
+  type EntryItem,
   type Exercise,
   type Habit,
   type HabitEntry,
   type Subtask,
   type SubtaskPhotos,
 } from "@/lib/data";
+import { ItemRows } from "@/components/items/ItemRows";
+import { ItemSearch } from "@/components/items/ItemPicker";
+import { useHabitItems, useItems } from "@/components/items/ItemsContext";
 import { HabitBadge } from "@/components/habits/HabitBadge";
 import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { Lightbox } from "@/components/ui/Lightbox";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { useOnline } from "@/lib/hooks/useOnline";
+import { changeItem, changeUnnamed, usesList, type DayItems } from "@/lib/items";
 import { SHEET_BODY_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { formatAmount, isWeekly, storedCompleted } from "@/lib/schedule";
 import { AmountInput } from "./AmountInput";
@@ -78,6 +84,11 @@ export function EntryDialog({
   });
   const [note, setNote] = useState(entry?.note ?? "");
   const [amount, setAmount] = useState(entry?.amount ?? 0);
+  const [dayItems, setDayItems] = useState<EntryItem[]>(entry?.items ?? []);
+  const [choosing, setChoosing] = useState(false);
+  const listItems = useHabitItems(target.habit.id);
+  const { finishItem } = useItems();
+  const online = useOnline();
   const [photos, setPhotos] = useState<string[]>(entry?.photo_paths ?? []);
   const [subtaskPhotos, setSubtaskPhotos] = useState<SubtaskPhotos>(() => {
     const live = new Set(subtasks.map((s) => s.id));
@@ -149,6 +160,11 @@ export function EntryDialog({
   const color = habitColor(habit.color);
   const hasSubtasks = subtasks.length > 0;
   const isAmount = habit.tracking === "amount";
+  const isList = usesList(habit);
+  const applyDay = (next: DayItems) => {
+    setAmount(next.amount ?? 0);
+    setDayItems(next.items);
+  };
   const goal = [formatAmount(habit.target ?? 1), habit.unit].filter(Boolean).join(" ");
   const doneCount = doneSubtasks.length;
   const allDone = hasSubtasks && doneCount === subtasks.length;
@@ -250,7 +266,8 @@ export function EntryDialog({
       subtask_photos: keptSubtaskPhotos,
       amount: savedAmount,
       workout: savedWorkout,
-      items: entry?.items ?? [],
+      // Nothing logged means nothing to name. Otherwise the names stay, also while the list is off.
+      items: isAmount && savedAmount === null ? [] : dayItems,
     });
     setSaving(false);
     if (!ok) return;
@@ -357,12 +374,59 @@ export function EntryDialog({
                   </p>
                 )}
               </div>
-              <AmountInput
-                value={amount}
-                onChange={setAmount}
-                unit={habit.unit}
-                label={`${habit.name} amount`}
-              />
+              {isList ? (
+                <>
+                  <ItemRows
+                    day={{ amount, items: dayItems }}
+                    items={listItems}
+                    onStep={(id, delta) =>
+                      applyDay(
+                        id === null
+                          ? changeUnnamed({ amount, items: dayItems }, delta)
+                          : changeItem({ amount, items: dayItems }, id, delta),
+                      )
+                    }
+                    extra={(id) => {
+                      const item = listItems.find((i) => i.id === id);
+                      return item ? (
+                        <label className="flex w-fit items-center gap-2 text-[13.5px] text-muted max-md:min-h-11">
+                          <input
+                            type="checkbox"
+                            checked={item.finished_on !== null}
+                            disabled={!online}
+                            onChange={(event) => finishItem(id, event.target.checked)}
+                            className="h-[16px] w-[16px]"
+                            style={{ accentColor: color }}
+                          />
+                          {online ? "Finished" : "Finished (needs a connection)"}
+                        </label>
+                      ) : null;
+                    }}
+                  />
+                  {choosing ? (
+                    <div className="rounded-sm border border-line p-2.5">
+                      <ItemSearch
+                        habit={habit}
+                        onPick={(item) => {
+                          setChoosing(false);
+                          applyDay(changeItem({ amount, items: dayItems }, item.id, 1));
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <Button size={isPhone ? "lg" : "md"} onClick={() => setChoosing(true)}>
+                      Choose…
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <AmountInput
+                  value={amount}
+                  onChange={setAmount}
+                  unit={habit.unit}
+                  label={`${habit.name} amount`}
+                />
+              )}
               <p className="text-[13.5px] text-muted">
                 {isWeekly(habit)
                   ? "Adds to this week's total."
