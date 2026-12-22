@@ -120,6 +120,28 @@ describe("normalizeEntry", () => {
     expect(normalizeEntry(row("abc")).amount).toBeNull();
   });
 
+  it("trims the items to the amount, from the last item first", () => {
+    const items = [{ item_id: "a", count: 5 }, { item_id: "b", count: 3 }];
+    const trimmed = (amount: unknown) =>
+      normalizeEntry({ ...oldEntry, photo_paths: [], amount, items } as unknown as EntryRow).items;
+    expect(trimmed(6)).toEqual([{ item_id: "a", count: 5 }, { item_id: "b", count: 1 }]);
+    expect(trimmed(4)).toEqual([{ item_id: "a", count: 4 }]);
+    expect(trimmed(null)).toEqual([]);
+    // An amount above the sum stays: the rest is the part with no name.
+    expect(trimmed(10)).toEqual(items);
+    expect(normalizeEntry({ ...oldEntry, photo_paths: [], amount: 10, items } as unknown as EntryRow).amount).toBe(10);
+  });
+
+  it("trims decimal counts to 2 places", () => {
+    const row = {
+      ...oldEntry,
+      photo_paths: [],
+      amount: 0.3,
+      items: [{ item_id: "a", count: 0.1 }, { item_id: "b", count: 0.7 }],
+    } as unknown as EntryRow;
+    expect(normalizeEntry(row).items).toEqual([{ item_id: "a", count: 0.1 }, { item_id: "b", count: 0.2 }]);
+  });
+
   it("cleans the workout it carries", () => {
     const row = {
       ...oldEntry,

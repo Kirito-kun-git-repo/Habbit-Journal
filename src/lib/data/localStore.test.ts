@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localStore } from "./localStore";
+import { changeItem } from "@/lib/items";
 import { StoreError } from "./types";
 
 // The local store reads window.localStorage. An in-memory stand-in keeps the
@@ -225,5 +226,17 @@ describe("localStore lists", () => {
     await localStore.createItem(reading.id, "Dune");
     await localStore.deleteHabit(reading.id);
     expect(await localStore.listItems()).toEqual([]);
+  });
+});
+
+describe("localStore day lowered below its items", () => {
+  it("never raises the amount on the next step down", async () => {
+    const habit = await localStore.createHabit("Book reading", "#e11d48");
+    const draft = { habit_id: habit.id, date: "2026-12-22", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, workout: [], items: [{ item_id: "atomic", count: 5 }] };
+    await localStore.upsertEntry({ ...draft, amount: 5 });
+    await localStore.upsertEntry({ ...draft, amount: 2 });
+    const day = await localStore.getEntry(habit.id, "2026-12-22");
+    expect(day).toMatchObject({ amount: 2, items: [{ item_id: "atomic", count: 2 }] });
+    expect(changeItem(day!, "atomic", -1).amount).toBe(1);
   });
 });

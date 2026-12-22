@@ -115,6 +115,17 @@ export function normalizeItems(raw: unknown): EntryItem[] {
   return [...counts].filter(([, count]) => count > 0).map(([item_id, count]) => ({ item_id, count }));
 }
 
+/** The counts cut down until their sum fits the amount, from the last item first. */
+function fitItems(items: EntryItem[], amount: number | null): EntryItem[] {
+  let left = amount ?? 0;
+  return items.flatMap(({ item_id, count }) => {
+    const kept = Math.round(Math.min(count, left) * 100) / 100;
+    if (kept <= 0) return [];
+    left = Math.round((left - kept) * 100) / 100;
+    return [{ item_id, count: kept }];
+  });
+}
+
 /** An entry row as either store might hand it over, old shapes included. */
 type StoredEntry = Omit<HabitEntry, "amount" | "workout" | "items"> & {
   amount?: unknown;
@@ -139,15 +150,17 @@ export function normalizeEntry(row: StoredEntry): HabitEntry {
       : [];
   const subtaskPhotos: SubtaskPhotos =
     row.subtask_photos && typeof row.subtask_photos === "object" ? row.subtask_photos : {};
-  const amount = toNumber(row.amount);
+  const parsed = toNumber(row.amount);
+  const amount = parsed !== null && parsed >= 0 ? parsed : null;
 
   const next = {
     ...row,
     photo_paths: paths,
     subtask_photos: subtaskPhotos,
-    amount: amount !== null && amount >= 0 ? amount : null,
+    amount,
     workout: normalizeWorkout(row.workout),
-    items: normalizeItems(row.items),
+    // The amount is the score. A day can be lowered while the list is off, or from a tab with the old code.
+    items: fitItems(normalizeItems(row.items), amount),
   };
   delete next.photo_path;
   return next;

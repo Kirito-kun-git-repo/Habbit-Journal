@@ -89,6 +89,19 @@ export function EntryDialog({
   const listItems = useHabitItems(target.habit.id);
   const { finishItem } = useItems();
   const online = useOnline();
+  // Holds Choose… or the search, whichever shows.
+  const chooser = useRef<HTMLDivElement>(null);
+  const picked = useRef(false);
+  useEffect(() => {
+    if (choosing) {
+      // On a phone the keyboard would cover the list.
+      if (!isPhone) chooser.current?.querySelector("input")?.focus();
+    } else if (picked.current) {
+      // The search left with the focus in it.
+      picked.current = false;
+      chooser.current?.querySelector("button")?.focus();
+    }
+  }, [choosing, isPhone]);
   const [photos, setPhotos] = useState<string[]>(entry?.photo_paths ?? []);
   const [subtaskPhotos, setSubtaskPhotos] = useState<SubtaskPhotos>(() => {
     const live = new Set(subtasks.map((s) => s.id));
@@ -395,6 +408,7 @@ export function EntryDialog({
                             checked={item.finished_on !== null}
                             disabled={!online}
                             onChange={(event) => finishItem(id, event.target.checked)}
+                            aria-label={`Finished: ${item.name}${online ? "" : " (needs a connection)"}`}
                             className="h-[16px] w-[16px]"
                             style={{ accentColor: color }}
                           />
@@ -403,21 +417,24 @@ export function EntryDialog({
                       ) : null;
                     }}
                   />
-                  {choosing ? (
-                    <div className="rounded-sm border border-line p-2.5">
-                      <ItemSearch
-                        habit={habit}
-                        onPick={(item) => {
-                          setChoosing(false);
-                          applyDay(changeItem({ amount, items: dayItems }, item.id, 1));
-                        }}
-                      />
-                    </div>
-                  ) : (
-                    <Button size={isPhone ? "lg" : "md"} onClick={() => setChoosing(true)}>
-                      Choose…
-                    </Button>
-                  )}
+                  <div ref={chooser}>
+                    {choosing ? (
+                      <div className="rounded-sm border border-line p-2.5">
+                        <ItemSearch
+                          habit={habit}
+                          onPick={(item) => {
+                            picked.current = true;
+                            setChoosing(false);
+                            applyDay(changeItem({ amount, items: dayItems }, item.id, 1));
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      <Button size={isPhone ? "lg" : "md"} onClick={() => setChoosing(true)}>
+                        Choose…
+                      </Button>
+                    )}
+                  </div>
                 </>
               ) : (
                 <AmountInput
