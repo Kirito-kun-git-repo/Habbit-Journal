@@ -5,6 +5,7 @@ import type { Habit, HabitEntry, Subtask } from "@/lib/data";
 import { HabitBadge } from "@/components/habits/HabitBadge";
 import { habitColor } from "@/lib/colors";
 import {
+  addDays,
   dayOfMonth,
   formatMonth,
   formatShortDate,
@@ -15,6 +16,7 @@ import {
 import {
   dayProgressFor,
   formatAmount,
+  isActiveOn,
   isOffDay,
   monthPercent,
   streaks,
@@ -91,10 +93,12 @@ export function ConsistencyView({
     return weeks;
   }, [monthDaysISO]);
 
-  const anySubtasks = habits.some(
+  // Activity only ever ends, so a habit gone by the 1st has no day in this month.
+  const rows = habits.filter((habit) => isActiveOn(habit, monthDaysISO[0]));
+  const anySubtasks = rows.some(
     (h) => h.tracking !== "amount" && (subtasksByHabit[h.id] ?? []).length > 0,
   );
-  const anyWeekly = habits.some((h) => h.schedule === "weekly");
+  const anyWeekly = rows.some((h) => h.schedule === "weekly");
 
   return (
     <div className="mx-auto w-full max-w-4xl px-3 py-6 sm:px-6 sm:py-8">
@@ -107,13 +111,14 @@ export function ConsistencyView({
       </p>
 
       <ul className="divide-y divide-line border-y border-line">
-        {habits.map((habit) => {
+        {rows.map((habit) => {
           const color = habitColor(habit.color);
           const subtasks = subtasksByHabit[habit.id] ?? [];
           const byDate = entriesByHabit.get(habit.id) ?? new Map<ISODate, HabitEntry>();
           const lookup = (date: ISODate) => byDate.get(date);
 
           const percent = monthPercent(habit, monthDaysISO, lookup, subtasks, todayISO);
+          const percentText = percent === null ? "–" : `${percent}%`;
           const streak = streaks(habit, lookup, [...byDate.keys()], subtasks, todayISO);
           const detail = habitDetail(habit, subtasks.length);
 
@@ -128,9 +133,15 @@ export function ConsistencyView({
                   )}
                 </h3>
                 <p className="tabular text-[14px] text-muted">
-                  <span className="font-semibold text-ink">{percent}%</span>
+                  <span className="font-semibold text-ink">{percentText}</span>
                   <span className="px-2 text-line-strong">·</span>
-                  {streak.current} {streak.unit} streak
+                  {streak.current === null ? (
+                    "Archived"
+                  ) : (
+                    <>
+                      {streak.current} {streak.unit} streak
+                    </>
+                  )}
                   <span className="px-2 text-line-strong">·</span>
                   best {streak.best}
                 </p>
@@ -139,12 +150,25 @@ export function ConsistencyView({
               <div
                 className="mt-3 flex gap-[3px]"
                 role="img"
-                aria-label={`${habit.name}: ${percent}% complete in ${formatMonth(year, month)}`}
+                aria-label={`${habit.name}: ${
+                  percent === null ? "nothing to score" : `${percent}% complete`
+                } in ${formatMonth(year, month)}`}
               >
                 {habit.schedule === "weekly"
                   ? monthWeeks.map(({ start, days }) => {
                       const started = start <= todayISO;
                       const week = weekProgress(habit, start, lookup, subtasks);
+                      // Past the archive, or cut short by it: empty space, not a miss.
+                      if (!isActiveOn(habit, addDays(start, 6)) && !week.complete) {
+                        return (
+                          <span
+                            key={start}
+                            title={`Week of ${formatShortDate(start)} — archived`}
+                            className="h-6"
+                            style={{ flex: days }}
+                          />
+                        );
+                      }
                       return (
                         <span
                           key={start}
@@ -167,6 +191,11 @@ export function ConsistencyView({
                       );
                     })
                   : monthDaysISO.map((date) => {
+                      if (!isActiveOn(habit, date)) {
+                        return (
+                          <span key={date} title={`${dayOfMonth(date)} — archived`} className="h-6 flex-1" />
+                        );
+                      }
                       const { fraction } = dayProgressFor(habit, byDate.get(date), subtasks);
                       const isFuture = date > todayISO;
                       const off = isOffDay(habit, date);
@@ -203,6 +232,9 @@ export function ConsistencyView({
           );
         })}
       </ul>
+      {rows.length === 0 && (
+        <p className="py-8 text-center text-[14.5px] text-muted">No active habits this month.</p>
+      )}
     </div>
   );
 }
