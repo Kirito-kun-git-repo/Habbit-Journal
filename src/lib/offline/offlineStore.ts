@@ -11,6 +11,8 @@ import {
   type RemoteStore,
   type Subtask,
 } from "@/lib/data/types";
+import type { ISODate } from "@/lib/dates";
+import { draftFromEntry } from "@/lib/quick";
 import { createOfflineDb, emptySnapshot, type OfflineDb } from "./idb";
 import { createMutex } from "./mutex";
 import {
@@ -19,6 +21,7 @@ import {
   entryKey,
   isEntryOp,
   mergeEntryOp,
+  moveOps,
   photoKey,
   withServerItems,
   type EntryOp,
@@ -41,6 +44,8 @@ export type OfflineStore = HabitStore & {
   /** The phone's copy with the waiting changes over it, read with no network; null before the first load. */
   readSnapshotView(userId: string): Promise<View | null>;
   hasSnapshot(userId: string): Promise<boolean>;
+  /** Moves an entry to an empty day, photos included. Throws when that day has an entry. */
+  moveEntry(habitId: string, from: ISODate, to: ISODate): Promise<HabitEntry>;
   /** How many changes wait on this phone, failed ones included. */
   pendingCount(userId: string): Promise<number>;
   /** Starts the sync engine for this user, and stops any other. */
@@ -371,6 +376,36 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
         markQueued(queuedEntryKeys, key);
       });
       kick();
+    },
+
+    async moveEntry(habitId, from, to) {
+      const uid = await writerId();
+      const fromKey = entryKey(habitId, from);
+      const toKey = entryKey(habitId, to);
+      const saved = await outbox.run(async () => {
+        const ops = await db.listOps(uid);
+        const snapshot = (await db.getSnapshot(uid)) ?? emptySnapshot(uid);
+        const shown = applyPending(snapshot, ops).entries;
+        const at = (rows: HabitEntry[], key: string) => rows.find((e) => entryKey(e.habit_id, e.date) === key);
+        const entry = at(shown, fromKey);
+        if (!entry) throw new StoreError("That entry is no longer there.");
+        if (at(shown, toKey)) throw new StoreError("That day already has an entry.");
+        const draft = { ...draftFromEntry(entry), date: to };
+        const editedAt = now();
+        const base = { editedAt, userId: uid, createdAt: editedAt, status: "queued" as const };
+        const change = moveOps(
+          ops,
+          { ...base, type: "entry.put", key: toKey, draft, baseStamp: at(snapshot.entries, toKey)?.updated_at ?? null },
+          { ...base, type: "entry.delete", key: fromKey, habitId, date: from, baseStamp: at(snapshot.entries, fromKey)?.updated_at ?? null },
+          engine?.inFlight() ?? null,
+        );
+        await db.changeOps(change);
+        markQueued(queuedEntryKeys, fromKey);
+        markQueued(queuedEntryKeys, toKey);
+        return entryFromDraft(draft, undefined, uid, editedAt);
+      });
+      kick();
+      return saved;
     },
 
     async createExercise(name, id) {

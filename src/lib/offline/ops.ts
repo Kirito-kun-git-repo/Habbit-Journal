@@ -26,6 +26,11 @@ export type EntryPutOp = OpBase & {
   editedAt: string;
   /** The server row's updated_at when you made the edit; null when the server had no row. */
   baseStamp: string | null;
+  /**
+   * Set when the entry came here from another day. If this write cannot land,
+   * the entry goes back to `from`. `at` is when it moved, by the phone clock.
+   */
+  moved?: { from: ISODate; at: string };
 };
 
 export type EntryDeleteOp = OpBase & {
@@ -35,6 +40,8 @@ export type EntryDeleteOp = OpBase & {
   date: ISODate;
   editedAt: string;
   baseStamp: string | null;
+  /** The day the entry moved to. This delete waits until that day's write has landed. */
+  movedTo?: ISODate;
 };
 
 export type ExerciseCreateOp = OpBase & { type: "exercise.create"; id: string; name: string };
@@ -158,7 +165,49 @@ export function mergeEntryOp(queue: StoredOp[], next: EntryOp, inFlight: number 
   if (next.type === "entry.delete" && previous.type === "entry.put" && previous.baseStamp === null && !keyInFlight) {
     return { remove: [previous.seq], add: [] };
   }
-  return { remove: [previous.seq], add: [{ ...next, baseStamp: previous.baseStamp }] };
+  const merged: EntryOp = { ...next, baseStamp: previous.baseStamp };
+  // An edit of a day whose entry has just moved there is still that move.
+  if (merged.type === "entry.put" && previous.type === "entry.put") merged.moved ??= previous.moved;
+  return { remove: [previous.seq], add: [merged] };
+}
+
+/**
+ * Moves an entry: a put for the new day, then a delete of the old day that
+ * waits for it. Photo paths stay as they are, also when they hold the old date.
+ * A move of an entry whose last move is still waiting starts from the first
+ * day, so the server keeps that day's row until the final one lands.
+ */
+export function moveOps(
+  queue: StoredOp[],
+  put: EntryPutOp,
+  del: EntryDeleteOp,
+  inFlight: number | null,
+): OutboxChange & { put: StoredOp[] } {
+  const waiting = queue.find(
+    (op): op is StoredOp & EntryPutOp => op.type === "entry.put" && op.key === del.key && !!op.moved && op.seq !== inFlight,
+  );
+  const first = waiting?.moved?.from ?? del.date;
+  const to = put.draft.date;
+  // Back on the day it started from: no longer a move.
+  const moved = first === to ? undefined : { from: first, at: put.editedAt };
+  const a = mergeEntryOp(queue, { ...put, moved }, inFlight);
+  const b = mergeEntryOp(queue, { ...del, movedTo: to }, inFlight);
+  return {
+    // A failed write of the last move would only bring the entry back there.
+    remove: [...new Set([...a.remove, ...b.remove, ...(waiting ? [waiting.seq] : [])])],
+    add: [...a.add, ...b.add],
+    put: waiting && moved ? queue.filter((op) => isMoveDelete(op, waiting)).map((op) => ({ ...op, movedTo: to }) as StoredOp) : [],
+  };
+}
+
+/** Whether `op` is the delete of the day that `put` moved its entry from. */
+export function isMoveDelete(op: StoredOp, put: EntryPutOp): op is StoredOp & EntryDeleteOp {
+  return (
+    op.type === "entry.delete" &&
+    op.habitId === put.draft.habit_id &&
+    op.date === put.moved?.from &&
+    op.movedTo === put.draft.date
+  );
 }
 
 /**
@@ -243,6 +292,8 @@ export function decideEntryOp(op: EntryOp, server: HabitEntry | null): Decision 
   if (landed) return "already";
   // Another device deleted the row; Postgres keeps no time for that, so the edit wins.
   if (server === null) return "send";
+  // A move goes to an empty day only. This row was there first.
+  if (op.type === "entry.put" && op.moved && stampMs(server.updated_at) < stampMs(op.moved.at)) return "keepServer";
   return stampMs(server.updated_at) > stampMs(op.editedAt) ? "keepServer" : "send";
 }
 

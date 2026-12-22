@@ -9,7 +9,7 @@ import type { GridMode } from "./HabitCell";
 import { MonthSelector } from "./MonthSelector";
 
 const PHONE_ARROW =
-  "flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-ink-soft transition-colors duration-150 hover:bg-sunken hover:text-ink";
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-ink-soft transition-colors duration-150 hover:bg-sunken hover:text-ink disabled:pointer-events-none disabled:opacity-35";
 
 export function CalendarHeader({
   phone,
@@ -27,6 +27,7 @@ export function CalendarHeader({
   todayLabel,
   prevLabel,
   nextLabel,
+  nextDisabled = false,
   gridMode,
   onGridModeChange,
   onManageHabits,
@@ -50,6 +51,8 @@ export function CalendarHeader({
   todayLabel: string;
   prevLabel: string;
   nextLabel: string;
+  /** Today stops at today: nothing can be logged on a later day. */
+  nextDisabled?: boolean;
   gridMode: GridMode | null;
   onGridModeChange: (mode: GridMode) => void;
   onManageHabits: () => void;
@@ -74,7 +77,7 @@ export function CalendarHeader({
               <h2 className="min-w-0 flex-1 truncate text-center text-[17px] font-semibold tracking-[-0.015em] text-ink">
                 {periodLabel}
               </h2>
-              <button type="button" onClick={onNext} aria-label={nextLabel} className={PHONE_ARROW}>
+              <button type="button" onClick={onNext} disabled={nextDisabled} aria-label={nextLabel} className={PHONE_ARROW}>
                 <ChevronRightIcon className="h-5 w-5" />
               </button>
               <button
@@ -135,8 +138,9 @@ export function CalendarHeader({
             <button
               type="button"
               onClick={onNext}
+              disabled={nextDisabled}
               aria-label={nextLabel}
-              className="flex h-8 w-8 items-center justify-center rounded-sm text-ink-soft transition-colors duration-150 hover:bg-sunken hover:text-ink"
+              className="flex h-8 w-8 items-center justify-center rounded-sm text-ink-soft transition-colors duration-150 hover:bg-sunken hover:text-ink disabled:pointer-events-none disabled:opacity-35"
             >
               <ChevronRightIcon className="h-[18px] w-[18px]" />
             </button>

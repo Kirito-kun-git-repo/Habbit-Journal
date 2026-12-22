@@ -6,8 +6,11 @@ import { useItems } from "@/components/items/ItemsContext";
 import { HabitBadge } from "@/components/habits/HabitBadge";
 import { useDayScroller, type GridApi } from "@/lib/hooks/useDayScroller";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
+import { useMoveEntry } from "@/lib/hooks/useMoveEntry";
 import { itemNames } from "@/lib/items";
+import { canMoveTo, moveMark } from "@/lib/moves";
 import type { QuickChange } from "@/lib/quick";
+import { MoveLabel } from "./MoveLabel";
 import { QuickPopover } from "./QuickPopover";
 import {
   dayOfMonth,
@@ -53,6 +56,8 @@ type Props = {
   onOpenCell: (habitId: string, date: ISODate) => void;
   /** One-tap ticks: a toggle in place, or a change made in the quick popover. */
   onQuick: (habit: Habit, date: ISODate, change: QuickChange) => void;
+  /** A filled cell was dragged to an empty day of its row. */
+  onMoveEntry: (habitId: string, from: ISODate, to: ISODate) => void;
   /** Leftmost visible day, so the header can name the month you're looking at. */
   onVisibleDateChange: (date: ISODate) => void;
   onNeedMore: (edge: "start" | "end") => void;
@@ -67,6 +72,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
     mode,
     onOpenCell,
     onQuick,
+    onMoveEntry,
     onVisibleDateChange,
     onNeedMore,
   },
@@ -210,13 +216,24 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
 
   useEffect(() => () => document.body.classList.remove("is-resizing"), []);
 
+  // --- drag an entry to another day -----------------------------------------
+  const canDrop = useCallback(
+    (habitId: string, date: ISODate) => {
+      const habit = habits.find((h) => h.id === habitId);
+      return !!habit && canMoveTo(habit, date, todayISO, Boolean(entryMap[habitId]?.[date]));
+    },
+    [entryMap, habits, todayISO],
+  );
+  const move = useMoveEntry({ scroller, canDrop, onMove: onMoveEntry, onOpen: onOpenCell });
+  const moving = move.drag;
+
   // --- drag to pan ---------------------------------------------------------
   // Trackpads already scroll horizontally; this is for dragging with a mouse or
-  // a finger on the empty parts of the grid.
+  // a finger. A filled cell moves instead: see useMoveEntry.
   const drag = useRef({ active: false, startX: 0, startLeft: 0, moved: false });
 
   const onPointerDown = (event: React.PointerEvent) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || move.isMoving()) return;
     const el = scroller.current;
     if (!el) return;
     drag.current = { active: true, startX: event.clientX, startLeft: el.scrollLeft, moved: false };
@@ -243,6 +260,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
 
   // A drag that ends over a cell must not also open that cell.
   const onClickCapture = (event: React.MouseEvent) => {
+    move.onClickCapture(event);
     if (drag.current.moved) {
       event.preventDefault();
       event.stopPropagation();
@@ -368,6 +386,11 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
                   weekResult={weekInfo.pills[habit.id]?.[date] ?? null}
                   onOpen={onOpenCell}
                   onActivate={onActivate}
+                  move={
+                    moving?.habitId === habit.id
+                      ? moveMark(moving, habit, date, todayISO, Boolean(entryMap[habit.id]?.[date]))
+                      : undefined
+                  }
                 />
               ) : (
                 <BlankCell key={date} habit={habit} date={date} isToday={date === todayISO} />
@@ -425,6 +448,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
         </div>
       </div>
     </div>
+    {moving && <MoveLabel drag={moving} labelRef={move.label} />}
     {popover && popoverHabit && (
       <QuickPopover
         key={`${popover.habitId}|${popover.date}`}

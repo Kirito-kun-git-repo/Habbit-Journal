@@ -6,6 +6,7 @@ import { NoteMarkdown } from "@/components/entries/NoteMarkdown";
 import { entryPhotoPaths, type Habit, type HabitEntry, type Subtask } from "@/lib/data";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
+import type { MoveMark } from "@/lib/moves";
 import type { DayProgress } from "@/lib/progress";
 import { cellState, formatAmount, isWeekly, type CellState } from "@/lib/schedule";
 import { CheckIcon, ExpandIcon } from "@/components/ui/icons";
@@ -42,6 +43,8 @@ type Props = {
   showCorner?: boolean;
   /** A compact cell shows its first photo behind the mark, not only a dot: the phone, with no Detailed grid. */
   showPhoto?: boolean;
+  /** While an entry of this habit is dragged: the day it left, a day it can go to, or the day under the pointer. */
+  move?: MoveMark;
 };
 
 /** What a screen reader hears about the day, in the habit's own terms. */
@@ -86,7 +89,10 @@ function HabitCellBase({
   onActivate,
   showCorner = true,
   showPhoto = false,
+  move,
 }: Props) {
+  // Nothing can be logged on a day that hasn't come. An entry already there still opens, to be deleted.
+  const locked = isFuture && !entry;
   const color = habitColor(habit.color);
   const cell = cellState(habit, entry, subtasks);
   const pct = Math.round(cell.fraction * 100);
@@ -123,7 +129,8 @@ function HabitCellBase({
     isToday
       ? "bg-accent-tint shadow-[inset_1px_0_0_var(--color-accent),inset_-1px_0_0_var(--color-accent)]"
       : "",
-    isFuture && !entry ? "opacity-55" : "",
+    locked ? "cursor-default opacity-55" : "",
+    move === "source" ? "opacity-40" : "",
   ].join(" ");
 
   const mark =
@@ -137,7 +144,9 @@ function HabitCellBase({
       <span className="h-[7px] w-[7px] rounded-full bg-line-strong" aria-hidden="true" />
     ) : (
       <span
-        className="h-[7px] w-[7px] rounded-full bg-transparent transition-colors duration-150 group-hover:bg-line-strong"
+        className={`h-[7px] w-[7px] rounded-full bg-transparent transition-colors duration-150 ${
+          locked ? "" : "group-hover:bg-line-strong"
+        }`}
         aria-hidden="true"
       />
     );
@@ -187,7 +196,8 @@ function HabitCellBase({
     window.clearTimeout(press.current.timer);
     press.current.fired = false;
     press.current.touch = event.pointerType === "touch";
-    if (!press.current.touch || isFuture) return;
+    // useMoveEntry has the hold on a filled cell: it opens the entry, or drags it.
+    if (!press.current.touch || isFuture || entry) return;
     press.current.x = event.clientX;
     press.current.y = event.clientY;
     press.current.timer = window.setTimeout(() => {
@@ -211,12 +221,19 @@ function HabitCellBase({
       press.current.fired = false;
       return;
     }
+    if (locked) return;
     if (isFuture) onOpen(habit.id, date);
     else onActivate(habit, date, event.currentTarget.getBoundingClientRect());
   };
 
   return (
-    <div role="gridcell" className="group/cell relative flex">
+    <div
+      role="gridcell"
+      className="group/cell relative flex"
+      data-move-habit={habit.id}
+      data-move-date={date}
+      data-filled={entry ? "" : undefined}
+    >
       <button
         type="button"
         onClick={handleClick}
@@ -232,7 +249,10 @@ function HabitCellBase({
         onContextMenu={(event) => {
           if (press.current.touch) event.preventDefault();
         }}
-        aria-label={`${habit.name}, ${formatLongDate(date)}. ${describe(habit, cell, entry, subtasks, itemNames)}${
+        aria-disabled={locked || undefined}
+        aria-label={`${habit.name}, ${formatLongDate(date)}. ${
+          locked ? "Not yet" : describe(habit, cell, entry, subtasks, itemNames)
+        }${
           extras ? `, ${extras}` : ""
         }.`}
         aria-pressed={cell.complete}
@@ -247,7 +267,9 @@ function HabitCellBase({
               ? "habit-fill-full habit-hover-full"
               : cell.fraction > 0
                 ? "habit-hover-full"
-                : "habit-hover-empty"
+                : locked
+                  ? ""
+                  : "habit-hover-empty"
           }`}
           style={
             cell.fraction > 0 && cell.fraction < 1
@@ -260,6 +282,20 @@ function HabitCellBase({
           }
           aria-hidden="true"
         />
+
+        {(move === "open" || move === "over") && (
+          <span
+            aria-hidden="true"
+            data-move-mark={move}
+            className={`pointer-events-none absolute inset-[3px] rounded-sm border-2 ${
+              move === "over" ? "border-solid" : "border-dashed"
+            }`}
+            style={{
+              borderColor: color,
+              backgroundColor: `color-mix(in srgb, ${color} ${move === "over" ? 40 : 10}%, transparent)`,
+            }}
+          />
+        )}
 
         {detailed ? (
           <>
@@ -360,6 +396,7 @@ function HabitCellBase({
           onClick={() => onOpen(habit.id, date)}
           aria-label={`Open the ${habit.name} entry for ${formatLongDate(date)}`}
           title="Open entry"
+          data-no-move
           className={`absolute right-[3px] top-[3px] z-[1] flex h-[18px] w-[18px] items-center justify-center rounded-xs bg-surface text-muted shadow-[0_0_0_1px_var(--color-line-strong)] transition-opacity duration-150 hover:text-ink ${
             detailed
               ? ""

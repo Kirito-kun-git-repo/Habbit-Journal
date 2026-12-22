@@ -8,12 +8,15 @@ import {
   draftPaths,
   entryKey,
   isEntryOp,
+  isMoveDelete,
   orphanedPhotos,
   photoKey,
   rebaseAfterWrite,
   rewriteExerciseId,
   rewriteItemId,
+  sameContent,
   withoutItem,
+  type EntryDeleteOp,
   type EntryOp,
   type EntryPutOp,
   type Op,
@@ -154,14 +157,17 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 
   /**
    * The first queued op that may go now. A photo removal waits for every entry
-   * op of its day. An entry waits while a name it uses is still in the outbox,
+   * op of its habit, not only of the day in its path: the entry may have moved.
+   * The delete half of a move waits for the write half. An entry waits while a name it uses is still in the outbox,
    * failed or not: the server may not get that id.
    */
   function pickNext(ops: StoredOp[]): StoredOp | null {
-    const busy = new Set(ops.flatMap((op) => (isEntryOp(op) ? [op.key] : [])));
+    const habitOf = (key: string) => key.split("|")[0];
+    const busy = new Set(ops.flatMap((op) => (isEntryOp(op) ? [habitOf(op.key)] : [])));
     const unsent = new Set(ops.flatMap((op) => (op.type === "item.create" ? [op.id] : [])));
     const waits = (op: StoredOp) => {
-      if (op.type === "photo.remove") return busy.has(photoKey(op.path) ?? "");
+      if (op.type === "photo.remove") return busy.has(habitOf(photoKey(op.path) ?? ""));
+      if (op.type === "entry.delete") return ops.some((o) => o.type === "entry.put" && isMoveDelete(op, o));
       // An op queued by an older build has no items.
       return op.type === "entry.put" && (op.draft.items?.some((item) => unsent.has(item.item_id)) ?? false);
     };
@@ -193,6 +199,50 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
    * inside the mutex.
    */
   async function dropEntryOp(op: StoredOp & EntryOp, kept: HabitEntry | null, before?: HabitEntry | null): Promise<void> {
+    if (op.type === "entry.put" && op.moved && (await undoMove(op))) return;
+    await dropEdit(op, kept, before);
+  }
+
+  /**
+   * A move that cannot land puts the entry back on the day it came from, with
+   * its photos. False when that day holds something newer: then the write
+   * drops like any other edit. Call inside the mutex.
+   */
+  async function undoMove(op: StoredOp & EntryPutOp): Promise<boolean> {
+    const from = op.moved!.from;
+    const key = entryKey(op.draft.habit_id, from);
+    const ops = (await db.listOps(userId)).filter((o) => o.seq !== op.seq);
+    const waiting = ops.find((o) => isMoveDelete(o, op));
+    // While this write was on its way, the entry moved on. The later move holds it now.
+    const onward = ops.find((o): o is StoredOp & EntryDeleteOp => o.type === "entry.delete" && o.key === op.key && !!o.movedTo);
+    const next = onward && ops.find((o): o is StoredOp & EntryPutOp => o.type === "entry.put" && isMoveDelete(onward, o));
+    if (onward && next) {
+      const put: StoredOp[] = [{ ...next, moved: next.draft.date === from ? undefined : { ...next.moved!, from } }];
+      if (waiting) put.push({ ...waiting, movedTo: next.draft.date } as StoredOp);
+      await db.changeOps({ remove: [op.seq, onward.seq], put });
+      return true;
+    }
+    const row = await snapshotRow(key);
+    if (ops.some((o) => o.type === "entry.put" && o.key === key) || (row && !waiting)) return false;
+    const draft = { ...op.draft, date: from };
+    const back: Op = {
+      type: "entry.put",
+      key,
+      draft,
+      editedAt: op.editedAt,
+      baseStamp: waiting && isEntryOp(waiting) ? waiting.baseStamp : null,
+      userId,
+      createdAt: op.createdAt,
+      status: "queued",
+    };
+    await db.changeOps({
+      remove: [op.seq, ...(waiting ? [waiting.seq] : [])],
+      add: row && sameContent(row, draft) ? [] : [back],
+    });
+    return true;
+  }
+
+  async function dropEdit(op: StoredOp & EntryOp, kept: HabitEntry | null, before?: HabitEntry | null): Promise<void> {
     const ops = await db.listOps(userId);
     const start = before === undefined ? await snapshotRow(op.key) : before;
     const stillNamed = new Set(
@@ -290,16 +340,16 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       await db.deletePhoto(op.path);
       return;
     }
-    const key = photoKey(op.path);
-    const row = (await db.getSnapshot(userId))?.entries.find((e) => keyOf(e) === key);
-    // A conflict kept a server row that still shows this photo: it stays.
-    if (!row || !entryPhotoPaths(row).includes(op.path)) await remote.removePhoto(op.path, userId);
+    // A conflict may have kept a server row that still shows this photo: it stays.
+    // Look at every day, because an entry keeps its photo paths when it moves.
+    const entries = (await db.getSnapshot(userId))?.entries ?? [];
+    if (!entries.some((e) => entryPhotoPaths(e).includes(op.path))) await remote.removePhoto(op.path, userId);
     await outbox.run(() => db.changeOps({ remove: [op.seq] }));
   }
 
   async function settle(op: StoredOp, kind: "habitGone" | "other", error: unknown): Promise<void> {
     if (kind === "habitGone" && isEntryOp(op)) {
-      await outbox.run(() => dropEntryOp(op, null));
+      await outbox.run(() => dropEdit(op, null));
       emit({ type: "habitDeleted", op });
     } else if (kind === "habitGone" && op.type === "item.create") {
       // Its list went with the habit. The entry that names it says so in its own turn.

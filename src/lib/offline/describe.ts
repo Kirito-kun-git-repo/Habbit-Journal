@@ -14,6 +14,9 @@ export function describeOp(op: StoredOp, habitName: HabitName): string {
   switch (op.type) {
     case "entry.put": {
       const { draft } = op;
+      if (op.moved) {
+        return `${habitName(draft.habit_id)} · ${formatMonthDay(draft.date)} — moved from ${formatMonthDay(op.moved.from)}`;
+      }
       const what =
         draft.workout.length > 0
           ? "workout"
@@ -27,7 +30,9 @@ export function describeOp(op: StoredOp, habitName: HabitName): string {
       return `${habitName(draft.habit_id)} · ${formatMonthDay(draft.date)} — ${what}`;
     }
     case "entry.delete":
-      return `${habitName(op.habitId)} · ${formatMonthDay(op.date)} — cleared`;
+      return `${habitName(op.habitId)} · ${formatMonthDay(op.date)} — ${
+        op.movedTo ? `moved to ${formatMonthDay(op.movedTo)}` : "cleared"
+      }`;
     case "exercise.create":
       return `New exercise · ${op.name}`;
     case "item.create":
@@ -45,6 +50,9 @@ export function describeOp(op: StoredOp, habitName: HabitName): string {
 
 export function conflictMessage(op: EntryOp, habitName: HabitName): string {
   const { habitId, date } = dayOf(op.key);
+  if (op.type === "entry.put" && op.moved) {
+    return `${habitName(habitId)} · ${formatMonthDay(date)} already has an entry from another device. Yours went back to ${formatMonthDay(op.moved.from)}.`;
+  }
   return `${habitName(habitId)} · ${formatMonthDay(date)}: kept a newer change from another device.`;
 }
 
