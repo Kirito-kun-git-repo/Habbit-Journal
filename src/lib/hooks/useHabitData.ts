@@ -61,6 +61,8 @@ export function useHabitData(userId: string, onError: (message: string) => void)
   // the newest one may touch the screen when it finishes. Without this, a fast
   // double tap can leave the screen showing a row the database no longer has.
   const writes = useRef(createKeyedQueue());
+  // Counts archive and restore calls per habit, so only the newest one touches the screen afterwards.
+  const archiveCalls = useRef(new Map<string, number>());
   // Keys with a write still on its way through the store. A view of the
   // phone's copy read at that moment may not hold the write yet, and must not
   // undo it on screen.
@@ -419,13 +421,18 @@ export function useHabitData(userId: string, onError: (message: string) => void)
       if (!before) return false;
       const put = (value: ISODate | null) =>
         setHabits((current) => current.map((h) => (h.id === id ? { ...h, archived_on: value } : h)));
+      const call = (archiveCalls.current.get(id) ?? 0) + 1;
+      archiveCalls.current.set(id, call);
+      const isLatest = () => archiveCalls.current.get(id) === call;
       put(archivedOn);
       try {
         await store.setHabitArchived(id, archivedOn);
+        // A sync refresh during the request shows the phone's copy, which still had the old value.
+        if (isLatest()) put(archivedOn);
         return true;
       } catch (error) {
         // Only this field goes back: an older copy of the list could undo a later change.
-        put(before.archived_on ?? null);
+        if (isLatest()) put(before.archived_on ?? null);
         onError(errorMessage(error, fallback));
         return false;
       }
