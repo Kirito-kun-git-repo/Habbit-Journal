@@ -3,10 +3,12 @@
 import { useMemo, useState } from "react";
 import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { NoteMarkdown } from "@/components/entries/NoteMarkdown";
-import { entryPhotoPaths, type Habit, type HabitEntry, type Subtask } from "@/lib/data";
+import { useItems } from "@/components/items/ItemsContext";
+import { entryPhotoPaths, type Habit, type HabitEntry, type HabitItem, type Subtask } from "@/lib/data";
 import { HabitBadge } from "@/components/habits/HabitBadge";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
+import { itemLines, usesList } from "@/lib/items";
 import { workoutSummary } from "@/lib/workout";
 import { formatAmount } from "@/lib/schedule";
 
@@ -18,6 +20,8 @@ export type JournalEntry = HabitEntry & {
   habitUnit: string | null;
   /** One summary line per split of a workout entry; empty until the workout log exists. */
   workoutLines: string[];
+  /** "Atomic Habits · 2 chapters" for each book or topic of the day. */
+  itemLines: string[];
 };
 
 /** An entry worth reading has something to read: a note, a photo or a logged workout. */
@@ -34,12 +38,16 @@ export function hasContent(entry: HabitEntry): boolean {
  */
 export function showsCard(item: JournalEntry): boolean {
   return (
-    Boolean(item.note?.trim()) || entryPhotoPaths(item).length > 0 || item.workoutLines.length > 0
+    Boolean(item.note?.trim()) ||
+    entryPhotoPaths(item).length > 0 ||
+    item.workoutLines.length > 0 ||
+    // A day below its target has no "Completed" line, so its books or topics need the card.
+    (!item.completed && item.itemLines.length > 0)
   );
 }
 
 /** An entry as a card shows it: with its habit's name, colour, picture and unit. */
-export function toJournalEntry(entry: HabitEntry, habit: Habit): JournalEntry {
+export function toJournalEntry(entry: HabitEntry, habit: Habit, items: HabitItem[] = []): JournalEntry {
   return {
     ...entry,
     // A number left from an earlier amount setting stays stored, but unseen.
@@ -49,6 +57,7 @@ export function toJournalEntry(entry: HabitEntry, habit: Habit): JournalEntry {
     habitImage: habit.image_path,
     habitUnit: habit.unit,
     workoutLines: [],
+    itemLines: itemLines(habit, entry, items),
   };
 }
 
@@ -70,11 +79,17 @@ export function JournalView({
   onOpenEntry: (habitId: string, date: ISODate) => void;
 }) {
   const [habitFilter, setHabitFilter] = useState<string>("all");
+  const { itemsByHabit } = useItems();
 
   const grouped = useMemo(() => {
     const byId = new Map(habits.map((h) => [h.id, h]));
     const relevant = entries
-      .filter((entry) => hasContent(entry) || entry.completed)
+      .filter((entry) => {
+        const habit = byId.get(entry.habit_id);
+        // A day below its target still says which book or topic it was.
+        const named = habit !== undefined && usesList(habit) && entry.items.length > 0;
+        return hasContent(entry) || entry.completed || named;
+      })
       .filter((entry) => habitFilter === "all" || entry.habit_id === habitFilter)
       .sort((a, b) => b.date.localeCompare(a.date));
 
@@ -85,7 +100,7 @@ export function JournalView({
       const habit = byId.get(entry.habit_id);
       if (!habit) continue;
       const item = {
-        ...toJournalEntry(entry, habit),
+        ...toJournalEntry(entry, habit, itemsByHabit[habit.id]),
         workoutLines: workoutSummary(entry, subtasksByHabit[entry.habit_id] ?? [], entries),
       };
       // Sets of a deleted split alone make no card and no "Completed" line.
@@ -93,13 +108,13 @@ export function JournalView({
       const day = byDate.get(entry.date) ?? { written: [], alsoDone: [] };
       if (showsCard(item)) day.written.push(item);
       else {
-        const amount = amountText(item);
+        const amount = item.itemLines.join(", ") || amountText(item);
         day.alsoDone.push(amount ? `${item.habitName} (${amount})` : item.habitName);
       }
       byDate.set(entry.date, day);
     }
     return [...byDate.entries()];
-  }, [entries, habitFilter, habits, subtasksByHabit]);
+  }, [entries, habitFilter, habits, itemsByHabit, subtasksByHabit]);
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
@@ -199,6 +214,15 @@ export function JournalCard({
         >
           {amount}
         </p>
+      )}
+
+      {entry.itemLines.length > 0 && (
+        <ul className="tabular mt-1 space-y-0.5 text-[14px] text-ink-soft">
+          {entry.itemLines.map((line, index) => (
+            // By place: two removed items with the same count read the same.
+            <li key={index}>{line}</li>
+          ))}
+        </ul>
       )}
 
       {entry.workoutLines.length > 0 && (

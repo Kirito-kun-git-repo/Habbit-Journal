@@ -1,12 +1,14 @@
 "use client";
 
 import { forwardRef, useCallback, useMemo, useState } from "react";
+import { useItems } from "@/components/items/ItemsContext";
 import { HabitBadge } from "@/components/habits/HabitBadge";
 import type { Habit, Subtask } from "@/lib/data";
 import { dayOfMonth, isWeekend, today, weekdayShort, weekStart, type ISODate } from "@/lib/dates";
 import { PHONE_DAYS } from "@/lib/dayStrip";
 import { useDayScroller, type GridApi } from "@/lib/hooks/useDayScroller";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
+import { itemNames } from "@/lib/items";
 import type { QuickChange } from "@/lib/quick";
 import {
   dayTotal,
@@ -60,6 +62,7 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
   apiRef,
 ) {
   const todayISO = today();
+  const { itemsByHabit } = useItems();
   // As on the desktop, a row shows while the leftmost day is active. Here rows
   // change only at rest: a change of layout in the middle of a snap could
   // disturb it. The strip opens on this week's Monday.
@@ -210,6 +213,7 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
                     isFuture={date > todayISO}
                     isWeekend={isWeekend(date)}
                     offDay={isOffDay(habit, date)}
+                    itemNames={itemNames(habit, entryMap[habit.id]?.[date], itemsByHabit[habit.id])}
                     weekResult={weekInfo.pills[habit.id]?.[date] ?? null}
                     onOpen={onOpenCell}
                     onActivate={onActivate}

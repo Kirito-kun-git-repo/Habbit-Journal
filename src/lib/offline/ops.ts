@@ -1,5 +1,5 @@
-import { entryPhotoPaths, normalizeEntry } from "@/lib/data/normalize";
-import type { EntryDraft, Exercise, Habit, HabitEntry, Subtask } from "@/lib/data/types";
+import { entryPhotoPaths, normalizeEntry, normalizeItems } from "@/lib/data/normalize";
+import type { EntryDraft, EntryItem, Exercise, Habit, HabitEntry, HabitItem, Subtask } from "@/lib/data/types";
 import type { ISODate } from "@/lib/dates";
 
 /**
@@ -38,11 +38,13 @@ export type EntryDeleteOp = OpBase & {
 };
 
 export type ExerciseCreateOp = OpBase & { type: "exercise.create"; id: string; name: string };
+/** A book or topic typed while logging: it goes to the server before the entry that names it. */
+export type ItemCreateOp = OpBase & { type: "item.create"; id: string; habitId: string; name: string };
 export type PhotoUploadOp = OpBase & { type: "photo.upload"; path: string; contentType: string };
 export type PhotoRemoveOp = OpBase & { type: "photo.remove"; path: string };
 
 export type EntryOp = EntryPutOp | EntryDeleteOp;
-export type Op = EntryOp | ExerciseCreateOp | PhotoUploadOp | PhotoRemoveOp;
+export type Op = EntryOp | ExerciseCreateOp | ItemCreateOp | PhotoUploadOp | PhotoRemoveOp;
 /** An op as the outbox holds it: `seq` is its place in the queue. */
 export type StoredOp = Op & { seq: number };
 
@@ -52,14 +54,17 @@ export type Snapshot = {
   habits: Habit[];
   subtasks: Subtask[];
   exercises: Exercise[];
+  items: HabitItem[];
   entries: HabitEntry[];
   /** An exercise made on this phone that the server already had: phone id → server id. */
   exerciseAliases: Record<string, string>;
+  /** The same for list items. */
+  itemAliases: Record<string, string>;
   savedAt: string;
 };
 
 /** What the screens show: the snapshot with the pending ops over it. */
-export type View = Pick<Snapshot, "habits" | "subtasks" | "exercises" | "entries">;
+export type View = Pick<Snapshot, "habits" | "subtasks" | "exercises" | "items" | "entries">;
 
 /** How the outbox changes: ops to delete by seq, and ops to append. */
 export type OutboxChange = { remove: number[]; add: Op[] };
@@ -109,6 +114,7 @@ export function entryFromDraft(
 export function applyPending(snapshot: View, ops: StoredOp[]): View {
   const entries = new Map(snapshot.entries.map((e) => [entryKey(e.habit_id, e.date), e]));
   const exercises = [...snapshot.exercises];
+  const items = [...snapshot.items];
   for (const op of [...ops].sort((a, b) => a.seq - b.seq)) {
     if (op.type === "entry.put") {
       entries.set(op.key, entryFromDraft(op.draft, entries.get(op.key), op.userId, op.editedAt));
@@ -116,12 +122,23 @@ export function applyPending(snapshot: View, ops: StoredOp[]): View {
       entries.delete(op.key);
     } else if (op.type === "exercise.create" && !exercises.some((e) => e.id === op.id)) {
       exercises.push({ id: op.id, user_id: op.userId, name: op.name, created_at: op.createdAt, updated_at: op.createdAt });
+    } else if (op.type === "item.create" && !items.some((i) => i.id === op.id)) {
+      items.push({
+        id: op.id,
+        habit_id: op.habitId,
+        user_id: op.userId,
+        name: op.name,
+        finished_on: null,
+        created_at: op.createdAt,
+        updated_at: op.createdAt,
+      });
     }
   }
   return {
     habits: snapshot.habits,
     subtasks: snapshot.subtasks,
     exercises: exercises.sort((a, b) => a.name.localeCompare(b.name)),
+    items,
     entries: [...entries.values()].sort((a, b) => a.date.localeCompare(b.date)),
   };
 }
@@ -166,7 +183,29 @@ export function rewriteExerciseId(queue: StoredOp[], from: string, to: string): 
   return changed;
 }
 
-const CONTENT = ["completed", "completed_subtasks", "note", "photo_paths", "subtask_photos", "amount", "workout"] as const;
+/** A day's items under the server's ids. Two that turn out to be the same become one, with the counts added. */
+export function withServerItems(items: EntryItem[], aliases: Record<string, string>): EntryItem[] {
+  return normalizeItems(items.map((item) => ({ ...item, item_id: aliases[item.item_id] ?? item.item_id })));
+}
+
+/** The server already had this item under another id: point queued entries at it. */
+export function rewriteItemId(queue: StoredOp[], from: string, to: string): StoredOp[] {
+  return queue.flatMap((op): StoredOp[] => {
+    // An op queued by an older build has no items.
+    if (op.type !== "entry.put" || !op.draft.items?.some((item) => item.item_id === from)) return [];
+    return [{ ...op, draft: { ...op.draft, items: withServerItems(op.draft.items, { [from]: to }) } }];
+  });
+}
+
+/** A discarded name never reaches the server: waiting and failed entries let it go. Their amount stays. */
+export function withoutItem(queue: StoredOp[], id: string): StoredOp[] {
+  return queue.flatMap((op): StoredOp[] => {
+    if (op.type !== "entry.put" || !op.draft.items?.some((item) => item.item_id === id)) return [];
+    return [{ ...op, draft: { ...op.draft, items: op.draft.items.filter((item) => item.item_id !== id) } }];
+  });
+}
+
+const CONTENT = ["completed", "completed_subtasks", "note", "photo_paths", "subtask_photos", "amount", "workout", "items"] as const;
 
 /** JSON with object keys sorted, so two equal objects always print the same. */
 function stable(value: unknown): string {

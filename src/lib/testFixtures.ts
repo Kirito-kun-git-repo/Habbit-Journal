@@ -51,6 +51,7 @@ export function makeEntry(habitId: string, date: ISODate, overrides: Partial<Hab
     subtask_photos: {},
     amount: null,
     workout: [],
+    items: [],
     created_at: STAMP,
     updated_at: STAMP,
     ...overrides,

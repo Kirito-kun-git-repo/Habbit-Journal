@@ -3,11 +3,13 @@
 import { useId, useRef } from "react";
 import { QuickAmount, QuickChip, amountUnit } from "@/components/entries/QuickControls";
 import { HabitBadge } from "@/components/habits/HabitBadge";
+import { QuickItems } from "@/components/items/QuickItems";
 import { ChevronRightIcon, CloseIcon } from "@/components/ui/icons";
 import { Modal } from "@/components/ui/Modal";
 import type { Habit, HabitEntry, Subtask } from "@/lib/data";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
+import { usesList } from "@/lib/items";
 import type { QuickChange } from "@/lib/quick";
 
 /**
@@ -65,7 +67,9 @@ export function QuickSheet({
             </button>
           </div>
 
-          {habit.tracking === "amount" ? (
+          {usesList(habit) ? (
+            <QuickItems habit={habit} date={date} entry={entry} onQuick={onQuick} onBeforeChoose={onClose} />
+          ) : habit.tracking === "amount" ? (
             <QuickAmount
               habit={habit}
               date={date}

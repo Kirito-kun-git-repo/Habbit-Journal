@@ -1,5 +1,6 @@
 import {
   DEFAULT_SETTINGS,
+  type EntryItem,
   type Habit,
   type HabitEntry,
   type HabitSettings,
@@ -27,7 +28,7 @@ function toNumber(value: unknown): number | null {
 }
 
 /**
- * Habits written before schedules existed carry none of the five settings —
+ * Habits written before schedules existed carry none of these settings —
  * old localStorage rows, or a database read before migration 0006 ran. They
  * come out as daily tick habits, which is exactly how they behaved.
  */
@@ -55,6 +56,7 @@ export function normalizeHabit(
     tracking,
     target: target !== null && target > 0 ? target : null,
     unit,
+    has_list: row.has_list === true,
     // Missing before migration 0007, and in rows saved before archives existed.
     archived_on:
       typeof row.archived_on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.archived_on)
@@ -98,10 +100,37 @@ export function normalizeWorkout(raw: unknown): WorkoutBlock[] {
   return blocks;
 }
 
+/** Items with bad counts dropped. An item named twice becomes one, with the counts added. */
+export function normalizeItems(raw: unknown): EntryItem[] {
+  if (!Array.isArray(raw)) return [];
+  const counts = new Map<string, number>();
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const { item_id, count } = item as Record<string, unknown>;
+    const n = toNumber(count);
+    if (typeof item_id !== "string" || !item_id || n === null || n <= 0) continue;
+    counts.set(item_id, Math.round(((counts.get(item_id) ?? 0) + n) * 100) / 100);
+  }
+  // A count below 0.005 rounds to nothing.
+  return [...counts].filter(([, count]) => count > 0).map(([item_id, count]) => ({ item_id, count }));
+}
+
+/** The counts cut down until their sum fits the amount, from the last item first. */
+function fitItems(items: EntryItem[], amount: number | null): EntryItem[] {
+  let left = amount ?? 0;
+  return items.flatMap(({ item_id, count }) => {
+    const kept = Math.round(Math.min(count, left) * 100) / 100;
+    if (kept <= 0) return [];
+    left = Math.round((left - kept) * 100) / 100;
+    return [{ item_id, count: kept }];
+  });
+}
+
 /** An entry row as either store might hand it over, old shapes included. */
-type StoredEntry = Omit<HabitEntry, "amount" | "workout"> & {
+type StoredEntry = Omit<HabitEntry, "amount" | "workout" | "items"> & {
   amount?: unknown;
   workout?: unknown;
+  items?: unknown;
   /** Rows from before the photo gallery. */
   photo_path?: string | null;
 };
@@ -121,14 +150,17 @@ export function normalizeEntry(row: StoredEntry): HabitEntry {
       : [];
   const subtaskPhotos: SubtaskPhotos =
     row.subtask_photos && typeof row.subtask_photos === "object" ? row.subtask_photos : {};
-  const amount = toNumber(row.amount);
+  const parsed = toNumber(row.amount);
+  const amount = parsed !== null && parsed >= 0 ? parsed : null;
 
   const next = {
     ...row,
     photo_paths: paths,
     subtask_photos: subtaskPhotos,
-    amount: amount !== null && amount >= 0 ? amount : null,
+    amount,
     workout: normalizeWorkout(row.workout),
+    // The amount is the score. A day can be lowered while the list is off, or from a tab with the old code.
+    items: fitItems(normalizeItems(row.items), amount),
   };
   delete next.photo_path;
   return next;
@@ -139,7 +171,7 @@ export function entryPhotoPaths(entry: HabitEntry): string[] {
   return [...entry.photo_paths, ...Object.values(entry.subtask_photos ?? {})];
 }
 
-/** Case and outer spaces ignored: "  Bench Press " and "bench press" clash. */
+/** Case and outer spaces ignored: "  Bench Press " and "bench press" clash. List items use it too. */
 export function exerciseKey(name: string): string {
   return name.trim().toLowerCase();
 }

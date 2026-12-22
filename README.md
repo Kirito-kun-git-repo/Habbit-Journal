@@ -154,6 +154,28 @@ ticked splits. Its label shows this week's progress (`2/4 this week`,
 
 Changing a habit's settings re-scores its history. No stored data changes.
 
+## Lists: books and topics
+
+Turn on **Pick from a list** for an amount habit to name what it counts. Reading
+counts chapters and names the book. System design counts topics and names each
+one. The amount stays the score, so streaks, the chart and weekly totals work as
+for any amount.
+
+- **Quick log.** The Today tab, the grid popover and the phone sheet show what
+  the day has, with − and +, and up to three suggestions: the last logged first,
+  then names never logged. One tap logs one. **Choose…** opens the whole list.
+- **New names.** Type one in the picker and it joins the list and is logged. This
+  works offline. To add many at once, paste them under **Manage habits**, one per
+  line. Pasting needs a connection.
+- **A name that fails.** If a new name cannot sync, the day that uses it waits.
+  Tap the sync badge: **Retry** sends both, and **Discard** keeps the amount
+  without the name.
+- **Finished.** A finished book leaves the suggestions and keeps its past days. An
+  item that an entry uses can be finished, not deleted.
+- **No name.** An amount logged before the list was on has no name. It still
+  counts, and you can lower it.
+- Turning the list off keeps the names. Turning it on again shows them.
+
 ## Archive
 
 Manage habits → the box icon archives a habit. `habits.archived_on` holds its
@@ -388,12 +410,12 @@ NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_ANON_KEY= npx next start -p 3100
 
 ### Offline logging
 
-Logging works with no network: ticks, amounts, notes, workouts (with new exercises) and entry photos save on the phone at once and sync when the network comes back. The phone keeps a copy of your journal in IndexedDB, so the app also opens offline.
+Logging works with no network: ticks, amounts, notes, workouts (with new exercises), new names in a list and entry photos save on the phone at once and sync when the network comes back. The phone keeps a copy of your journal in IndexedDB, so the app also opens offline.
 
 - **Offline banner.** While the network is gone, a banner says *Offline — changes save on this phone and sync when you're back online.*
 - **Sync badge.** ☁ N in the header counts the changes waiting to sync; a spinner shows while they send; "!" means one could not sync or the session ended. Tap it for the list, Retry/Discard, and Sync now.
 - **Conflicts.** The newest edit wins per habit and day. Before it writes, the phone reads the server's row; if another device wrote it after your edit, the phone keeps that row and says so.
-- **Setup needs a connection.** Adding, renaming, recolouring, reordering, archiving or deleting habits and subtasks, changing their icons, and renaming exercises are greyed out with *Needs a connection* until the network comes back.
+- **Setup needs a connection.** Adding, renaming, recolouring, reordering, archiving or deleting habits and subtasks, pasting names into a list, renaming, finishing or deleting a name in a list, changing their icons, and renaming exercises are greyed out with *Needs a connection* until the network comes back.
 - **Signing out** with changes waiting asks first. "Sign out anyway" keeps them on this phone for your next sign-in here; the journal copy is deleted. Online, a sign-out ends your session on every device. Offline, or when the server cannot be reached, it ends the session on this phone only: the server never hears it, so this session's refresh token stays valid there, and your other devices stay signed in.
 
 Known limits:
@@ -447,10 +469,11 @@ production build (see *Phone app (PWA)*).
    `profiles`, `habits`, and `habit_entries` with indexes, the
    `(user_id, habit_id, date)` unique constraint, row-level security on every
    table, and a private `habit-photos` storage bucket scoped to `auth.uid()`.
-3. Run `0002` to `0007` in order. Each one is safe to re-run. `0006` adds the
+3. Run `0002` to `0008` in order. Each one is safe to re-run. `0006` adds the
    schedule and tracking columns on `habits`, `amount` and `workout` on
    `habit_entries`, and the `exercises` table with its RLS policies. `0007` adds
-   `archived_on` on `habits`.
+   `archived_on` on `habits`. `0008` adds the `habit_items` table with its RLS
+   policies, `has_list` on `habits` and `items` on `habit_entries`.
 4. Add to `.env.local`:
 
    ```
@@ -467,9 +490,10 @@ No secrets are committed; the anon key is public by design and every table is
 protected by RLS.
 
 Run each new migration in the SQL editor **before** you deploy the code that
-needs it. For this version that is `0007_archive_habits.sql`. Old code works
-on the new schema and ignores the new column. New code without the column still
-loads and saves, but Archive fails.
+needs it. For this version that is `0008_habit_items.sql`. Old code works
+on the new schema and ignores what it adds. New code without it cannot load the
+journal from the server, and no entry syncs. Without `0007_archive_habits.sql`,
+Archive fails.
 
 `0006_schedules_amounts_workouts.sql` must be there too. Without it, entries
 fail to save and the app fails to load.
@@ -487,6 +511,7 @@ src/
                            PhotoUploader, NotesEditor, EntryPhoto, RestTimerPill
     habits/                HabitManager, ScheduleEditor, EmptyState
     today/                 TodayView
+    items/                 QuickItems, ItemPicker, ItemRows, ItemListEditor, ItemsContext
     lifts/                 LiftsView, LiftChart, ExercisePicker
     journal/  weekly/  consistency/
     ui/                    Button, Modal, Toast, Skeleton, ViewSwitcher, icons,
@@ -500,6 +525,7 @@ src/
     progress.ts            one day's fraction for a habit and its subtasks
     schedule.ts            due days, week progress, schedule-aware % and streaks
     quick.ts               one-tap merge and the untick rule
+    items.ts               a list's amounts, suggestions, search and names
     keyedQueue.ts          runs writes for one habit and day in order
     debounce.ts            the 600 ms save delay of quick amounts, with a flush
     workout.ts             last session, PRs, volume, lift points
@@ -537,13 +563,13 @@ leap years need no special casing.
 
 ## Data loading
 
-One query each for habits, subtasks, exercises and entries, then an in-memory
+One query each for habits, subtasks, exercises, lists and entries, then an in-memory
 `entryMap[habitId][date]` the grid renders from — no request per cell. Setup
 writes are optimistic and revert with a toast if the backend rejects them.
 Logging writes go through the phone's outbox (see *Offline logging*).
 
-A day's amount and workout live in the entry row (`amount`, and `workout` as
-JSON), so one upsert saves the whole day or nothing. The Today view, the grid
+A day's amount and workout live in the entry row (`amount`, and `workout` and
+`items` as JSON), so one upsert saves the whole day or nothing. The Today view, the grid
 popover and the entry drawer all write through the same optimistic
 `saveEntry`. Writes to one entry go through a queue keyed by habit and day, so
 two quick taps on the same cell are sent in the order they were made.

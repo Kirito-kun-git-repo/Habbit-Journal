@@ -432,5 +432,6 @@ export function cleanSettings(settings: HabitSettings, hasSubtasks: boolean): Ha
     tracking: settings.tracking,
     target: targetLabel(settings, hasSubtasks) !== null ? settings.target : null,
     unit: settings.tracking === "amount" && unit ? unit : null,
+    has_list: settings.tracking === "amount" && settings.has_list,
   };
 }

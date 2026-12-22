@@ -239,3 +239,34 @@ describe("streaks", () => {
     expect(streaks(swim, lookupFrom([]), [], [], "2026-12-17")).toEqual({ current: 0, best: 0, unit: "day" });
   });
 });
+
+describe("a habit with a list", () => {
+  const named = [
+    makeEntry("read", "2026-12-15", { amount: 20, items: [{ item_id: "a", count: 20 }] }),
+    makeEntry("read", "2026-12-16", { amount: 10, items: [{ item_id: "a", count: 4 }, { item_id: "b", count: 6 }] }),
+    makeEntry("dsa", "2026-12-14", { amount: 7, items: [{ item_id: "x", count: 7 }] }),
+    makeEntry("dsa", "2026-12-16", { amount: 8, items: [{ item_id: "x", count: 8 }] }),
+  ];
+  const plain = named.map((entry) => ({ ...entry, items: [] }));
+
+  it("scores a day like the same amount without names, daily and weekly", () => {
+    const listed = [read, dsa].map((habit) => ({ ...habit, has_list: true }));
+    for (const date of ["2026-12-14", "2026-12-15", "2026-12-16"]) {
+      expect(dayTotal(listed, date, entryMapOf(named), {})).toEqual(dayTotal([read, dsa], date, entryMapOf(plain), {}));
+    }
+  });
+
+  it("gives the same month % and streaks", () => {
+    for (const habit of [read, dsa]) {
+      const listed = { ...habit, has_list: true };
+      const mine = named.filter((entry) => entry.habit_id === habit.id);
+      const same = plain.filter((entry) => entry.habit_id === habit.id);
+      expect(monthPercent(listed, DECEMBER, lookupFrom(mine), [], "2026-12-20")).toBe(
+        monthPercent(habit, DECEMBER, lookupFrom(same), [], "2026-12-20"),
+      );
+      expect(streaks(listed, lookupFrom(mine), datesOf(mine), [], "2026-12-20")).toEqual(
+        streaks(habit, lookupFrom(same), datesOf(same), [], "2026-12-20"),
+      );
+    }
+  });
+});

@@ -10,6 +10,7 @@ import {
   photoKey,
   rebaseAfterWrite,
   rewriteExerciseId,
+  rewriteItemId,
   sameContent,
   stampMs,
   type EntryDeleteOp,
@@ -36,6 +37,7 @@ function draft(change: Partial<EntryDraft> = {}): EntryDraft {
     subtask_photos: {},
     amount: null,
     workout: [],
+    items: [],
     ...change,
   };
 }
@@ -122,6 +124,7 @@ describe("applyPending", () => {
     habits: [],
     subtasks: [],
     exercises: [{ id: "ex-squat", user_id: USER, name: "Squat", created_at: "x", updated_at: "x" }],
+    items: [],
     entries: [row("2026-12-18T08:00:00.000Z", { amount: 1 })],
   };
 
@@ -275,5 +278,34 @@ describe("orphanedPhotos", () => {
   it("names the photos only the dropped edit used", () => {
     const edit = draft({ photo_paths: ["A", "B"], subtask_photos: { s1: "C" } });
     expect(orphanedPhotos(edit, row("S2", { photo_paths: ["B"] }), row("S1", { subtask_photos: { s1: "C" } }))).toEqual(["A"]);
+  });
+});
+
+describe("sameContent with items", () => {
+  it("sees another book with the same amount as a change", () => {
+    const server = row("2026-12-18T10:00:00.000Z", { amount: 1, items: [{ item_id: "a", count: 1 }] });
+    expect(sameContent(server, draft({ amount: 1, items: [{ item_id: "a", count: 1 }] }))).toBe(true);
+    expect(sameContent(server, draft({ amount: 1, items: [{ item_id: "b", count: 1 }] }))).toBe(false);
+  });
+});
+
+describe("list items in the queue", () => {
+  it("shows a name typed offline before it syncs", () => {
+    const op: StoredOp = { seq: 1, type: "item.create", id: "i-1", habitId: READ, name: "Dune", userId: USER, createdAt: "2026-12-18T09:00:00.000Z", status: "queued" };
+    const view: View = { habits: [], subtasks: [], exercises: [], items: [], entries: [] };
+    expect(applyPending(view, [op]).items).toMatchObject([{ id: "i-1", habit_id: READ, name: "Dune", finished_on: null }]);
+  });
+
+  it("points queued entries at the server's id, and adds the counts of one item named twice", () => {
+    const both = put(2, { draft: draft({ amount: 3, items: [{ item_id: "server", count: 1 }, { item_id: "phone", count: 2 }] }) });
+    const other = put(3, { draft: draft({ amount: 1, items: [{ item_id: "x", count: 1 }] }) });
+    const changed = rewriteItemId([both, other], "phone", "server");
+    expect(changed).toMatchObject([{ seq: 2, draft: { amount: 3, items: [{ item_id: "server", count: 3 }] } }]);
+  });
+
+  it("leaves an op from an older build alone", () => {
+    const old = put(1);
+    if (old.type === "entry.put") delete (old.draft as Partial<EntryDraft>).items;
+    expect(rewriteItemId([old], "phone", "server")).toEqual([]);
   });
 });

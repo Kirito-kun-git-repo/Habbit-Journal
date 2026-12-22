@@ -1,5 +1,6 @@
 "use client";
 
+import { SwitchRow } from "@/components/ui/SwitchRow";
 import type { HabitSettings, Schedule, Tracking } from "@/lib/data";
 import { WEEKDAY_LABELS } from "@/lib/dates";
 import { settingsProblem, targetLabel, weekdaysLabel } from "@/lib/schedule";
@@ -165,6 +166,15 @@ export function ScheduleEditor({
             </label>
           )}
         </div>
+      )}
+
+      {value.tracking === "amount" && (
+        <SwitchRow
+          label="Pick from a list"
+          hint="Name what you did, e.g. a book or a topic"
+          on={value.has_list}
+          onChange={(has_list) => onChange({ ...value, has_list })}
+        />
       )}
 
       <p className={`text-[13px] leading-relaxed ${problem ? "text-danger" : "text-muted"}`}>

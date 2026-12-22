@@ -10,6 +10,7 @@ import {
   type Exercise,
   type Habit,
   type HabitEntry,
+  type HabitItem,
   type HabitSettings,
   type RemoteStore,
   type SessionUser,
@@ -183,10 +184,10 @@ export const supabaseStore: RemoteStore = {
   },
 
   async updateHabitSettings(id, settings) {
-    const { schedule, weekdays, tracking, target, unit } = settings;
+    const { schedule, weekdays, tracking, target, unit, has_list } = settings;
     const { error, status } = await supabaseClient()
       .from("habits")
-      .update({ schedule, weekdays, tracking, target, unit })
+      .update({ schedule, weekdays, tracking, target, unit, has_list })
       .eq("id", id);
     if (error) fail("Could not save the habit settings", error, status);
   },
@@ -353,6 +354,57 @@ export const supabaseStore: RemoteStore = {
       throw new StoreError("You already have an exercise with that name.");
     }
     if (error) fail("Could not rename the exercise", error, status);
+  },
+
+  async listItems() {
+    const { data, error, status } = await supabaseClient()
+      .from("habit_items")
+      .select("*")
+      .order("created_at", { ascending: true });
+    if (error) fail("Could not load the lists", error, status);
+    return (data ?? []) as HabitItem[];
+  },
+
+  async createItem(habitId, name, id?: string, asUser?: string) {
+    const userId = await requireUserId(asUser);
+    const clean = name.trim();
+    // The phone's own row comes first: another device may have renamed it since a lost answer.
+    const match = (rows: HabitItem[]) =>
+      rows.find((item) => item.id === id) ??
+      rows.find((item) => item.habit_id === habitId && exerciseKey(item.name) === exerciseKey(clean));
+    const existing = match(await this.listItems());
+    if (existing) return existing;
+    const { data, error, status } = await supabaseClient()
+      .from("habit_items")
+      .insert({ habit_id: habitId, user_id: userId, name: clean, ...(id ? { id } : {}) })
+      .select()
+      .single();
+    // As for exercises: another device added the name, or a retry finds its own row, since the read.
+    if (error?.code === "23505") {
+      const twin = match(await this.listItems());
+      if (twin) return twin;
+    }
+    if (error || !data) fail("Could not add it to the list", error, status);
+    return data as HabitItem;
+  },
+
+  async renameItem(id, name) {
+    const { error, status } = await supabaseClient().from("habit_items").update({ name: name.trim() }).eq("id", id);
+    if (error?.code === "23505") throw new StoreError("That name is already in the list.");
+    if (error) fail("Could not rename it", error, status);
+  },
+
+  async setItemFinished(id, finishedOn) {
+    const { error, status } = await supabaseClient()
+      .from("habit_items")
+      .update({ finished_on: finishedOn })
+      .eq("id", id);
+    if (error) fail("Could not update the list", error, status);
+  },
+
+  async deleteItem(id) {
+    const { error, status } = await supabaseClient().from("habit_items").delete().eq("id", id);
+    if (error) fail("Could not delete it from the list", error, status);
   },
 
   async uploadPhoto(file, habitId, date) {

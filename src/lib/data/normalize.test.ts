@@ -3,6 +3,7 @@ import {
   exerciseKey,
   normalizeEntry,
   normalizeHabit,
+  normalizeItems,
   normalizeSet,
   normalizeWorkout,
 } from "./normalize";
@@ -49,6 +50,7 @@ describe("normalizeHabit", () => {
       tracking: "check",
       target: null,
       unit: null,
+      has_list: false,
       archived_on: null,
     });
   });
@@ -62,6 +64,7 @@ describe("normalizeHabit", () => {
       tracking: "amount" as const,
       target: 15,
       unit: "questions",
+      has_list: false,
       archived_on: null,
     };
     expect(normalizeHabit(dsa)).toEqual(dsa);
@@ -115,6 +118,28 @@ describe("normalizeEntry", () => {
     expect(normalizeEntry(row(0)).amount).toBe(0);
     expect(normalizeEntry(row(-1)).amount).toBeNull();
     expect(normalizeEntry(row("abc")).amount).toBeNull();
+  });
+
+  it("trims the items to the amount, from the last item first", () => {
+    const items = [{ item_id: "a", count: 5 }, { item_id: "b", count: 3 }];
+    const trimmed = (amount: unknown) =>
+      normalizeEntry({ ...oldEntry, photo_paths: [], amount, items } as unknown as EntryRow).items;
+    expect(trimmed(6)).toEqual([{ item_id: "a", count: 5 }, { item_id: "b", count: 1 }]);
+    expect(trimmed(4)).toEqual([{ item_id: "a", count: 4 }]);
+    expect(trimmed(null)).toEqual([]);
+    // An amount above the sum stays: the rest is the part with no name.
+    expect(trimmed(10)).toEqual(items);
+    expect(normalizeEntry({ ...oldEntry, photo_paths: [], amount: 10, items } as unknown as EntryRow).amount).toBe(10);
+  });
+
+  it("trims decimal counts to 2 places", () => {
+    const row = {
+      ...oldEntry,
+      photo_paths: [],
+      amount: 0.3,
+      items: [{ item_id: "a", count: 0.1 }, { item_id: "b", count: 0.7 }],
+    } as unknown as EntryRow;
+    expect(normalizeEntry(row).items).toEqual([{ item_id: "a", count: 0.1 }, { item_id: "b", count: 0.2 }]);
   });
 
   it("cleans the workout it carries", () => {
@@ -183,5 +208,35 @@ describe("exerciseKey", () => {
   it("ignores case and outer spaces", () => {
     expect(exerciseKey("  Bench Press ")).toBe(exerciseKey("bench press"));
     expect(exerciseKey("  Bench Press ")).toBe("bench press");
+  });
+});
+
+describe("lists", () => {
+  it("reads a habit's list setting, and nothing but true turns it on", () => {
+    expect(normalizeHabit({ ...oldHabit, has_list: true }).has_list).toBe(true);
+    expect(normalizeHabit(oldHabit).has_list).toBe(false);
+  });
+
+  it("drops bad items and adds up an item named twice", () => {
+    expect(
+      normalizeItems([
+        { item_id: "a", count: 1.1 },
+        { item_id: "b", count: "2" },
+        { item_id: "a", count: 2.2 },
+        { item_id: "c", count: 0 },
+        { item_id: "", count: 1 },
+        { count: 1 },
+        null,
+      ]),
+    ).toEqual([
+      { item_id: "a", count: 3.3 },
+      { item_id: "b", count: 2 },
+    ]);
+    expect(normalizeItems(undefined)).toEqual([]);
+    expect(normalizeItems({ item_id: "a", count: 1 })).toEqual([]);
+  });
+
+  it("drops an item whose total rounds to 0", () => {
+    expect(normalizeItems([{ item_id: "a", count: 0.004 }])).toEqual([]);
   });
 });

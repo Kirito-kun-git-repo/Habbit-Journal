@@ -21,13 +21,15 @@ export type Habit = {
   target: number | null;
   /** Label for amounts, e.g. "questions". */
   unit: string | null;
+  /** An amount habit whose days name what was counted: books, topics. */
+  has_list: boolean;
   /** The first day the habit is no longer active; null while it is not archived. */
   archived_on: ISODate | null;
   created_at: string;
   updated_at: string;
 };
 
-export type HabitSettings = Pick<Habit, "schedule" | "weekdays" | "tracking" | "target" | "unit">;
+export type HabitSettings = Pick<Habit, "schedule" | "weekdays" | "tracking" | "target" | "unit" | "has_list">;
 
 /** How every habit behaved before schedules existed: due daily, one tick. */
 export const DEFAULT_SETTINGS: HabitSettings = {
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: HabitSettings = {
   tracking: "check",
   target: null,
   unit: null,
+  has_list: false,
 };
 
 export type Subtask = {
@@ -50,6 +53,21 @@ export type Subtask = {
 };
 
 export type Exercise = { id: string; user_id: string; name: string; created_at: string; updated_at: string };
+
+/** One book or topic in a habit's list. */
+export type HabitItem = {
+  id: string;
+  habit_id: string;
+  user_id: string;
+  name: string;
+  /** The day it was finished; null while it is open. */
+  finished_on: ISODate | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** What one day logged against one item, e.g. 2 chapters of a book. */
+export type EntryItem = { item_id: string; count: number };
 
 /** kg; null = bodyweight. */
 export type WorkoutSet = { weight: number | null; reps: number };
@@ -79,6 +97,8 @@ export type HabitEntry = {
   amount: number | null;
   /** Exercise blocks for a workout habit; [] for every other habit. */
   workout: WorkoutBlock[];
+  /** What the amount was made of, for a habit with a list; [] for every other habit. */
+  items: EntryItem[];
   created_at: string;
   updated_at: string;
 };
@@ -93,6 +113,7 @@ export type EntryDraft = {
   subtask_photos: SubtaskPhotos;
   amount: number | null;
   workout: WorkoutBlock[];
+  items: EntryItem[];
 };
 
 export type SessionUser = { id: string; email: string | null };
@@ -124,7 +145,7 @@ export interface HabitStore {
     imagePath?: string | null,
     settings?: HabitSettings,
   ): Promise<Habit>;
-  /** Schedule, tracking, target and unit, saved together. History is re-scored, not rewritten. */
+  /** Schedule, tracking, target, unit and list, saved together. History is re-scored, not rewritten. */
   updateHabitSettings(id: string, settings: HabitSettings): Promise<void>;
   renameHabit(id: string, name: string): Promise<void>;
   recolorHabit(id: string, color: string): Promise<void>;
@@ -154,6 +175,20 @@ export interface HabitStore {
   /** Throws StoreError("You already have an exercise with that name.") on a clash. */
   renameExercise(id: string, name: string): Promise<void>;
 
+  /** Every item of every habit, finished ones included. */
+  listItems(): Promise<HabitItem[]>;
+  /**
+   * Returns the existing row when the habit's list already has the name (case
+   * and outer spaces ignored). `id` is the ID a phone chose offline.
+   */
+  createItem(habitId: string, name: string, id?: string): Promise<HabitItem>;
+  /** Throws StoreError("That name is already in the list.") on a clash. */
+  renameItem(id: string, name: string): Promise<void>;
+  /** The day it was finished; null opens it again. */
+  setItemFinished(id: string, finishedOn: ISODate | null): Promise<void>;
+  /** Days that name the item keep their count. */
+  deleteItem(id: string): Promise<void>;
+
   uploadPhoto(file: File, habitId: string, date: ISODate): Promise<string>;
   /** Upload an identifying image for a habit or subtask. */
   uploadIcon(file: File, kind: "habits" | "subtasks"): Promise<string>;
@@ -173,6 +208,7 @@ export interface SyncRemote {
   upsertEntry(draft: EntryDraft, asUser?: string): Promise<HabitEntry>;
   deleteEntry(habitId: string, date: ISODate, asUser?: string): Promise<void>;
   createExercise(name: string, id?: string, asUser?: string): Promise<Exercise>;
+  createItem(habitId: string, name: string, id?: string, asUser?: string): Promise<HabitItem>;
   /** Uploads to a path chosen in advance. A file already there counts as done: the op may be a retry. */
   uploadPhotoAt(path: string, file: Blob, contentType: string, asUser?: string): Promise<void>;
   removePhoto(path: string, asUser?: string): Promise<void>;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useItems } from "@/components/items/ItemsContext";
 import {
   JournalCard,
   hasContent,
@@ -41,6 +42,7 @@ export function WeeklyView({
 }) {
   const days = useMemo(() => weekDays(weekStartISO), [weekStartISO]);
   const todayISO = today();
+  const { itemsByHabit } = useItems();
   const isPhone = useIsPhone();
   // Activity only ever ends, so a habit gone by Monday has no day in this week.
   const rows = habits.filter((habit) => isActiveOn(habit, weekStartISO));
@@ -56,7 +58,7 @@ export function WeeklyView({
         const entry = entryMap[habit.id]?.[date];
         if (entry && hasContent(entry)) {
           const item = {
-            ...toJournalEntry(entry, habit),
+            ...toJournalEntry(entry, habit, itemsByHabit[habit.id]),
             workoutLines: workoutSummary(entry, subtasksByHabit[habit.id] ?? [], allEntries),
           };
           if (showsCard(item)) dayEntries.push(item);
@@ -65,7 +67,7 @@ export function WeeklyView({
       if (dayEntries.length > 0) rows.push({ date, entries: dayEntries });
     }
     return rows;
-  }, [days, entryMap, habits, subtasksByHabit]);
+  }, [days, entryMap, habits, itemsByHabit, subtasksByHabit]);
 
   return (
     <div className="mx-auto w-full max-w-5xl px-3 py-6 sm:px-6 sm:py-8">

@@ -16,6 +16,7 @@ import {
   type Exercise,
   type Habit,
   type HabitEntry,
+  type HabitItem,
   type RemoteStore,
   type Subtask,
 } from "./types";
@@ -32,12 +33,13 @@ type Db = {
   entries: HabitEntry[];
   subtasks: Subtask[];
   exercises: Exercise[];
+  items: HabitItem[];
 };
 
 // A new object per read. One shared constant would let a push into a list the
 // saved data lacks (say `exercises`, in data saved before it existed) leak into
 // every later read.
-const empty = (): Db => ({ accounts: [], habits: [], entries: [], subtasks: [], exercises: [] });
+const empty = (): Db => ({ accounts: [], habits: [], entries: [], subtasks: [], exercises: [], items: [] });
 
 function read(): Db {
   if (typeof window === "undefined") return empty();
@@ -206,8 +208,8 @@ export const localStore: RemoteStore = {
     const db = read();
     const habit = db.habits.find((h) => h.id === id && h.user_id === userId);
     if (!habit) throw new StoreError("That habit no longer exists.");
-    const { schedule, weekdays, tracking, target, unit } = settings;
-    Object.assign(habit, { schedule, weekdays, tracking, target, unit, updated_at: now() });
+    const { schedule, weekdays, tracking, target, unit, has_list } = settings;
+    Object.assign(habit, { schedule, weekdays, tracking, target, unit, has_list, updated_at: now() });
     write(db);
   },
 
@@ -227,6 +229,7 @@ export const localStore: RemoteStore = {
     db.habits = db.habits.filter((h) => !(h.id === id && h.user_id === userId));
     db.entries = db.entries.filter((e) => e.habit_id !== id);
     db.subtasks = db.subtasks.filter((s) => s.habit_id !== id);
+    db.items = db.items.filter((item) => item.habit_id !== id);
     write(db);
   },
 
@@ -391,6 +394,71 @@ export const localStore: RemoteStore = {
     if (clash) throw new StoreError("You already have an exercise with that name.");
     exercise.name = clean;
     exercise.updated_at = now();
+    write(db);
+  },
+
+  async listItems() {
+    const userId = currentUserId();
+    return read()
+      .items.filter((item) => item.user_id === userId)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
+  },
+
+  async createItem(habitId, name, id?: string, asUser?: string) {
+    const userId = currentUserId(asUser);
+    const db = read();
+    if (!db.habits.some((h) => h.id === habitId && h.user_id === userId)) {
+      throw new StoreError("That habit no longer exists.", { code: "23503" });
+    }
+    const clean = name.trim();
+    // A retry finds its own row by id, also after a rename.
+    const existing =
+      db.items.find((item) => item.id === id) ??
+      db.items.find((item) => item.habit_id === habitId && exerciseKey(item.name) === exerciseKey(clean));
+    if (existing) return existing;
+    const item: HabitItem = {
+      id: id ?? crypto.randomUUID(),
+      habit_id: habitId,
+      user_id: userId,
+      name: clean,
+      finished_on: null,
+      created_at: now(),
+      updated_at: now(),
+    };
+    db.items.push(item);
+    write(db);
+    return item;
+  },
+
+  async renameItem(id, name) {
+    const userId = currentUserId();
+    const db = read();
+    const item = db.items.find((i) => i.id === id && i.user_id === userId);
+    if (!item) throw new StoreError("That name is no longer in the list.");
+    const clean = name.trim();
+    const clash = db.items.some(
+      (i) => i.id !== id && i.habit_id === item.habit_id && exerciseKey(i.name) === exerciseKey(clean),
+    );
+    if (clash) throw new StoreError("That name is already in the list.");
+    item.name = clean;
+    item.updated_at = now();
+    write(db);
+  },
+
+  async setItemFinished(id, finishedOn) {
+    const userId = currentUserId();
+    const db = read();
+    const item = db.items.find((i) => i.id === id && i.user_id === userId);
+    if (!item) throw new StoreError("That name is no longer in the list.");
+    item.finished_on = finishedOn;
+    item.updated_at = now();
+    write(db);
+  },
+
+  async deleteItem(id) {
+    const userId = currentUserId();
+    const db = read();
+    db.items = db.items.filter((i) => !(i.id === id && i.user_id === userId));
     write(db);
   },
 

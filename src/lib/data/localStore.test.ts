@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localStore } from "./localStore";
+import { changeItem } from "@/lib/items";
 import { StoreError } from "./types";
 
 // The local store reads window.localStorage. An in-memory stand-in keeps the
@@ -103,6 +104,7 @@ describe("localStore for the sync engine", () => {
     subtask_photos: {},
     amount: null,
     workout: [],
+    items: [],
   };
 
   it("reads one entry, or null", async () => {
@@ -110,6 +112,19 @@ describe("localStore for the sync engine", () => {
     expect(await localStore.getEntry(habit.id, "2026-12-18")).toBeNull();
     const saved = await localStore.upsertEntry({ ...draft, habit_id: habit.id });
     expect(await localStore.getEntry(habit.id, "2026-12-18")).toEqual(saved);
+  });
+
+  it("saves a habit's list setting", async () => {
+    const habit = await localStore.createHabit("Read", "#e11d48");
+    await localStore.updateHabitSettings(habit.id, {
+      schedule: "daily",
+      weekdays: [],
+      tracking: "amount",
+      target: 20,
+      unit: "pages",
+      has_list: true,
+    });
+    expect((await localStore.listHabits())[0].has_list).toBe(true);
   });
 
   it("creates an exercise under the phone's id", async () => {
@@ -136,7 +151,7 @@ describe("localStore for the sync engine", () => {
 });
 
 describe("localStore sync calls made for another user", () => {
-  const DRAFT = { habit_id: "habit-gym", date: "2026-12-18", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, amount: null, workout: [] };
+  const DRAFT = { habit_id: "habit-gym", date: "2026-12-18", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, amount: null, workout: [], items: [] };
 
   // user-1 is signed in. The calls come from user-2's outbox.
   it.each([
@@ -168,5 +183,60 @@ describe("localStore archive", () => {
 
   it("refuses a habit that is gone", async () => {
     await expect(localStore.setHabitArchived("nope", "2026-12-22")).rejects.toThrow("That habit no longer exists.");
+  });
+});
+
+describe("localStore lists", () => {
+  it("adds a name once per habit, and lists it", async () => {
+    const reading = await localStore.createHabit("Book reading", "#e11d48");
+    const topics = await localStore.createHabit("System design", "#0ea5e9");
+    const dune = await localStore.createItem(reading.id, "  Dune ", "item-phone");
+    expect(dune).toMatchObject({ id: "item-phone", name: "Dune", finished_on: null });
+    expect((await localStore.createItem(reading.id, "dune")).id).toBe("item-phone");
+    expect((await localStore.createItem(topics.id, "Dune")).id).not.toBe("item-phone");
+    expect(await localStore.listItems()).toHaveLength(2);
+  });
+
+  it("finds its own row by id on a retry, also after a rename", async () => {
+    const reading = await localStore.createHabit("Book reading", "#e11d48");
+    await localStore.createItem(reading.id, "Dune", "item-phone");
+    await localStore.renameItem("item-phone", "Dune Messiah");
+    await localStore.createItem(reading.id, "Dune", "item-other");
+    expect(await localStore.createItem(reading.id, "Dune", "item-phone")).toMatchObject({ id: "item-phone", name: "Dune Messiah" });
+    expect(await localStore.listItems()).toHaveLength(2);
+  });
+
+  it("renames, finishes, reopens and deletes", async () => {
+    const reading = await localStore.createHabit("Book reading", "#e11d48");
+    const dune = await localStore.createItem(reading.id, "Dune");
+    await localStore.createItem(reading.id, "Emma");
+    await expect(localStore.renameItem(dune.id, " emma ")).rejects.toThrow("That name is already in the list.");
+    await localStore.renameItem(dune.id, "Dune Messiah");
+    await localStore.setItemFinished(dune.id, "2026-12-22");
+    expect((await localStore.listItems()).find((i) => i.id === dune.id)).toMatchObject({ name: "Dune Messiah", finished_on: "2026-12-22" });
+    await localStore.setItemFinished(dune.id, null);
+    expect((await localStore.listItems()).find((i) => i.id === dune.id)?.finished_on).toBeNull();
+    await localStore.deleteItem(dune.id);
+    expect((await localStore.listItems()).map((i) => i.name)).toEqual(["Emma"]);
+  });
+
+  it("refuses a name for a habit that is gone, and a deleted habit takes its list along", async () => {
+    await expect(localStore.createItem("nope", "Dune")).rejects.toMatchObject({ code: "23503" });
+    const reading = await localStore.createHabit("Book reading", "#e11d48");
+    await localStore.createItem(reading.id, "Dune");
+    await localStore.deleteHabit(reading.id);
+    expect(await localStore.listItems()).toEqual([]);
+  });
+});
+
+describe("localStore day lowered below its items", () => {
+  it("never raises the amount on the next step down", async () => {
+    const habit = await localStore.createHabit("Book reading", "#e11d48");
+    const draft = { habit_id: habit.id, date: "2026-12-22", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, workout: [], items: [{ item_id: "atomic", count: 5 }] };
+    await localStore.upsertEntry({ ...draft, amount: 5 });
+    await localStore.upsertEntry({ ...draft, amount: 2 });
+    const day = await localStore.getEntry(habit.id, "2026-12-22");
+    expect(day).toMatchObject({ amount: 2, items: [{ item_id: "atomic", count: 2 }] });
+    expect(changeItem(day!, "atomic", -1).amount).toBe(1);
   });
 });

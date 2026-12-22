@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { QuickAmount, QuickChip, amountUnit } from "@/components/entries/QuickControls";
+import { QuickItems } from "@/components/items/QuickItems";
 import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { CheckIcon, ChevronRightIcon } from "@/components/ui/icons";
 import type { Habit, HabitEntry, Subtask } from "@/lib/data";
@@ -9,6 +10,7 @@ import { habitColor } from "@/lib/colors";
 import { formatWeekRange, today, weekStart, weekdayShort, type ISODate } from "@/lib/dates";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { useSwipe } from "@/lib/hooks/useSwipe";
+import { usesList } from "@/lib/items";
 import type { QuickChange } from "@/lib/quick";
 import {
   dayProgressFor,
@@ -244,15 +246,19 @@ function DayCard({
 
       {amount && (
         <div className="mt-2.5 pl-14" onClick={keepTap} data-no-swipe>
-          <QuickAmount
-            key={dateISO}
-            habit={habit}
-            date={dateISO}
-            entry={entry}
-            unit={amountUnit(habit)}
-            onQuick={onQuick}
-            flushRef={flushAmount}
-          />
+          {usesList(habit) ? (
+            <QuickItems habit={habit} date={dateISO} entry={entry} onQuick={onQuick} />
+          ) : (
+            <QuickAmount
+              key={dateISO}
+              habit={habit}
+              date={dateISO}
+              entry={entry}
+              unit={amountUnit(habit)}
+              onQuick={onQuick}
+              flushRef={flushAmount}
+            />
+          )}
         </div>
       )}
       {chips && (
@@ -341,7 +347,11 @@ function WeekCard({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5" data-no-swipe>
-        {amount ? (
+        {usesList(habit) ? (
+          <div className="w-full" onClick={keepTap}>
+            <QuickItems habit={habit} date={dateISO} entry={entry} onQuick={onQuick} />
+          </div>
+        ) : amount ? (
           <div onClick={keepTap}>
             <QuickAmount
               key={dateISO}

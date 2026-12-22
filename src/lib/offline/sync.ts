@@ -12,6 +12,8 @@ import {
   photoKey,
   rebaseAfterWrite,
   rewriteExerciseId,
+  rewriteItemId,
+  withoutItem,
   type EntryOp,
   type EntryPutOp,
   type Op,
@@ -150,12 +152,20 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     }, ms);
   }
 
-  /** The first queued op that may go now. A photo removal waits for every entry op of its day. */
+  /**
+   * The first queued op that may go now. A photo removal waits for every entry
+   * op of its day. An entry waits while a name it uses is still in the outbox,
+   * failed or not: the server may not get that id.
+   */
   function pickNext(ops: StoredOp[]): StoredOp | null {
     const busy = new Set(ops.flatMap((op) => (isEntryOp(op) ? [op.key] : [])));
-    return (
-      ops.find((op) => op.status === "queued" && !(op.type === "photo.remove" && busy.has(photoKey(op.path) ?? ""))) ?? null
-    );
+    const unsent = new Set(ops.flatMap((op) => (op.type === "item.create" ? [op.id] : [])));
+    const waits = (op: StoredOp) => {
+      if (op.type === "photo.remove") return busy.has(photoKey(op.path) ?? "");
+      // An op queued by an older build has no items.
+      return op.type === "entry.put" && (op.draft.items?.some((item) => unsent.has(item.item_id)) ?? false);
+    };
+    return ops.find((op) => op.status === "queued" && !waits(op)) ?? null;
   }
 
   const snapshotRow = async (key: string) =>
@@ -258,6 +268,20 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       emit({ type: "changed" });
       return;
     }
+    if (op.type === "item.create") {
+      const saved = await remote.createItem(op.habitId, op.name, op.id, userId);
+      await saveSnapshot((s) => ({
+        ...s,
+        items: s.items.some((i) => i.id === saved.id) ? s.items : [...s.items, saved],
+        itemAliases: saved.id === op.id ? s.itemAliases : { ...s.itemAliases, [op.id]: saved.id },
+      }));
+      await outbox.run(async () => {
+        const ops = await db.listOps(userId);
+        await db.changeOps({ remove: [op.seq], put: saved.id === op.id ? [] : rewriteItemId(ops, op.id, saved.id) });
+      });
+      emit({ type: "changed" });
+      return;
+    }
     if (op.type === "photo.upload") {
       const photo = await db.getPhoto(op.path);
       // A photo removed before it uploaded leaves nothing to send.
@@ -277,6 +301,9 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     if (kind === "habitGone" && isEntryOp(op)) {
       await outbox.run(() => dropEntryOp(op, null));
       emit({ type: "habitDeleted", op });
+    } else if (kind === "habitGone" && op.type === "item.create") {
+      // Its list went with the habit. The entry that names it says so in its own turn.
+      await outbox.run(() => db.changeOps({ remove: [op.seq] }));
     } else if (op.type === "photo.upload") {
       await outbox.run(() => dropUpload(op));
       emit({ type: "photoFailed", op });
@@ -390,12 +417,13 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     },
     async discard(seq) {
       await outbox.run(async () => {
-        const op = (await db.listOps(userId)).find((o) => o.seq === seq);
+        const ops = await db.listOps(userId);
+        const op = ops.find((o) => o.seq === seq);
         if (!op) return;
         if (isEntryOp(op)) {
           await dropEntryOp(op, await snapshotRow(op.key));
         } else {
-          await db.changeOps({ remove: [seq] });
+          await db.changeOps({ remove: [seq], put: op.type === "item.create" ? withoutItem(ops, op.id) : [] });
           if (op.type === "photo.upload") await db.deletePhoto(op.path);
         }
       });

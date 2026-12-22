@@ -9,6 +9,8 @@ import { EntryDialog, type EntryTarget } from "@/components/entries/EntryDialog"
 import { RestTimerPill } from "@/components/entries/RestTimerPill";
 import { EmptyState } from "@/components/habits/EmptyState";
 import { HabitManager } from "@/components/habits/HabitManager";
+import { ItemPicker } from "@/components/items/ItemPicker";
+import { ItemsProvider, type ItemsValue } from "@/components/items/ItemsContext";
 import { JournalView } from "@/components/journal/JournalView";
 import { LiftsView } from "@/components/lifts/LiftsView";
 import { SignOutDialog } from "@/components/sync/SignOutDialog";
@@ -21,7 +23,7 @@ import { useToast } from "@/components/ui/Toast";
 import { VIEWS, type ViewKey } from "@/components/ui/ViewSwitcher";
 import { TodayView } from "@/components/today/TodayView";
 import { WeeklyView } from "@/components/weekly/WeeklyView";
-import { isDemoBackend, offlineStore, store, type Habit, type SessionUser } from "@/lib/data";
+import { isDemoBackend, offlineStore, store, type Habit, type HabitItem, type SessionUser } from "@/lib/data";
 import { stepTarget } from "@/lib/dayStrip";
 import {
   addDays,
@@ -98,7 +100,10 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const view = visibleView(savedView, hiddenViews);
 
   const [target, setTarget] = useState<EntryTarget | null>(null);
+  // Stable: a name added or finished in the editor re-renders this, and focus must not move.
+  const closeEntry = useCallback(() => setTarget(null), []);
   const [managerOpen, setManagerOpen] = useState(false);
+  const closeManager = useCallback(() => setManagerOpen(false), []);
   const [moreOpen, setMoreOpen] = useState(false);
   const closeMore = useCallback(() => setMoreOpen(false), []);
   // Phones get the tab bar, the one-row header and a Grid seven days wide.
@@ -191,7 +196,10 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   // Each Undo restores the entry as it was before its own tap, so an older Undo
   // would also wipe later taps on the same day. Keep one Undo toast per day.
   const undoToasts = useRef(new Map<string, number>());
-  const { quickSave, restoreEntry, subtasksByHabit } = data;
+  const { itemsByHabit, quickSave, restoreEntry, subtasksByHabit } = data;
+  // A toast may name an item added a moment ago, after this callback was made.
+  const itemsRef = useRef(itemsByHabit);
+  itemsRef.current = itemsByHabit;
   const handleQuick = useCallback(
     async (habit: Habit, date: ISODate, change: QuickChange) => {
       // A buzz the moment a finger ticks. An amount saves after a typing pause,
@@ -199,7 +207,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
       if (change.kind !== "amount") haptic("tick");
       const { ok, previous } = await quickSave(habit, date, change);
       if (!ok) return;
-      const message = describeQuick(habit, previous, subtasksByHabit[habit.id] ?? [], change);
+      const message = describeQuick(habit, previous, subtasksByHabit[habit.id] ?? [], change, itemsRef.current[habit.id]);
       const slot = `${habit.id}:${date}`;
       const older = undoToasts.current.get(slot);
       if (older !== undefined) dismiss(older);
@@ -223,6 +231,31 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
       notify(`Archived ${name}`, "info", { label: "Undo", onClick: () => void restoreHabit(id) });
     },
     [archiveHabit, data.habits, notify, restoreHabit],
+  );
+
+  // The picker for a quick log. The day editor shows the same search inline.
+  const [picking, setPicking] = useState<{ habit: Habit; date: ISODate } | null>(null);
+  const closePicker = useCallback(() => setPicking(null), []);
+  const choose = useCallback((habit: Habit, date: ISODate) => setPicking({ habit, date }), []);
+  const pickItem = (item: HabitItem) => {
+    if (!picking) return;
+    setPicking(null);
+    void handleQuick(picking.habit, picking.date, { kind: "item", id: item.id, delta: 1 });
+  };
+
+  const { itemUsage, addItem, addItems, renameItem, finishItem, removeItem } = data;
+  const lists = useMemo<ItemsValue>(
+    () => ({
+      itemsByHabit,
+      usage: itemUsage,
+      addItem,
+      addItems,
+      renameItem,
+      finishItem,
+      removeItem: (id) => void removeItem(id),
+      choose,
+    }),
+    [addItem, addItems, choose, finishItem, itemUsage, itemsByHabit, removeItem, renameItem],
   );
 
   const isDayView = view === "today";
@@ -353,216 +386,222 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const clearOfTabBar = isPhone ? { paddingBottom: MAIN_PAD_BOTTOM } : undefined;
 
   return (
-    <div className="flex h-dvh flex-col">
-      <CalendarHeader
-        phone={isPhone}
-        view={view}
-        onViewChange={setView}
-        hiddenViews={hiddenViews}
-        periodLabel={periodLabel}
-        showMonthSelector={isGridLike}
-        year={anchorYear}
-        month={anchorMonth}
-        onMonthChange={jumpToMonth}
-        onPrev={() => step(-1)}
-        onNext={() => step(1)}
-        onToday={goToToday}
-        todayLabel="Today"
-        prevLabel={`Previous ${stepUnit}`}
-        nextLabel={`Next ${stepUnit}`}
-        gridMode={view === "grid" ? gridMode : null}
-        onGridModeChange={setGridMode}
-        onManageHabits={() => setManagerOpen(true)}
-        email={user.email}
-        onSignOut={() => void handleSignOut()}
-        syncBadge={<SyncBadge phone={isPhone} onOpen={() => setSyncOpen(true)} />}
-      />
+    <ItemsProvider value={lists}>
+      <div className="flex h-dvh flex-col">
+        <CalendarHeader
+          phone={isPhone}
+          view={view}
+          onViewChange={setView}
+          hiddenViews={hiddenViews}
+          periodLabel={periodLabel}
+          showMonthSelector={isGridLike}
+          year={anchorYear}
+          month={anchorMonth}
+          onMonthChange={jumpToMonth}
+          onPrev={() => step(-1)}
+          onNext={() => step(1)}
+          onToday={goToToday}
+          todayLabel="Today"
+          prevLabel={`Previous ${stepUnit}`}
+          nextLabel={`Next ${stepUnit}`}
+          gridMode={view === "grid" ? gridMode : null}
+          onGridModeChange={setGridMode}
+          onManageHabits={() => setManagerOpen(true)}
+          email={user.email}
+          onSignOut={() => void handleSignOut()}
+          syncBadge={<SyncBadge phone={isPhone} onOpen={() => setSyncOpen(true)} />}
+        />
 
-      {isDemoBackend && (
-        <p
-          className={`shrink-0 border-b border-line bg-accent-tint px-4 py-1.5 text-center text-[13px] text-accent-strong sm:px-6 ${
-            isPhone ? "truncate" : ""
-          }`}
-        >
-          {isPhone
-            ? "Demo mode — data stays in this browser."
-            : "Demo mode — data is stored in this browser. Set Supabase env vars to persist to a real account."}
-        </p>
-      )}
+        {isDemoBackend && (
+          <p
+            className={`shrink-0 border-b border-line bg-accent-tint px-4 py-1.5 text-center text-[13px] text-accent-strong sm:px-6 ${
+              isPhone ? "truncate" : ""
+            }`}
+          >
+            {isPhone
+              ? "Demo mode — data stays in this browser."
+              : "Demo mode — data is stored in this browser. Set Supabase env vars to persist to a real account."}
+          </p>
+        )}
 
-      {!online && (
-        <p
-          role="status"
-          className="shrink-0 border-b border-line bg-sunken px-4 py-1.5 text-center text-[13px] text-ink-soft sm:px-6"
-        >
-          {"Offline — changes save on this phone and sync when you're back online."}
-        </p>
-      )}
+        {!online && (
+          <p
+            role="status"
+            className="shrink-0 border-b border-line bg-sunken px-4 py-1.5 text-center text-[13px] text-ink-soft sm:px-6"
+          >
+            {"Offline — changes save on this phone and sync when you're back online."}
+          </p>
+        )}
 
-      <main className="flex-1 overflow-hidden" style={clearOfTabBar}>
-        {data.loading ? (
-          <GridSkeleton />
-        ) : noHabits ? (
-          <div className="h-full overflow-auto quiet-scroll">
-            <EmptyState
-              onAddHabit={() => setManagerOpen(true)}
-              onSeeded={() => void data.reload()}
-            />
-          </div>
-        ) : view === "today" ? (
-          <div className="h-full overflow-auto quiet-scroll">
-            <TodayView
-              habits={data.habits}
-              dateISO={dayISO}
-              entryMap={data.entryMap}
-              subtasksByHabit={data.subtasksByHabit}
-              onQuick={handleQuick}
-              onOpen={openCell}
-              onStepDay={stepDay}
-            />
-          </div>
-        ) : isPhoneGrid ? (
-          <PhoneGrid
-            ref={gridApi}
-            habits={data.habits}
-            days={days}
-            entryMap={data.entryMap}
-            subtasksByHabit={data.subtasksByHabit}
-            onOpenCell={openCell}
-            onQuick={handleQuick}
-            onVisibleDateChange={setAnchor}
-            onNeedMore={growRange}
-          />
-        ) : view === "grid" ? (
-          <CalendarGrid
-            ref={gridApi}
-            habits={data.habits}
-            days={days}
-            entryMap={data.entryMap}
-            subtasksByHabit={data.subtasksByHabit}
-            mode={gridMode}
-            onOpenCell={openCell}
-            onQuick={handleQuick}
-            onVisibleDateChange={setAnchor}
-            onNeedMore={growRange}
-          />
-        ) : (
-          <div className="h-full overflow-auto quiet-scroll">
-            {view === "journal" ? (
-              <JournalView
-                habits={data.habits}
-                entries={data.entryList}
-                subtasksByHabit={data.subtasksByHabit}
-                onOpenEntry={openCell}
+        <main className="flex-1 overflow-hidden" style={clearOfTabBar}>
+          {data.loading ? (
+            <GridSkeleton />
+          ) : noHabits ? (
+            <div className="h-full overflow-auto quiet-scroll">
+              <EmptyState
+                onAddHabit={() => setManagerOpen(true)}
+                onSeeded={() => void data.reload()}
               />
-            ) : view === "weekly" ? (
-              <WeeklyView
+            </div>
+          ) : view === "today" ? (
+            <div className="h-full overflow-auto quiet-scroll">
+              <TodayView
                 habits={data.habits}
-                weekStartISO={weekStartISO}
+                dateISO={dayISO}
                 entryMap={data.entryMap}
                 subtasksByHabit={data.subtasksByHabit}
-                onOpenCell={openCell}
+                onQuick={handleQuick}
+                onOpen={openCell}
+                onStepDay={stepDay}
               />
-            ) : view === "lifts" ? (
-              <LiftsView
-                habits={data.habits}
-                subtasksByHabit={data.subtasksByHabit}
-                entries={data.entryList}
-                exercises={data.exercises}
-                onRename={data.renameExercise}
-              />
-            ) : (
-              <ConsistencyView
-                habits={data.habits}
-                monthDaysISO={monthDaysISO}
-                entries={data.entryList}
-                subtasksByHabit={data.subtasksByHabit}
-                year={anchorYear}
-                month={anchorMonth}
-              />
-            )}
-          </div>
+            </div>
+          ) : isPhoneGrid ? (
+            <PhoneGrid
+              ref={gridApi}
+              habits={data.habits}
+              days={days}
+              entryMap={data.entryMap}
+              subtasksByHabit={data.subtasksByHabit}
+              onOpenCell={openCell}
+              onQuick={handleQuick}
+              onVisibleDateChange={setAnchor}
+              onNeedMore={growRange}
+            />
+          ) : view === "grid" ? (
+            <CalendarGrid
+              ref={gridApi}
+              habits={data.habits}
+              days={days}
+              entryMap={data.entryMap}
+              subtasksByHabit={data.subtasksByHabit}
+              mode={gridMode}
+              onOpenCell={openCell}
+              onQuick={handleQuick}
+              onVisibleDateChange={setAnchor}
+              onNeedMore={growRange}
+            />
+          ) : (
+            <div className="h-full overflow-auto quiet-scroll">
+              {view === "journal" ? (
+                <JournalView
+                  habits={data.habits}
+                  entries={data.entryList}
+                  subtasksByHabit={data.subtasksByHabit}
+                  onOpenEntry={openCell}
+                />
+              ) : view === "weekly" ? (
+                <WeeklyView
+                  habits={data.habits}
+                  weekStartISO={weekStartISO}
+                  entryMap={data.entryMap}
+                  subtasksByHabit={data.subtasksByHabit}
+                  onOpenCell={openCell}
+                />
+              ) : view === "lifts" ? (
+                <LiftsView
+                  habits={data.habits}
+                  subtasksByHabit={data.subtasksByHabit}
+                  entries={data.entryList}
+                  exercises={data.exercises}
+                  onRename={data.renameExercise}
+                />
+              ) : (
+                <ConsistencyView
+                  habits={data.habits}
+                  monthDaysISO={monthDaysISO}
+                  entries={data.entryList}
+                  subtasksByHabit={data.subtasksByHabit}
+                  year={anchorYear}
+                  month={anchorMonth}
+                />
+              )}
+            </div>
+          )}
+        </main>
+
+        <RestTimerPill />
+
+        {target && (
+          <EntryDialog
+            key={`${target.habit.id}|${target.date}`}
+            target={target}
+            entry={data.getEntry(target.habit.id, target.date)}
+            subtasks={data.subtasksByHabit[target.habit.id] ?? []}
+            history={data.entryList}
+            exercises={data.exercises}
+            onCreateExercise={data.addExercise}
+            onClose={closeEntry}
+            onSave={data.saveEntry}
+            onDelete={data.removeEntry}
+          />
         )}
-      </main>
 
-      <RestTimerPill />
+        {picking && (
+          <ItemPicker habit={picking.habit} date={picking.date} onPick={pickItem} onClose={closePicker} />
+        )}
 
-      {target && (
-        <EntryDialog
-          key={`${target.habit.id}|${target.date}`}
-          target={target}
-          entry={data.getEntry(target.habit.id, target.date)}
-          subtasks={data.subtasksByHabit[target.habit.id] ?? []}
-          history={data.entryList}
-          exercises={data.exercises}
-          onCreateExercise={data.addExercise}
-          onClose={() => setTarget(null)}
-          onSave={data.saveEntry}
-          onDelete={data.removeEntry}
+        <HabitManager
+          open={managerOpen}
+          habits={data.habits}
+          subtasksByHabit={data.subtasksByHabit}
+          onClose={closeManager}
+          onAdd={data.addHabit}
+          onRename={data.renameHabit}
+          onRecolor={data.recolorHabit}
+          onUpdateSettings={data.updateHabitSettings}
+          onSetHabitImage={data.setHabitImage}
+          onArchive={(id) => void handleArchive(id)}
+          onRestore={(id) => void restoreHabit(id)}
+          onDelete={data.deleteHabit}
+          onMove={data.moveHabit}
+          onAddSubtask={data.addSubtask}
+          onRenameSubtask={data.renameSubtask}
+          onSetSubtaskImage={data.setSubtaskImage}
+          onDeleteSubtask={data.deleteSubtask}
         />
-      )}
 
-      <HabitManager
-        open={managerOpen}
-        habits={data.habits}
-        subtasksByHabit={data.subtasksByHabit}
-        onClose={() => setManagerOpen(false)}
-        onAdd={data.addHabit}
-        onRename={data.renameHabit}
-        onRecolor={data.recolorHabit}
-        onUpdateSettings={data.updateHabitSettings}
-        onSetHabitImage={data.setHabitImage}
-        onArchive={(id) => void handleArchive(id)}
-        onRestore={(id) => void restoreHabit(id)}
-        onDelete={data.deleteHabit}
-        onMove={data.moveHabit}
-        onAddSubtask={data.addSubtask}
-        onRenameSubtask={data.renameSubtask}
-        onSetSubtaskImage={data.setSubtaskImage}
-        onDeleteSubtask={data.deleteSubtask}
-      />
+        <SyncSheet open={syncOpen} onClose={closeSyncSheet} habits={data.habits} onSignIn={onSignedOut} />
+        <SignOutDialog
+          open={signOutAsk}
+          count={unsynced}
+          busy={syncingFirst}
+          // Closing it while "Sync first" runs lets the sync go on, and no sign-out follows.
+          onClose={closeSignOutAsk}
+          onSyncFirst={() => void syncFirst()}
+          onSignOutAnyway={() => {
+            closeSignOutAsk();
+            void signOut();
+          }}
+        />
 
-      <SyncSheet open={syncOpen} onClose={closeSyncSheet} habits={data.habits} onSignIn={onSignedOut} />
-      <SignOutDialog
-        open={signOutAsk}
-        count={unsynced}
-        busy={syncingFirst}
-        // Closing it while "Sync first" runs lets the sync go on, and no sign-out follows.
-        onClose={closeSignOutAsk}
-        onSyncFirst={() => void syncFirst()}
-        onSignOutAnyway={() => {
-          closeSignOutAsk();
-          void signOut();
-        }}
-      />
-
-      {isPhone && (
-        <>
-          <BottomTabBar
-            view={view}
-            hasWorkouts={hasWorkouts}
-            onChange={setView}
-            onMore={() => setMoreOpen(true)}
-          />
-          <MoreSheet
-            open={moreOpen}
-            onClose={closeMore}
-            view={view}
-            onViewChange={setView}
-            hasWorkouts={hasWorkouts}
-            onManageHabits={() => {
-              setMoreOpen(false);
-              setManagerOpen(true);
-            }}
-            email={user.email}
-            onSignOut={() => {
-              // Both sheets sit at the same layer, and the dialog would open under this one.
-              setMoreOpen(false);
-              void handleSignOut();
-            }}
-          />
-        </>
-      )}
-    </div>
+        {isPhone && (
+          <>
+            <BottomTabBar
+              view={view}
+              hasWorkouts={hasWorkouts}
+              onChange={setView}
+              onMore={() => setMoreOpen(true)}
+            />
+            <MoreSheet
+              open={moreOpen}
+              onClose={closeMore}
+              view={view}
+              onViewChange={setView}
+              hasWorkouts={hasWorkouts}
+              onManageHabits={() => {
+                setMoreOpen(false);
+                setManagerOpen(true);
+              }}
+              email={user.email}
+              onSignOut={() => {
+                // Both sheets sit at the same layer, and the dialog would open under this one.
+                setMoreOpen(false);
+                void handleSignOut();
+              }}
+            />
+          </>
+        )}
+      </div>
+    </ItemsProvider>
   );
 }

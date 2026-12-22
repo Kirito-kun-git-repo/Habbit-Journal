@@ -17,12 +17,17 @@ function put(change: Partial<EntryDraft>): StoredOp & EntryPutOp {
     subtask_photos: {},
     amount: null,
     workout: [],
+    items: [],
     ...change,
   };
   return { ...base, type: "entry.put", key: entryKey("habit-gym", "2026-12-18"), draft, editedAt: "x", baseStamp: null };
 }
 
 describe("describeOp", () => {
+  it("names a new list item", () => {
+    expect(describeOp({ ...base, type: "item.create", id: "i", habitId: "habit-gym", name: "Dune" }, name)).toBe("New list item · Dune");
+  });
+
   it("names the habit, the day and what changed", () => {
     expect(describeOp(put({ completed: true }), name)).toBe("Gym · Dec 18 — tick");
     expect(describeOp(put({ amount: 4 }), name)).toBe("Gym · Dec 18 — 4");

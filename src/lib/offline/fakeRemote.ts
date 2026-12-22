@@ -1,5 +1,5 @@
 import { exerciseKey, normalizeEntry } from "@/lib/data/normalize";
-import { StoreError, type EntryDraft, type Exercise, type Habit, type HabitEntry, type RemoteStore, type SessionUser, type Subtask } from "@/lib/data/types";
+import { StoreError, type EntryDraft, type Exercise, type Habit, type HabitEntry, type HabitItem, type RemoteStore, type SessionUser, type Subtask } from "@/lib/data/types";
 import { entryKey } from "./ops";
 
 /**
@@ -17,6 +17,7 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
   const habits: Habit[] = [];
   const subtasks: Subtask[] = [];
   const exercises: Exercise[] = [];
+  const items: HabitItem[] = [];
   const entries = new Map<string, HabitEntry>();
   const photos = new Map<string, Blob>();
   const failures = new Map<string, unknown>();
@@ -95,6 +96,7 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
         tracking: "check",
         target: null,
         unit: null,
+        has_list: false,
         created_at: at,
         updated_at: at,
       };
@@ -190,6 +192,38 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
     async renameExercise() {
       call("renameExercise");
     },
+    async listItems() {
+      call("listItems");
+      return [...items];
+    },
+    async createItem(habitId, name, id?: string, asUser?: string) {
+      call("createItem");
+      checkUser(asUser);
+      const clean = name.trim();
+      const twin =
+        items.find((i) => i.id === id) ??
+        items.find((i) => i.habit_id === habitId && exerciseKey(i.name) === exerciseKey(clean));
+      if (twin) return twin;
+      const at = tick();
+      const item: HabitItem = { id: id ?? `item-${items.length + 1}`, habit_id: habitId, user_id: FAKE_USER.id, name: clean, finished_on: null, created_at: at, updated_at: at };
+      items.push(item);
+      return item;
+    },
+    async renameItem(id, name) {
+      call("renameItem");
+      const index = items.findIndex((i) => i.id === id);
+      if (index >= 0) items[index] = { ...items[index], name };
+    },
+    async setItemFinished(id, finishedOn) {
+      call("setItemFinished");
+      const index = items.findIndex((i) => i.id === id);
+      if (index >= 0) items[index] = { ...items[index], finished_on: finishedOn };
+    },
+    async deleteItem(id) {
+      call("deleteItem");
+      const index = items.findIndex((i) => i.id === id);
+      if (index >= 0) items.splice(index, 1);
+    },
     async uploadPhoto(file, habitId, date) {
       call("uploadPhoto");
       const path = `${FAKE_USER.id}/${habitId}/${date}-direct.jpg`;
@@ -221,6 +255,7 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
     habits,
     subtasks,
     exercises,
+    items,
     entries,
     photos,
     calls,

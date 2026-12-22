@@ -31,6 +31,8 @@ type Props = {
   isWeekend: boolean;
   /** A weekday habit on a day it isn't scheduled for. */
   offDay: boolean;
+  /** The books or topics of the day in one string, for a screen reader. A string, so the memo on this cell holds. */
+  itemNames?: string;
   /** Set only on the Sunday cell of a weekly habit for a week that has started. */
   weekResult: DayProgress | null;
   onOpen: (habitId: string, date: ISODate) => void;
@@ -41,10 +43,17 @@ type Props = {
 };
 
 /** What a screen reader hears about the day, in the habit's own terms. */
-function describe(habit: Habit, cell: CellState, entry: HabitEntry | undefined, subtasks: Subtask[]): string {
+function describe(
+  habit: Habit,
+  cell: CellState,
+  entry: HabitEntry | undefined,
+  subtasks: Subtask[],
+  itemNames?: string,
+): string {
   const amount = entry?.amount ?? 0;
   if (habit.tracking === "amount" && amount > 0) {
-    const logged = [formatAmount(amount), habit.unit].filter(Boolean).join(" ");
+    const count = [formatAmount(amount), habit.unit].filter(Boolean).join(" ");
+    const logged = itemNames ? `${count} (${itemNames})` : count;
     return cell.complete && !isWeekly(habit) ? `${logged}, completed` : `${logged} logged`;
   }
   if (isWeekly(habit) && subtasks.length > 0 && cell.label) {
@@ -69,6 +78,7 @@ function HabitCellBase({
   isFuture,
   isWeekend,
   offDay,
+  itemNames,
   weekResult,
   onOpen,
   onActivate,
@@ -218,7 +228,7 @@ function HabitCellBase({
         onContextMenu={(event) => {
           if (press.current.touch) event.preventDefault();
         }}
-        aria-label={`${habit.name}, ${formatLongDate(date)}. ${describe(habit, cell, entry, subtasks)}${
+        aria-label={`${habit.name}, ${formatLongDate(date)}. ${describe(habit, cell, entry, subtasks, itemNames)}${
           extras ? `, ${extras}` : ""
         }.`}
         aria-pressed={cell.complete}

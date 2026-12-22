@@ -2,10 +2,12 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { QuickAmount, QuickChip, amountUnit } from "@/components/entries/QuickControls";
+import { QuickItems } from "@/components/items/QuickItems";
 import { ChevronRightIcon } from "@/components/ui/icons";
 import type { Habit, HabitEntry, Subtask } from "@/lib/data";
 import { habitColor } from "@/lib/colors";
 import { formatShortDate, type ISODate } from "@/lib/dates";
+import { usesList } from "@/lib/items";
 import type { QuickChange } from "@/lib/quick";
 
 const GAP = 6;
@@ -56,6 +58,15 @@ export function QuickPopover({
     setPos({ top, left });
   }, [anchor]);
 
+  // A list adds a row per book or topic logged. Move up only if the panel
+  // would leave the screen, so it stays still under the pointer otherwise.
+  const rows = entry?.items.length ?? 0;
+  useLayoutEffect(() => {
+    const height = panel.current?.getBoundingClientRect().height ?? 0;
+    const lowest = Math.max(MARGIN, window.innerHeight - MARGIN - height);
+    setPos((current) => (current && current.top > lowest ? { ...current, top: lowest } : current));
+  }, [rows]);
+
   // The panel is hidden until it is placed, and a browser will not focus
   // anything inside a hidden subtree. Wait for the second render.
   useEffect(() => {
@@ -89,7 +100,7 @@ export function QuickPopover({
       ref={panel}
       role="dialog"
       aria-label={`${habit.name}, ${formatShortDate(date)}`}
-      className="anim-rise fixed z-[45] w-[252px] max-w-[calc(100vw-16px)] rounded-md border border-line-strong bg-surface p-3 shadow-[0_6px_24px_rgba(38,35,31,0.14)]"
+      className="quiet-scroll anim-rise fixed z-[45] max-h-[calc(100dvh-16px)] w-[252px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-md border border-line-strong bg-surface p-3 shadow-[0_6px_24px_rgba(38,35,31,0.14)]"
       style={
         pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }
       }
@@ -99,7 +110,9 @@ export function QuickPopover({
         <p className="shrink-0 text-[12.5px] text-muted">{formatShortDate(date)}</p>
       </div>
 
-      {habit.tracking === "amount" ? (
+      {usesList(habit) ? (
+        <QuickItems habit={habit} date={date} entry={entry} onQuick={onQuick} compact onBeforeChoose={onClose} />
+      ) : habit.tracking === "amount" ? (
         <QuickAmount
           habit={habit}
           date={date}
