@@ -235,6 +235,14 @@ export const supabaseStore: RemoteStore = {
     if (error) fail("Could not delete the subtask", error, status);
   },
 
+  async setHabitArchived(id, archivedOn) {
+    const { error, status } = await supabaseClient()
+      .from("habits")
+      .update({ archived_on: archivedOn })
+      .eq("id", id);
+    if (error) fail(archivedOn ? "Could not archive the habit" : "Could not restore the habit", error, status);
+  },
+
   async deleteHabit(id) {
     const { error, status } = await supabaseClient().from("habits").delete().eq("id", id);
     if (error) fail("Could not delete the habit", error, status);

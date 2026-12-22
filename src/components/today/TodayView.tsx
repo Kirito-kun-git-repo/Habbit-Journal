@@ -16,6 +16,7 @@ import {
   firstDayTicked,
   formatAmount,
   habitSubtitle,
+  isActiveOn,
   isDue,
   isOffDay,
   isWeekly,
@@ -71,6 +72,7 @@ export function TodayView({
   const { due, weekly, off } = useMemo(() => {
     const groups = { due: [] as Habit[], weekly: [] as Habit[], off: [] as Habit[] };
     for (const habit of habits) {
+      if (!isActiveOn(habit, dateISO)) continue;
       if (isWeekly(habit)) groups.weekly.push(habit);
       else if (isDue(habit, dateISO)) groups.due.push(habit);
       else if (isOffDay(habit, dateISO)) groups.off.push(habit);
@@ -297,7 +299,7 @@ function WeekCard({
     onOpen(habit.id, dateISO, focus);
   };
   const start = weekStart(dateISO);
-  const lookup = (date: ISODate) => entries?.[date];
+  const lookup = (date: ISODate) => (isActiveOn(habit, date) ? entries?.[date] : undefined);
   const week = weekProgress(habit, start, lookup, subtasks);
   const entry = entries?.[dateISO];
   const amount = habit.tracking === "amount";

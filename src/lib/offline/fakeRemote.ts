@@ -89,6 +89,7 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
         image_path: imagePath,
         position: habits.length,
         is_active: true,
+        archived_on: null,
         schedule: "daily",
         weekdays: [],
         tracking: "check",
@@ -113,6 +114,11 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
     },
     async setHabitImage() {
       call("setHabitImage");
+    },
+    async setHabitArchived(id, archivedOn) {
+      call("setHabitArchived");
+      const index = habits.findIndex((h) => h.id === id);
+      if (index >= 0) habits[index] = { ...habits[index], archived_on: archivedOn };
     },
     async deleteHabit(id) {
       call("deleteHabit");

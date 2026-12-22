@@ -119,9 +119,9 @@ export function JournalView({
             className="h-11 w-full rounded-sm border border-line-strong bg-surface px-2 text-[16px] text-ink transition-colors duration-150 hover:bg-sunken md:h-8 md:w-auto md:text-[14px]"
           >
             <option value="all">All habits</option>
-            {habits.map((habit) => (
+            {[...habits.filter((h) => !h.archived_on), ...habits.filter((h) => h.archived_on)].map((habit) => (
               <option key={habit.id} value={habit.id}>
-                {habit.name}
+                {habit.archived_on ? `${habit.name} (archived)` : habit.name}
               </option>
             ))}
           </select>

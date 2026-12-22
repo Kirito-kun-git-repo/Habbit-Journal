@@ -332,3 +332,19 @@ function HabitCellBase({
 }
 
 export const HabitCell = memo(HabitCellBase);
+
+/** A day from the archive date on. Not a button: nothing can be logged there. */
+export function BlankCell({ habit, date, isToday }: { habit: Habit; date: ISODate; isToday: boolean }) {
+  return (
+    <div
+      role="gridcell"
+      aria-label={`${habit.name}, ${formatLongDate(date)}. Archived.`}
+      className={`border-b border-r border-line ${
+        // Today's band runs unbroken from the header into the chart.
+        isToday
+          ? "bg-accent-tint shadow-[inset_1px_0_0_var(--color-accent),inset_-1px_0_0_var(--color-accent)]"
+          : "bg-page"
+      }`}
+    />
+  );
+}

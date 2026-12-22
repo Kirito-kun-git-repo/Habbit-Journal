@@ -17,6 +17,7 @@ function habit(overrides: Partial<Habit> = {}): Habit {
     name: "Read",
     position: 0,
     is_active: true,
+    archived_on: null,
     color: "#3B82F6",
     image_path: null,
     ...DEFAULT_SETTINGS,

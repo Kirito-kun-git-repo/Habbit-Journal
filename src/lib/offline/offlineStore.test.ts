@@ -163,6 +163,21 @@ describe("photos", () => {
 });
 
 describe("setup", () => {
+  it("archives on the server, then in the phone's copy", async () => {
+    const habit = await store.createHabit("Swim", "#0ea5e9");
+    await store.setHabitArchived(habit.id, "2026-12-22");
+    expect(fake.habits[0].archived_on).toBe("2026-12-22");
+    expect((await db.getSnapshot(USER))?.habits[0].archived_on).toBe("2026-12-22");
+    await store.setHabitArchived(habit.id, null);
+    expect((await db.getSnapshot(USER))?.habits[0].archived_on).toBeNull();
+  });
+
+  it("refuses to archive without a connection", async () => {
+    online = false;
+    await expect(store.setHabitArchived("habit-1", "2026-12-22")).rejects.toThrow("Needs a connection");
+    expect(fake.calls).not.toContain("setHabitArchived");
+  });
+
   it("needs a connection and sends nothing without one", async () => {
     online = false;
     await expect(store.renameHabit("habit-1", "Pool")).rejects.toThrow("Needs a connection");

@@ -215,6 +215,16 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     [dismiss, notify, quickSave, restoreEntry, subtasksByHabit],
   );
 
+  const { archiveHabit, restoreHabit } = data;
+  const handleArchive = useCallback(
+    async (id: string) => {
+      const name = data.habits.find((h) => h.id === id)?.name;
+      if (!name || !(await archiveHabit(id))) return;
+      notify(`Archived ${name}`, "info", { label: "Undo", onClick: () => void restoreHabit(id) });
+    },
+    [archiveHabit, data.habits, notify, restoreHabit],
+  );
+
   const isDayView = view === "today";
   const isWeekly = view === "weekly";
   // The phone's Grid names the seven days on screen, and its arrows move seven days.
@@ -502,6 +512,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         onRecolor={data.recolorHabit}
         onUpdateSettings={data.updateHabitSettings}
         onSetHabitImage={data.setHabitImage}
+        onArchive={(id) => void handleArchive(id)}
+        onRestore={(id) => void restoreHabit(id)}
         onDelete={data.deleteHabit}
         onMove={data.moveHabit}
         onAddSubtask={data.addSubtask}

@@ -31,7 +31,9 @@ function toNumber(value: unknown): number | null {
  * old localStorage rows, or a database read before migration 0006 ran. They
  * come out as daily tick habits, which is exactly how they behaved.
  */
-export function normalizeHabit(row: Omit<Habit, keyof HabitSettings> & Partial<HabitSettings>): Habit {
+export function normalizeHabit(
+  row: Omit<Habit, keyof HabitSettings | "archived_on"> & Partial<HabitSettings> & { archived_on?: unknown },
+): Habit {
   const schedule = SCHEDULES.includes(row.schedule as Schedule)
     ? (row.schedule as Schedule)
     : DEFAULT_SETTINGS.schedule;
@@ -53,6 +55,11 @@ export function normalizeHabit(row: Omit<Habit, keyof HabitSettings> & Partial<H
     tracking,
     target: target !== null && target > 0 ? target : null,
     unit,
+    // Missing before migration 0007, and in rows saved before archives existed.
+    archived_on:
+      typeof row.archived_on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.archived_on)
+        ? row.archived_on
+        : null,
   };
 }
 

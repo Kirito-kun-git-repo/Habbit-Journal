@@ -58,6 +58,14 @@ export function TrashIcon({ className = "", style }: IconProps) {
   );
 }
 
+export function ArchiveIcon({ className = "", style }: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">
+      <path d="M3.25 4h13.5v3.25H3.25zM4.5 7.25V15a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V7.25M8 10.25h4" {...stroke} />
+    </svg>
+  );
+}
+
 export function ArrowUpIcon({ className = "", style }: IconProps) {
   return (
     <svg viewBox="0 0 20 20" className={className} style={style} aria-hidden="true">

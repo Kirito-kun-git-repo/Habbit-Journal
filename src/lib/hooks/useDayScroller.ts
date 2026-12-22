@@ -37,6 +37,7 @@ export function useDayScroller({
   snaps = false,
   onVisibleDateChange,
   onNeedMore,
+  onRest,
 }: {
   apiRef: Ref<GridApi>;
   days: ISODate[];
@@ -47,6 +48,8 @@ export function useDayScroller({
   /** Leftmost visible day, so the header can name what you're looking at. */
   onVisibleDateChange: (date: ISODate) => void;
   onNeedMore: (edge: "start" | "end") => void;
+  /** The leftmost day each time a snapping strip comes to rest. Never called without `snaps`. */
+  onRest?: (date: ISODate) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -102,8 +105,8 @@ export function useDayScroller({
   }, [days, columnWidth, snaps, scrollToDate]);
 
   // Report the leftmost day, and ask for more when an edge comes near.
-  const reportRef = useRef({ onVisibleDateChange, onNeedMore });
-  reportRef.current = { onVisibleDateChange, onNeedMore };
+  const reportRef = useRef({ onVisibleDateChange, onNeedMore, onRest });
+  reportRef.current = { onVisibleDateChange, onNeedMore, onRest };
 
   useEffect(() => {
     const el = scroller.current;
@@ -120,12 +123,16 @@ export function useDayScroller({
     // sends no scroll events either. Later days add nothing on the left, so they
     // load at any time.
     const restWaits = snaps && !("onscrollend" in window);
-    const askAtRest = () => {
-      if (!fingerDown && nearEdge(el, REST_EDGE_PX) === "start") reportRef.current.onNeedMore("start");
+    const atRest = () => {
+      if (fingerDown) return;
+      const days = daysRef.current;
+      const date = days[visibleDayIndex(el.scrollLeft, columnWidth(), days.length)];
+      if (date) reportRef.current.onRest?.(date);
+      if (nearEdge(el, REST_EDGE_PX) === "start") reportRef.current.onNeedMore("start");
     };
     const waitForRest = () => {
       window.clearTimeout(rest);
-      if (!fingerDown) rest = window.setTimeout(askAtRest, REST_MS);
+      if (!fingerDown) rest = window.setTimeout(atRest, REST_MS);
     };
     const onTouchStart = () => {
       fingerDown = true;
@@ -157,14 +164,14 @@ export function useDayScroller({
       el.addEventListener("touchend", onTouchEnd, { passive: true });
       el.addEventListener("touchcancel", onTouchEnd, { passive: true });
     } else if (snaps) {
-      el.addEventListener("scrollend", askAtRest);
+      el.addEventListener("scrollend", atRest);
     }
     return () => {
       el.removeEventListener("scroll", onScroll);
       el.removeEventListener("touchstart", onTouchStart);
       el.removeEventListener("touchend", onTouchEnd);
       el.removeEventListener("touchcancel", onTouchEnd);
-      el.removeEventListener("scrollend", askAtRest);
+      el.removeEventListener("scrollend", atRest);
       if (frame) cancelAnimationFrame(frame);
       window.clearTimeout(rest);
     };

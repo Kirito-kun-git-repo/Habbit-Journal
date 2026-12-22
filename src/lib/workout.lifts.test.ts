@@ -18,6 +18,7 @@ const gym: Habit = {
   name: "Gym",
   position: 0,
   is_active: true,
+  archived_on: null,
   color: "#F43F5E",
   image_path: null,
   schedule: "weekly",

@@ -26,18 +26,37 @@ export function isWeekly(habit: Habit): boolean {
 }
 
 /**
- * Whether this day is scored for the habit. A weekly habit is never due on one
- * particular day — its week is what gets scored.
+ * Whether the habit exists on this day. `archived_on` is its first inactive
+ * day. A copy saved on the phone before archives existed has no such field, so
+ * this tests for a value, not for null.
  */
-export function isDue(habit: Habit, date: ISODate): boolean {
+export function isActiveOn(habit: Habit, date: ISODate): boolean {
+  return !habit.archived_on || date < habit.archived_on;
+}
+
+/** The archive date to store: a day that already has a log stays, so the log does not vanish. */
+export function archiveDate(todayISO: ISODate, loggedToday: boolean): ISODate {
+  return loggedToday ? addDays(todayISO, 1) : todayISO;
+}
+
+/** Whether the schedule names this day, archived or not. */
+function isScheduled(habit: Habit, date: ISODate): boolean {
   if (habit.schedule === "daily") return true;
   if (habit.schedule === "weekdays") return habit.weekdays.includes(weekdayIndex(date));
   return false;
 }
 
+/**
+ * Whether this day is scored for the habit. A weekly habit is never due on one
+ * particular day — its week is what gets scored.
+ */
+export function isDue(habit: Habit, date: ISODate): boolean {
+  return isActiveOn(habit, date) && isScheduled(habit, date);
+}
+
 /** A weekday habit on a day it isn't scheduled for. It can still be logged. */
 export function isOffDay(habit: Habit, date: ISODate): boolean {
-  return habit.schedule === "weekdays" && !habit.weekdays.includes(weekdayIndex(date));
+  return habit.schedule === "weekdays" && isActiveOn(habit, date) && !isScheduled(habit, date);
 }
 
 /** Ticked subtasks that still exist, in subtask order. */
@@ -76,7 +95,8 @@ export function weekProgress(
   lookup: EntryLookup,
   subtasks: Subtask[],
 ): DayProgress {
-  const days = weekDays(weekStartISO);
+  // An entry can sit past the archive date, synced late from another phone. It scores nothing.
+  const days = weekDays(weekStartISO).filter((date) => isActiveOn(habit, date));
   let done: number;
   let total: number;
 
@@ -128,7 +148,7 @@ export function gridWeeks(
     const byDate: Record<ISODate, DayProgress> = {};
     for (const date of days) {
       const monday = weekStart(date);
-      if (weekdayIndex(date) === 6 && monday <= todayISO) {
+      if (weekdayIndex(date) === 6 && monday <= todayISO && isActiveOn(habit, date)) {
         byDate[date] = weekProgress(habit, monday, lookup, subtasks);
       }
     }
@@ -259,6 +279,11 @@ export function dayTotal(
   return { fraction: sum / due.length, done, due: due.length, segments };
 }
 
+/** The fraction of each day up to today that had something due, in the order of `days`. */
+export function dueFractions(days: ISODate[], totals: Record<ISODate, DayTotal>, todayISO: ISODate): number[] {
+  return days.filter((date) => date <= todayISO && (totals[date]?.due ?? 0) > 0).map((date) => totals[date].fraction);
+}
+
 /**
  * A habit's month as a 0–100 integer.
  *
@@ -266,6 +291,8 @@ export function dayTotal(
  * so far. Weekly habits average their week fractions over the weeks that touch
  * the month, so a week across two months counts in both. The current week only
  * counts once it is complete: on a Tuesday it can't be a bad week yet.
+ * A week cut short by an archive follows the same rule. Null means an archived
+ * habit has nothing to score this month, which is not the same as 0%.
  */
 export function monthPercent(
   habit: Habit,
@@ -273,27 +300,33 @@ export function monthPercent(
   lookup: EntryLookup,
   subtasks: Subtask[],
   todayISO: ISODate,
-): number {
+): number | null {
   let fractions: number[];
   if (isWeekly(habit)) {
-    const weeks = [...new Set(monthDaysISO.map(weekStart))].filter((week) => week <= todayISO);
+    const weeks = [...new Set(monthDaysISO.map(weekStart))].filter(
+      (week) => week <= todayISO && isActiveOn(habit, week),
+    );
     fractions = weeks
       .map((week) => ({ week, progress: weekProgress(habit, week, lookup, subtasks) }))
-      .filter(({ week, progress }) => addDays(week, 6) < todayISO || progress.complete)
+      .filter(({ week, progress }) => {
+        const sunday = addDays(week, 6);
+        return progress.complete || (sunday < todayISO && isActiveOn(habit, sunday));
+      })
       .map(({ progress }) => progress.fraction);
   } else {
     fractions = monthDaysISO
       .filter((date) => date <= todayISO && isDue(habit, date))
       .map((date) => dayProgressFor(habit, lookup(date), subtasks).fraction);
   }
-  if (fractions.length === 0) return 0;
+  if (fractions.length === 0) return habit.archived_on ? null : 0;
   return Math.round((fractions.reduce((sum, f) => sum + f, 0) / fractions.length) * 100);
 }
 
 /** The nearest scheduled day before (-1) or after (1) `date`. Needs at least one weekday. */
 function stepScheduled(habit: Habit, date: ISODate, direction: -1 | 1): ISODate {
   let cursor = addDays(date, direction);
-  while (!isDue(habit, cursor)) cursor = addDays(cursor, direction);
+  // The schedule alone: past an archive date no day is due, and this would never end.
+  while (!isScheduled(habit, cursor)) cursor = addDays(cursor, direction);
   return cursor;
 }
 
@@ -303,7 +336,7 @@ function stepScheduled(habit: Habit, date: ISODate, direction: -1 | 1): ISODate 
  * (weekly). The present never breaks a run: an unfinished scheduled today is
  * skipped, and so is an unfinished current week.
  */
-export function streaks(
+function runs(
   habit: Habit,
   lookup: EntryLookup,
   entryDates: ISODate[],
@@ -345,6 +378,18 @@ export function streaks(
   }
   const best = longestRun([...complete].sort(), (date) => stepScheduled(habit, date, 1));
   return { current, best, unit: "day" };
+}
+
+/** A habit's runs. An archived habit has ended, so it keeps its best run and has no current one. */
+export function streaks(
+  habit: Habit,
+  lookup: EntryLookup,
+  entryDates: ISODate[],
+  subtasks: Subtask[],
+  todayISO: ISODate,
+): { current: number | null; best: number; unit: "day" | "week" } {
+  const result = runs(habit, lookup, entryDates, subtasks, todayISO);
+  return habit.archived_on ? { ...result, current: null } : result;
 }
 
 // --- the settings form ------------------------------------------------------------
