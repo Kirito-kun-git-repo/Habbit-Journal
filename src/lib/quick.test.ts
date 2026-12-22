@@ -124,6 +124,11 @@ describe("draftFromEntry", () => {
     expect(draft).not.toHaveProperty("user_id");
   });
 
+  it("keeps what the day picked from a list", () => {
+    const items = [{ item_id: "i-book", count: 2 }];
+    expect(draftFromEntry(entry({ amount: 2, items })).items).toEqual(items);
+  });
+
   it("copies the arrays, so editing the draft never touches the stored entry", () => {
     const saved = entry({ habit_id: "h-gym", completed_subtasks: ["s-chest"] });
     const draft = draftFromEntry(saved);

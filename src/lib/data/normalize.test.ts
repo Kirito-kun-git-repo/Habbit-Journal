@@ -213,4 +213,8 @@ describe("lists", () => {
     expect(normalizeItems(undefined)).toEqual([]);
     expect(normalizeItems({ item_id: "a", count: 1 })).toEqual([]);
   });
+
+  it("drops an item whose total rounds to 0", () => {
+    expect(normalizeItems([{ item_id: "a", count: 0.004 }])).toEqual([]);
+  });
 });

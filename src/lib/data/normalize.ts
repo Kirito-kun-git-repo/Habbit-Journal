@@ -111,7 +111,8 @@ export function normalizeItems(raw: unknown): EntryItem[] {
     if (typeof item_id !== "string" || !item_id || n === null || n <= 0) continue;
     counts.set(item_id, Math.round(((counts.get(item_id) ?? 0) + n) * 100) / 100);
   }
-  return [...counts].map(([item_id, count]) => ({ item_id, count }));
+  // A count below 0.005 rounds to nothing.
+  return [...counts].filter(([, count]) => count > 0).map(([item_id, count]) => ({ item_id, count }));
 }
 
 /** An entry row as either store might hand it over, old shapes included. */

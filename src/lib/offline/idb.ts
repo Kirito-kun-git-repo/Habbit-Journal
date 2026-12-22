@@ -45,6 +45,16 @@ export function emptySnapshot(userId: string): Snapshot {
   };
 }
 
+/** Fills what a snapshot saved by an older build may lack, down to the fields inside its rows. */
+function filled(userId: string, saved: Snapshot): Snapshot {
+  const next = { ...emptySnapshot(userId), ...saved };
+  return {
+    ...next,
+    habits: next.habits.map((h) => ({ ...h, has_list: h.has_list ?? false })),
+    entries: next.entries.map((e) => ({ ...e, items: e.items ?? [] })),
+  };
+}
+
 const UNAVAILABLE = "This phone's offline storage is unavailable.";
 const STOPPED = "This phone's offline storage stopped a write.";
 
@@ -140,8 +150,7 @@ export function createOfflineDb(factory: () => IDBFactory = () => indexedDB): Of
     async getSnapshot(userId) {
       const { store } = await begin(SNAPSHOTS, "readonly");
       const found = (await result(store.get(userId))) as Snapshot | undefined;
-      // Fill fields a snapshot saved by an older build may lack.
-      return found ? { ...emptySnapshot(userId), ...found } : null;
+      return found ? filled(userId, found) : null;
     },
 
     async updateSnapshot(userId, change) {
@@ -150,7 +159,7 @@ export function createOfflineDb(factory: () => IDBFactory = () => indexedDB): Of
       const request = store.get(userId);
       request.onsuccess = () => {
         const current = request.result as Snapshot | undefined;
-        next = change(current ? { ...emptySnapshot(userId), ...current } : emptySnapshot(userId));
+        next = change(current ? filled(userId, current) : emptySnapshot(userId));
         store.put(next);
       };
       await committed(tx);

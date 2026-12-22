@@ -1,6 +1,6 @@
 import { IDBFactory, IDBIndex, IDBObjectStore } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StoreError, type Habit } from "@/lib/data/types";
+import { StoreError, type Habit, type HabitEntry } from "@/lib/data/types";
 import { createOfflineDb, emptySnapshot, type OfflineDb } from "./idb";
 import type { Op } from "./ops";
 
@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const habit = (id: string) => ({ id, name: id }) as Habit;
+const habit = (id: string) => ({ id, name: id, has_list: false }) as Habit;
 
 function tick(userId: string, key: string): Op {
   return {
@@ -54,6 +54,24 @@ describe("snapshots", () => {
     await db.deleteSnapshot("ana");
     expect(await db.getSnapshot("ana")).toBeNull();
     expect((await db.getSnapshot("ben"))?.habits).toEqual([habit("swim")]);
+  });
+
+  // As a build from before lists saved it: no `has_list` on the habit, no `items` on the entry.
+  const saveOldCopy = () =>
+    db.updateSnapshot("ana", (s) => ({ ...s, habits: [{ id: "gym" } as Habit], entries: [{ id: "e-1" } as HabitEntry] }));
+  const filled = { habits: [{ id: "gym", has_list: false }], entries: [{ id: "e-1", items: [] }] };
+
+  it("reads an old copy with the list fields filled in", async () => {
+    await saveOldCopy();
+    expect(await db.getSnapshot("ana")).toMatchObject(filled);
+  });
+
+  it("hands a change the old copy with the list fields filled in", async () => {
+    await saveOldCopy();
+    let seen: unknown;
+    const next = await db.updateSnapshot("ana", (s) => (seen = s) as typeof s);
+    expect(seen).toMatchObject(filled);
+    expect(next).toMatchObject(filled);
   });
 });
 

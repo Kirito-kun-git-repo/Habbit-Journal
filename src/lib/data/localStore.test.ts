@@ -113,6 +113,19 @@ describe("localStore for the sync engine", () => {
     expect(await localStore.getEntry(habit.id, "2026-12-18")).toEqual(saved);
   });
 
+  it("saves a habit's list setting", async () => {
+    const habit = await localStore.createHabit("Read", "#e11d48");
+    await localStore.updateHabitSettings(habit.id, {
+      schedule: "daily",
+      weekdays: [],
+      tracking: "amount",
+      target: 20,
+      unit: "pages",
+      has_list: true,
+    });
+    expect((await localStore.listHabits())[0].has_list).toBe(true);
+  });
+
   it("creates an exercise under the phone's id", async () => {
     expect((await localStore.createExercise("Bench press", "ex-phone")).id).toBe("ex-phone");
   });
