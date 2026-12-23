@@ -15,6 +15,7 @@ import {
   type Subtask,
   type SubtaskPhotos,
 } from "@/lib/data";
+import { CoverTile } from "@/components/items/ItemCover";
 import { ItemRows } from "@/components/items/ItemRows";
 import { ItemSearch } from "@/components/items/ItemPicker";
 import { useHabitItems, useItems } from "@/components/items/ItemsContext";
@@ -88,7 +89,7 @@ export function EntryDialog({
   const [dayItems, setDayItems] = useState<EntryItem[]>(entry?.items ?? []);
   const [choosing, setChoosing] = useState(false);
   const listItems = useHabitItems(target.habit.id);
-  const { finishItem } = useItems();
+  const { finishItem, setItemCover } = useItems();
   const online = useOnline();
   // Holds Choose… or the search, whichever shows.
   const chooser = useRef<HTMLDivElement>(null);
@@ -415,21 +416,41 @@ export function EntryDialog({
                           : changeItem({ amount, items: dayItems }, id, delta),
                       )
                     }
+                    cover={(item) => (
+                      <CoverTile
+                        path={item.image_path}
+                        label={item.name}
+                        disabled={!online}
+                        onFile={(file) => setItemCover(item.id, file)}
+                      />
+                    )}
                     extra={(id) => {
                       const item = listItems.find((i) => i.id === id);
                       return item ? (
-                        <label className="flex w-fit items-center gap-2 text-[13.5px] text-muted max-md:min-h-11">
-                          <input
-                            type="checkbox"
-                            checked={item.finished_on !== null}
-                            disabled={!online}
-                            onChange={(event) => finishItem(id, event.target.checked)}
-                            aria-label={`Finished: ${item.name}${online ? "" : " (needs a connection)"}`}
-                            className="h-[16px] w-[16px]"
-                            style={{ accentColor: color }}
-                          />
-                          {online ? "Finished" : "Finished (needs a connection)"}
-                        </label>
+                        <div className="flex flex-wrap items-center gap-x-4">
+                          <label className="flex w-fit items-center gap-2 text-[13.5px] text-muted max-md:min-h-11">
+                            <input
+                              type="checkbox"
+                              checked={item.finished_on !== null}
+                              disabled={!online}
+                              onChange={(event) => finishItem(id, event.target.checked)}
+                              aria-label={`Finished: ${item.name}${online ? "" : " (needs a connection)"}`}
+                              className="h-[16px] w-[16px]"
+                              style={{ accentColor: color }}
+                            />
+                            {online ? "Finished" : "Finished (needs a connection)"}
+                          </label>
+                          {item.image_path && online && (
+                            <button
+                              type="button"
+                              onClick={() => void setItemCover(id, null)}
+                              aria-label={`Remove the cover of ${item.name}`}
+                              className="text-[13.5px] text-muted underline-offset-2 hover:text-danger hover:underline max-md:min-h-11"
+                            >
+                              Remove cover
+                            </button>
+                          )}
+                        </div>
                       ) : null;
                     }}
                   />

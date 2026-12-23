@@ -386,7 +386,7 @@ describe("a habit with a list", () => {
   const reading = habit({ id: "h-book", name: "Book reading", tracking: "amount", target: 1, unit: "chapters", has_list: true });
   const topics = habit({ id: "h-sd", name: "System design", schedule: "weekly", tracking: "amount", target: 3, unit: "topics", has_list: true });
   const names = [
-    { id: "a", habit_id: "h-book", user_id: "u-1", name: "Atomic Habits", finished_on: null, created_at: STAMP, updated_at: STAMP },
+    { id: "a", habit_id: "h-book", user_id: "u-1", name: "Atomic Habits", finished_on: null, image_path: null, created_at: STAMP, updated_at: STAMP },
   ];
   const plus = (id: string | null) => ({ kind: "item", id, delta: 1 }) as const;
   const minus = (id: string | null) => ({ kind: "item", id, delta: -1 }) as const;

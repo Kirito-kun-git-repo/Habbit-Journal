@@ -213,8 +213,19 @@ describe("a sync call made for another user", () => {
   });
 });
 
+describe("setItemImage", () => {
+  it("writes only the cover of that one item", async () => {
+    answer = () => new Response(null, { status: 204 });
+    await supabaseStore.setItemImage("item-1", "u/items/dune.jpg");
+    const patch = calls.find((c) => c.method === "PATCH");
+    expect(patch?.url.pathname).toBe("/rest/v1/habit_items");
+    expect(patch?.url.searchParams.get("id")).toBe("eq.item-1");
+    expect(patch?.body).toEqual({ image_path: "u/items/dune.jpg" });
+  });
+});
+
 describe("createItem with the phone's id", () => {
-  const row = { id: "item-phone", habit_id: "habit-read", user_id: USER.id, name: "Dune", finished_on: null, created_at: "x", updated_at: "x" };
+  const row = { id: "item-phone", habit_id: "habit-read", user_id: USER.id, name: "Dune", finished_on: null, image_path: null, created_at: "x", updated_at: "x" };
 
   it("inserts the row under that id", async () => {
     answer = (call) => {

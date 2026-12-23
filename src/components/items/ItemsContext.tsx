@@ -20,6 +20,8 @@ export type ItemsValue = {
   renameItem: (id: string, name: string) => void;
   /** Marks a book or topic finished today, or opens it again. */
   finishItem: (id: string, finished: boolean) => void;
+  /** Uploads a cover for a book or topic; null takes it off. Resolves when it is done or has said why not. */
+  setItemCover: (id: string, file: File | null) => Promise<void>;
   removeItem: (id: string) => void;
   /** Opens the picker for one habit and day. */
   choose: (habit: Habit, date: ISODate) => void;

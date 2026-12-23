@@ -7,6 +7,7 @@ import type { Habit, HabitItem } from "@/lib/data";
 import { formatShortDate } from "@/lib/dates";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { MAX_ITEM_NAME, countText, parseNames, sortItems, type ItemUsage } from "@/lib/items";
+import { CoverTile } from "./ItemCover";
 import { useHabitItems, useItems } from "./ItemsContext";
 
 const fieldClass =
@@ -89,7 +90,7 @@ function ItemRow({
   unit: string | null;
   isPhone: boolean;
 }) {
-  const { renameItem, finishItem, removeItem } = useItems();
+  const { renameItem, finishItem, setItemCover, removeItem } = useItems();
   const [draft, setDraft] = useState<string | null>(null);
 
   const commit = () => {
@@ -105,6 +106,7 @@ function ItemRow({
   return (
     <li className="py-1.5">
       <div className="flex items-center gap-1.5">
+        <CoverTile path={item.image_path} label={item.name} onFile={(file) => setItemCover(item.id, file)} />
         {draft !== null ? (
           <input
             autoFocus
@@ -154,6 +156,16 @@ function ItemRow({
           <TrashIcon className="h-[15px] w-[15px]" />
         </button>
       </div>
+      {item.image_path && (
+        <button
+          type="button"
+          onClick={() => void setItemCover(item.id, null)}
+          aria-label={`Remove the cover of ${item.name}`}
+          className="px-1 text-[12.5px] text-muted underline-offset-2 hover:text-danger hover:underline max-md:min-h-11"
+        >
+          Remove cover
+        </button>
+      )}
       {usage && (
         <p className="px-1 text-[12.5px] text-muted">
           {`Used in ${usage.entries} ${usage.entries === 1 ? "entry" : "entries"}.`}

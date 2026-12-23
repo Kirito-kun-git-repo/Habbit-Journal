@@ -595,7 +595,7 @@ describe("list items", () => {
   });
 
   it("points the entry at the server's item when the name was already there", async () => {
-    fake.items.push({ id: "i-server", habit_id: GYM, user_id: USER, name: "dune", finished_on: null, created_at: "x", updated_at: "x" });
+    fake.items.push({ id: "i-server", habit_id: GYM, user_id: USER, name: "dune", finished_on: null, image_path: null, created_at: "x", updated_at: "x" });
     await queue(create(), put({ draft: draft({ amount: 1, items: [{ item_id: "i-phone", count: 1 }] }) }));
     await engine.syncNow();
     expect(fake.entries.get(KEY)?.items).toEqual([{ item_id: "i-server", count: 1 }]);
@@ -623,7 +623,7 @@ describe("list items", () => {
   });
 
   it("counts its own row as sent, though another device renamed it: the first answer was lost", async () => {
-    fake.items.push({ id: "i-phone", habit_id: GYM, user_id: USER, name: "Dune Messiah", finished_on: null, created_at: "x", updated_at: "x" });
+    fake.items.push({ id: "i-phone", habit_id: GYM, user_id: USER, name: "Dune Messiah", finished_on: null, image_path: null, created_at: "x", updated_at: "x" });
     await queue(create());
     await engine.syncNow();
     expect(await db.listOps(USER)).toEqual([]);
@@ -661,7 +661,7 @@ describe("list items", () => {
 
   it("sends the held entry under the server's twin on Retry", async () => {
     const failed = await park();
-    fake.items.push({ id: "i-server", habit_id: GYM, user_id: USER, name: "dune", finished_on: null, created_at: "x", updated_at: "x" });
+    fake.items.push({ id: "i-server", habit_id: GYM, user_id: USER, name: "dune", finished_on: null, image_path: null, created_at: "x", updated_at: "x" });
     await engine.retry(failed.seq);
     expect(fake.entries.get(KEY)?.items).toEqual([{ item_id: "i-server", count: 1 }]);
     expect(await db.listOps(USER)).toEqual([]);

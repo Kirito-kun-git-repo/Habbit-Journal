@@ -7,7 +7,9 @@ import type { Habit, HabitItem } from "@/lib/data";
 import { exerciseKey } from "@/lib/data/normalize";
 import { formatLongDate, formatShortDate, type ISODate } from "@/lib/dates";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { useOnline } from "@/lib/hooks/useOnline";
 import { MAX_ITEM_NAME, countText, searchItems } from "@/lib/items";
+import { CoverTile, ItemCover } from "./ItemCover";
 import { useHabitItems, useItems } from "./ItemsContext";
 
 const ROW =
@@ -19,12 +21,15 @@ const ROW =
  */
 export function ItemSearch({ habit, onPick }: { habit: Habit; onPick: (item: HabitItem) => void }) {
   const items = useHabitItems(habit.id);
-  const { usage, addItem } = useItems();
+  const { usage, addItem, setItemCover } = useItems();
+  const online = useOnline();
   // On a phone the keyboard would cover the list, so the field waits for a tap there.
   const isPhone = useIsPhone();
   const [query, setQuery] = useState("");
   const [showFinished, setShowFinished] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** The cover picked for the name being typed. It uploads only when that name is added. */
+  const [cover, setCover] = useState<File | null>(null);
   const { open, finished, add } = searchItems(items, usage, query);
   // A search opens the fold: a match must not hide in it.
   const unfolded = showFinished || query.trim() !== "";
@@ -34,7 +39,10 @@ export function ItemSearch({ habit, onPick }: { habit: Habit; onPick: (item: Hab
     setBusy(true);
     const item = await addItem(habit.id, add);
     setBusy(false);
-    if (item) onPick(item);
+    if (!item) return;
+    // The day is logged at once; the cover follows, and says so itself if it fails.
+    if (cover) void setItemCover(item.id, cover);
+    onPick(item);
   };
 
   const row = (item: HabitItem) => {
@@ -44,6 +52,7 @@ export function ItemSearch({ habit, onPick }: { habit: Habit; onPick: (item: Hab
         <button type="button" className={ROW} onClick={() => onPick(item)}>
           <span className="flex min-w-0 items-center gap-1.5 text-[15px] text-ink">
             {item.finished_on && <CheckIcon className="h-[14px] w-[14px] shrink-0 text-muted" />}
+            <ItemCover path={item.image_path} width={30} />
             <span className="truncate">{item.name}</span>
           </span>
           {used && (
@@ -65,7 +74,10 @@ export function ItemSearch({ habit, onPick }: { habit: Habit; onPick: (item: Hab
         maxLength={MAX_ITEM_NAME}
         placeholder="Search, or type a new name"
         aria-label={`Search the ${habit.name} list`}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          if (!event.target.value.trim()) setCover(null);
+        }}
         onKeyDown={(event) => {
           // Cmd/Ctrl+Enter saves the day editor around this.
           if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.nativeEvent.isComposing) return;
@@ -83,7 +95,10 @@ export function ItemSearch({ habit, onPick }: { habit: Habit; onPick: (item: Hab
 
       <ul className="mt-2 divide-y divide-line">
         {add && (
-          <li>
+          <li className="flex items-center">
+            {online && (
+              <CoverTile path={null} file={cover} label={add} disabled={busy} onFile={setCover} />
+            )}
             <button type="button" className={ROW} disabled={busy} onClick={() => void addTyped()}>
               <span className="flex min-w-0 items-center gap-1.5 text-[15px] font-medium text-accent-strong">
                 <PlusIcon className="h-[15px] w-[15px] shrink-0" />
@@ -94,6 +109,15 @@ export function ItemSearch({ habit, onPick }: { habit: Habit; onPick: (item: Hab
         )}
         {open.map(row)}
       </ul>
+      {add && (
+        <p className="px-1 pt-1.5 text-[12.5px] text-muted">
+          {!online
+            ? "You are offline. You can add a cover later."
+            : cover
+              ? "The cover is added with the name."
+              : "Tap the picture box to add a cover. It is optional."}
+        </p>
+      )}
 
       {items.length === 0 && !add && (
         <p className="px-3 py-4 text-[14.5px] text-muted">Type a name to add your first one.</p>

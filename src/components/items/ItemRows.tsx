@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { MinusIcon, PlusIcon } from "@/components/ui/icons";
 import type { HabitItem } from "@/lib/data";
+import { ItemCover } from "./ItemCover";
 import { UNNAMED, itemName, unnamedAmount, type DayItems } from "@/lib/items";
 import { formatAmount } from "@/lib/schedule";
 
@@ -12,6 +13,7 @@ export function ItemRows({
   items,
   compact = false,
   onStep,
+  cover,
   extra,
 }: {
   day: DayItems;
@@ -19,6 +21,8 @@ export function ItemRows({
   compact?: boolean;
   /** `id` is null for the part with no name. */
   onStep: (id: string | null, delta: 1 | -1) => void;
+  /** In place of the plain cover before a name: the day editor puts a tile to change it here. */
+  cover?: (item: HabitItem) => ReactNode;
   /** More about one item, under its row: the day editor puts Finished here. */
   extra?: (id: string) => ReactNode;
 }) {
@@ -30,9 +34,10 @@ export function ItemRows({
   }`;
   const icon = compact ? "h-[15px] w-[15px]" : "h-[18px] w-[18px]";
 
-  const row = (id: string | null, name: string, count: number) => (
+  const row = (id: string | null, name: string, count: number, item?: HabitItem) => (
     <li key={id ?? "unnamed"}>
       <div className="flex items-center gap-2">
+        {item && (cover ? cover(item) : <ItemCover path={item.image_path} width={compact ? 22 : 30} />)}
         <span className={`min-w-0 flex-1 truncate ${compact ? "text-[13.5px]" : "text-[14.5px]"} ${id ? "text-ink" : "text-muted"}`} title={name}>
           {name}
         </span>
@@ -56,7 +61,9 @@ export function ItemRows({
 
   return (
     <ul className="w-full space-y-1.5">
-      {day.items.map(({ item_id, count }) => row(item_id, itemName(items, item_id), count))}
+      {day.items.map(({ item_id, count }) => 
+        row(item_id, itemName(items, item_id), count, items.find((item) => item.id === item_id)),
+      )}
       {rest > 0 && row(null, UNNAMED, rest)}
     </ul>
   );

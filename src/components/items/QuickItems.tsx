@@ -6,6 +6,7 @@ import { habitColor } from "@/lib/colors";
 import type { ISODate } from "@/lib/dates";
 import { suggestItems } from "@/lib/items";
 import type { QuickChange } from "@/lib/quick";
+import { ItemCover } from "./ItemCover";
 import { ItemRows } from "./ItemRows";
 import { useHabitItems, useItems } from "./ItemsContext";
 
@@ -55,6 +56,7 @@ export function QuickItems({
             className={`${chip} border-line-strong text-ink-soft`}
           >
             <PlusIcon className="h-[14px] w-[14px] shrink-0" style={{ color }} />
+            <ItemCover path={item.image_path} width={18} />
             <span className="truncate">{item.name}</span>
           </button>
         ))}

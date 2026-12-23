@@ -291,7 +291,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     void handleQuick(picking.habit, picking.date, { kind: "item", id: item.id, delta: 1 });
   };
 
-  const { itemUsage, addItem, addItems, renameItem, finishItem, removeItem } = data;
+  const { itemUsage, addItem, addItems, renameItem, finishItem, setItemCover, removeItem } = data;
   const lists = useMemo<ItemsValue>(
     () => ({
       itemsByHabit,
@@ -300,10 +300,11 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
       addItems,
       renameItem,
       finishItem,
+      setItemCover,
       removeItem: (id) => void removeItem(id),
       choose,
     }),
-    [addItem, addItems, choose, finishItem, itemUsage, itemsByHabit, removeItem, renameItem],
+    [addItem, addItems, choose, finishItem, itemUsage, itemsByHabit, removeItem, renameItem, setItemCover],
   );
 
   const isDayView = view === "today";

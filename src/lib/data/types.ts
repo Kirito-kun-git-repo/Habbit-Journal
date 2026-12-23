@@ -62,6 +62,8 @@ export type HabitItem = {
   name: string;
   /** The day it was finished; null while it is open. */
   finished_on: ISODate | null;
+  /** The cover of a book, or a picture of a topic. */
+  image_path: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -115,6 +117,9 @@ export type EntryDraft = {
   workout: WorkoutBlock[];
   items: EntryItem[];
 };
+
+/** The folder an identifying image goes in. */
+export type IconKind = "habits" | "subtasks" | "items";
 
 export type SessionUser = { id: string; email: string | null };
 
@@ -188,12 +193,14 @@ export interface HabitStore {
   renameItem(id: string, name: string): Promise<void>;
   /** The day it was finished; null opens it again. */
   setItemFinished(id: string, finishedOn: ISODate | null): Promise<void>;
+  /** The path of an uploaded cover; null takes the cover off. The file itself stays. */
+  setItemImage(id: string, path: string | null): Promise<void>;
   /** Days that name the item keep their count. */
   deleteItem(id: string): Promise<void>;
 
   uploadPhoto(file: File, habitId: string, date: ISODate): Promise<string>;
-  /** Upload an identifying image for a habit or subtask. */
-  uploadIcon(file: File, kind: "habits" | "subtasks"): Promise<string>;
+  /** Upload an identifying image for a habit, a subtask or a list item. */
+  uploadIcon(file: File, kind: IconKind): Promise<string>;
   removePhoto(path: string): Promise<void>;
   photoUrl(path: string): Promise<string | null>;
 }

@@ -149,6 +149,16 @@ export function itemLines(habit: Habit, entry: HabitEntry | undefined, items: Ha
   return rest > 0 ? [...lines, `${UNNAMED} · ${countText(rest, habit.unit)}`] : lines;
 }
 
+/** The first cover among the day's items: what its grid cell shows when the day has no photo. */
+export function dayCover(habit: Habit, entry: HabitEntry | undefined, items: HabitItem[] = []): string | undefined {
+  if (!entry || !usesList(habit)) return undefined;
+  for (const { item_id } of entry.items) {
+    const path = items.find((item) => item.id === item_id)?.image_path;
+    if (path) return path;
+  }
+  return undefined;
+}
+
 /** "Atomic Habits, Deep Work" for a day, or undefined when it names nothing. */
 export function itemNames(habit: Habit, entry: HabitEntry | undefined, items: HabitItem[] = []): string | undefined {
   if (!entry || !usesList(habit) || entry.items.length === 0) return undefined;
