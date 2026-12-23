@@ -433,6 +433,7 @@ export const localStore: RemoteStore = {
       user_id: userId,
       name: clean,
       finished_on: null,
+      image_path: null,
       created_at: now(),
       updated_at: now(),
     };
@@ -462,6 +463,16 @@ export const localStore: RemoteStore = {
     const item = db.items.find((i) => i.id === id && i.user_id === userId);
     if (!item) throw new StoreError("That name is no longer in the list.");
     item.finished_on = finishedOn;
+    item.updated_at = now();
+    write(db);
+  },
+
+  async setItemImage(id, path) {
+    const userId = currentUserId();
+    const db = read();
+    const item = db.items.find((i) => i.id === id && i.user_id === userId);
+    if (!item) throw new StoreError("That name is no longer in the list.");
+    item.image_path = path;
     item.updated_at = now();
     write(db);
   },

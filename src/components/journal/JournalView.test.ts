@@ -21,7 +21,7 @@ const reading: Habit = {
   updated_at: STAMP,
 };
 const names: HabitItem[] = [
-  { id: "a", habit_id: "h-book", user_id: "u-1", name: "Atomic Habits", finished_on: null, created_at: STAMP, updated_at: STAMP },
+  { id: "a", habit_id: "h-book", user_id: "u-1", name: "Atomic Habits", finished_on: null, image_path: null, created_at: STAMP, updated_at: STAMP },
 ];
 
 function day(amount: number, completed: boolean): HabitEntry {
@@ -54,5 +54,11 @@ describe("a day with books or topics in the journal", () => {
     const item = toJournalEntry(day(2, true), reading, names);
     expect(item.itemLines).toEqual(["Atomic Habits · 2 chapters"]);
     expect(showsCard(item)).toBe(false);
+  });
+
+  it("gets a card when it is completed and its book has a cover", () => {
+    const item = toJournalEntry(day(2, true), reading, [{ ...names[0], image_path: "u/items/atomic.jpg" }]);
+    expect(item.itemCovers).toEqual(["u/items/atomic.jpg"]);
+    expect(showsCard(item)).toBe(true);
   });
 });

@@ -212,7 +212,7 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
         items.find((i) => i.habit_id === habitId && exerciseKey(i.name) === exerciseKey(clean));
       if (twin) return twin;
       const at = tick();
-      const item: HabitItem = { id: id ?? `item-${items.length + 1}`, habit_id: habitId, user_id: FAKE_USER.id, name: clean, finished_on: null, created_at: at, updated_at: at };
+      const item: HabitItem = { id: id ?? `item-${items.length + 1}`, habit_id: habitId, user_id: FAKE_USER.id, name: clean, finished_on: null, image_path: null, created_at: at, updated_at: at };
       items.push(item);
       return item;
     },
@@ -225,6 +225,11 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
       call("setItemFinished");
       const index = items.findIndex((i) => i.id === id);
       if (index >= 0) items[index] = { ...items[index], finished_on: finishedOn };
+    },
+    async setItemImage(id, path) {
+      call("setItemImage");
+      const index = items.findIndex((i) => i.id === id);
+      if (index >= 0) items[index] = { ...items[index], image_path: path };
     },
     async deleteItem(id) {
       call("deleteItem");

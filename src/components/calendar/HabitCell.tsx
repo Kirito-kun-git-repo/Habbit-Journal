@@ -34,6 +34,8 @@ type Props = {
   offDay: boolean;
   /** The books or topics of the day in one string, for a screen reader. A string, so the memo on this cell holds. */
   itemNames?: string;
+  /** The cover of the day's book: shown when the day has no photo of its own. */
+  cover?: string;
   /** Set only on the Sunday cell of a weekly habit for a week that has started. */
   weekResult: DayProgress | null;
   onOpen: (habitId: string, date: ISODate) => void;
@@ -84,6 +86,7 @@ function HabitCellBase({
   isWeekend,
   offDay,
   itemNames,
+  cover,
   weekResult,
   onOpen,
   onActivate,
@@ -100,8 +103,10 @@ function HabitCellBase({
   const hasNote = Boolean(note);
   const photos = entry ? entryPhotoPaths(entry) : [];
   const hasPhoto = photos.length > 0;
+  // What the cell draws. The words and the dot still speak of the day's own photos only.
+  const pictures = hasPhoto || !cover ? photos : [cover];
   const detailed = mode === "detailed";
-  const thumb = showPhoto && !detailed && hasPhoto;
+  const thumb = showPhoto && !detailed && pictures.length > 0;
   // An amount habit ignores its subtasks, so it doesn't draw them either.
   const showSubtasks = habit.tracking !== "amount" && subtasks.length > 0 && Boolean(entry);
 
@@ -304,14 +309,16 @@ function HabitCellBase({
               {dots}
             </span>
 
-            {hasPhoto && (
+            {pictures.length > 0 && (
               // The cell shows the first photo and says how many more there are;
               // the whole set is one click away in the entry.
               <span className="relative block overflow-hidden rounded-xs border border-line/70 bg-sunken">
                 <EntryPhoto
-                  path={photos[0]}
+                  path={pictures[0]}
                   alt={`${habit.name} on ${formatLongDate(date)}`}
-                  className="h-[68px] w-full"
+                  // A cover is tall: the wide box would cut it to a strip.
+                  fit={hasPhoto ? "cover" : "contain"}
+                  className={hasPhoto ? "h-[68px] w-full" : "h-[96px] w-full"}
                 />
                 {photos.length > 1 && (
                   <span className="absolute bottom-[3px] right-[3px] rounded-full bg-[rgba(12,12,14,0.7)] px-1.5 py-[1px] text-[11px] font-medium text-white">
@@ -354,7 +361,7 @@ function HabitCellBase({
           // It takes no touches: a finger on it taps or holds the cell.
           <span className="pointer-events-none absolute inset-[3px] overflow-hidden rounded-xs bg-sunken">
             <EntryPhoto
-              path={photos[0]}
+              path={pictures[0]}
               alt=""
               lazy
               className="h-full w-full"

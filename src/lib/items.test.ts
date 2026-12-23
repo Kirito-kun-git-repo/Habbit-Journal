@@ -3,6 +3,7 @@ import type { HabitItem } from "@/lib/data/types";
 import {
   changeItem,
   changeUnnamed,
+  dayCover,
   itemLines,
   itemNames,
   itemUsage,
@@ -17,7 +18,7 @@ import { makeEntry, makeHabit } from "./testFixtures";
 const reading = makeHabit({ id: "reading", name: "Book reading", tracking: "amount", target: 1, unit: "chapters", has_list: true });
 
 function item(id: string, name: string, change: Partial<HabitItem> = {}): HabitItem {
-  return { id, habit_id: "reading", user_id: "user", name, finished_on: null, created_at: `2026-12-01T00:00:0${id.length}.000Z`, updated_at: "x", ...change };
+  return { id, habit_id: "reading", user_id: "user", name, finished_on: null, image_path: null, created_at: `2026-12-01T00:00:0${id.length}.000Z`, updated_at: "x", ...change };
 }
 
 const atomic = item("a", "Atomic Habits", { created_at: "2026-12-01T00:00:01.000Z" });
@@ -134,5 +135,23 @@ describe("itemLines", () => {
     expect(itemLines(reading, makeEntry("reading", "2026-12-20", { amount: 2 }), list)).toEqual([]);
     const entry = makeEntry("reading", "2026-12-20", { amount: 1, items: [{ item_id: "a", count: 1 }] });
     expect(itemLines({ ...reading, has_list: false }, entry, list)).toEqual([]);
+  });
+});
+
+describe("dayCover", () => {
+  const covered = [atomic, { ...deep, image_path: "u/items/deep.jpg" }, { ...ddia, image_path: "u/items/ddia.jpg" }];
+  const day = (...ids: string[]) =>
+    makeEntry("reading", "2026-12-22", { amount: ids.length, items: ids.map((item_id) => ({ item_id, count: 1 })) });
+
+  it("takes the first cover in the day's own order, past a book without one", () => {
+    expect(dayCover(reading, day("c", "b"), covered)).toBe("u/items/ddia.jpg");
+    expect(dayCover(reading, day("a", "b"), covered)).toBe("u/items/deep.jpg");
+  });
+
+  it("has none for a day without a cover, a removed book, an empty day or a list that is off", () => {
+    expect(dayCover(reading, day("a"), covered)).toBeUndefined();
+    expect(dayCover(reading, day("gone"), covered)).toBeUndefined();
+    expect(dayCover(reading, undefined, covered)).toBeUndefined();
+    expect(dayCover({ ...reading, has_list: false }, day("b"), covered)).toBeUndefined();
   });
 });

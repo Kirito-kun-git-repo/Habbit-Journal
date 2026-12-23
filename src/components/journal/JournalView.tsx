@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { NoteMarkdown } from "@/components/entries/NoteMarkdown";
+import { ItemCover } from "@/components/items/ItemCover";
 import { useItems } from "@/components/items/ItemsContext";
 import { entryPhotoPaths, type Habit, type HabitEntry, type HabitItem, type Subtask } from "@/lib/data";
 import { HabitBadge } from "@/components/habits/HabitBadge";
@@ -22,6 +23,8 @@ export type JournalEntry = HabitEntry & {
   workoutLines: string[];
   /** "Atomic Habits · 2 chapters" for each book or topic of the day. */
   itemLines: string[];
+  /** The cover for each line of itemLines, null where there is none. */
+  itemCovers: (string | null)[];
 };
 
 /** An entry worth reading has something to read: a note, a photo or a logged workout. */
@@ -41,6 +44,8 @@ export function showsCard(item: JournalEntry): boolean {
     Boolean(item.note?.trim()) ||
     entryPhotoPaths(item).length > 0 ||
     item.workoutLines.length > 0 ||
+    // The line of completed names has no place for a cover.
+    item.itemCovers.some(Boolean) ||
     // A day below its target has no "Completed" line, so its books or topics need the card.
     (!item.completed && item.itemLines.length > 0)
   );
@@ -58,6 +63,7 @@ export function toJournalEntry(entry: HabitEntry, habit: Habit, items: HabitItem
     habitUnit: habit.unit,
     workoutLines: [],
     itemLines: itemLines(habit, entry, items),
+    itemCovers: entry.items.map(({ item_id }) => items.find((i) => i.id === item_id)?.image_path ?? null),
   };
 }
 
@@ -220,7 +226,10 @@ export function JournalCard({
         <ul className="tabular mt-1 space-y-0.5 text-[14px] text-ink-soft">
           {entry.itemLines.map((line, index) => (
             // By place: two removed items with the same count read the same.
-            <li key={index}>{line}</li>
+            <li key={index} className="flex items-center gap-2">
+              <ItemCover path={entry.itemCovers[index]} width={30} />
+              {line}
+            </li>
           ))}
         </ul>
       )}

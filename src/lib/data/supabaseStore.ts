@@ -416,6 +416,11 @@ export const supabaseStore: RemoteStore = {
     if (error) fail("Could not update the list", error, status);
   },
 
+  async setItemImage(id, path) {
+    const { error, status } = await supabaseClient().from("habit_items").update({ image_path: path }).eq("id", id);
+    if (error) fail("Could not save the cover", error, status);
+  },
+
   async deleteItem(id) {
     const { error, status } = await supabaseClient().from("habit_items").delete().eq("id", id);
     if (error) fail("Could not delete it from the list", error, status);

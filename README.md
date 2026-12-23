@@ -72,7 +72,7 @@ correctly in every theme without being recomputed.
 
 ## Pictures
 
-Two different kinds, deliberately:
+Three different kinds, deliberately:
 
 - **Identity pictures** — one per habit and one per subtask, set in the Habits
   panel (you can attach one to a new habit *before* it exists; the upload
@@ -84,13 +84,19 @@ Two different kinds, deliberately:
   pictures fill the drawer at their **own aspect ratio** — no fixed 4:3 box, so
   a 9:16 portrait isn't letterboxed — capped at 360px tall. Tapping any of them
   opens a full-screen `contain` view.
+- **Covers** — one per book or topic in a list, optional, on
+  `habit_items.image_path`. Pick one beside a new name in the picker, or tap the
+  picture box in the day editor or in Manage habits. It shows beside the name,
+  and in the Detailed grid and the phone grid on a day with no photo of its own.
+  A completed day whose book has a cover gets its own card in the Journal.
+  Covers need a connection.
 - **Day photos** — the existing one-per-entry photo on `habit_entries`,
   attached in the drawer as evidence of a particular day.
 
 All of them live in the same private `habit-photos` bucket, keyed by user id in
 the first path segment, so the storage policies already cover them. Replacing or
 deleting an identity picture removes the old object; deleting a habit clears its
-own picture and its subtasks' too, since a DB cascade doesn't reach storage.
+own picture, its subtasks' and its covers too, since a DB cascade doesn't reach storage.
 
 ## Habits, subtasks, and colour
 
@@ -489,11 +495,12 @@ production build (see *Phone app (PWA)*).
    `profiles`, `habits`, and `habit_entries` with indexes, the
    `(user_id, habit_id, date)` unique constraint, row-level security on every
    table, and a private `habit-photos` storage bucket scoped to `auth.uid()`.
-3. Run `0002` to `0008` in order. Each one is safe to re-run. `0006` adds the
+3. Run `0002` to `0009` in order. Each one is safe to re-run. `0006` adds the
    schedule and tracking columns on `habits`, `amount` and `workout` on
    `habit_entries`, and the `exercises` table with its RLS policies. `0007` adds
    `archived_on` on `habits`. `0008` adds the `habit_items` table with its RLS
-   policies, `has_list` on `habits` and `items` on `habit_entries`.
+   policies, `has_list` on `habits` and `items` on `habit_entries`. `0009` adds the
+   cover, `image_path`, on `habit_items`.
 4. Add to `.env.local`:
 
    ```
@@ -510,7 +517,8 @@ No secrets are committed; the anon key is public by design and every table is
 protected by RLS.
 
 Run each new migration in the SQL editor **before** you deploy the code that
-needs it. For this version that is `0008_habit_items.sql`. Old code works
+needs it. For this version that is `0009_item_covers.sql`: without it no cover
+saves. The rest of this section is about `0008_habit_items.sql`. Old code works
 on the new schema and ignores what it adds. New code without it cannot load the
 journal from the server, and no entry syncs. Without `0007_archive_habits.sql`,
 Archive fails.

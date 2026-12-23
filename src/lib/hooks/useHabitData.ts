@@ -536,6 +536,7 @@ export function useHabitData(userId: string, onError: (message: string) => void)
         const orphans = [
           previousHabits.find((h) => h.id === id)?.image_path,
           ...previousSubtasks.filter((s) => s.habit_id === id).map((s) => s.image_path),
+          ...itemsRef.current.filter((i) => i.habit_id === id).map((i) => i.image_path),
         ].filter((p): p is string => Boolean(p));
         await Promise.all(orphans.map((p) => store.removePhoto(p).catch(() => {})));
         await store.deleteHabit(id);
@@ -656,15 +657,15 @@ export function useHabitData(userId: string, onError: (message: string) => void)
 
   /** Shows the change first; a failed write puts back only this field, on this item. */
   const changeListItem = useCallback(
-    async <F extends "name" | "finished_on">(
+    async <F extends "name" | "finished_on" | "image_path">(
       id: string,
       field: F,
       value: HabitItem[F],
       write: () => Promise<void>,
       fallback: string,
-    ) => {
+    ): Promise<boolean> => {
       const before = itemsRef.current.find((i) => i.id === id);
-      if (!before) return;
+      if (!before) return false;
       const put = (next: HabitItem[F]) =>
         setItems((current) => current.map((i) => (i.id === id ? { ...i, [field]: next } : i)));
       const k = `${id}|${field}`;
@@ -676,9 +677,11 @@ export function useHabitData(userId: string, onError: (message: string) => void)
         await write();
         // A sync refresh during the request shows the phone's copy, which still had the old value.
         if (isLatest()) put(value);
+        return true;
       } catch (error) {
         if (isLatest()) put(before[field]);
         onError(errorMessage(error, fallback));
+        return false;
       }
     },
     [onError],
@@ -698,6 +701,32 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     [changeListItem],
   );
 
+  /** Uploads a cover and puts it on a book or topic; null takes the cover off. */
+  const setItemCover = useCallback(
+    async (id: string, file: File | null): Promise<void> => {
+      let path: string | null = null;
+      if (file) {
+        try {
+          path = await store.uploadIcon(file, "items");
+        } catch (error) {
+          onError(errorMessage(error, "Could not upload the cover."));
+          return;
+        }
+      }
+      const item = itemsRef.current.find((i) => i.id === id);
+      if (!item) {
+        onError("Could not save the cover. Add it again from the list.");
+        if (path) await store.removePhoto(path).catch(() => {});
+        return;
+      }
+      const saved = await changeListItem(id, "image_path", path, () => store.setItemImage(id, path), "Could not save the cover.");
+      // Only after the save, so a failed one keeps the old cover. A new file whose save
+      // failed stays: the server may hold its path, when only the answer was lost.
+      if (saved && item.image_path) await store.removePhoto(item.image_path).catch(() => {});
+    },
+    [changeListItem, onError],
+  );
+
   const removeItem = useCallback(
     async (id: string) => {
       const before = itemsRef.current.find((i) => i.id === id);
@@ -708,6 +737,7 @@ export function useHabitData(userId: string, onError: (message: string) => void)
         await store.deleteItem(id);
         // A sync refresh during the request can bring the item back from the phone's copy.
         drop();
+        if (before.image_path) await store.removePhoto(before.image_path).catch(() => {});
       } catch (error) {
         setItems((current) => (current.some((i) => i.id === id) ? current : [...current, before]));
         onError(errorMessage(error, "Could not delete it from the list."));
@@ -817,6 +847,7 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     addItems,
     renameItem,
     finishItem,
+    setItemCover,
     removeItem,
     reload,
   };

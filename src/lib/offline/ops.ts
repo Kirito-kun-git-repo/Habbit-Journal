@@ -86,12 +86,12 @@ export function isEntryOp(op: Op): op is EntryOp {
 
 /**
  * The habit and day an entry photo belongs to, read from its path
- * (userId/habitId/YYYY-MM-DD-uuid.ext). Null for habit and subtask icons.
+ * (userId/habitId/YYYY-MM-DD-uuid.ext). Null for habit and subtask icons and covers.
  */
 export function photoKey(path: string): string | null {
   const [, folder, file] = path.split("/");
   const date = file?.slice(0, 10) ?? "";
-  if (!folder || folder === "habits" || folder === "subtasks") return null;
+  if (!folder || folder === "habits" || folder === "subtasks" || folder === "items") return null;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || file[10] !== "-") return null;
   return entryKey(folder, date);
 }
@@ -136,6 +136,7 @@ export function applyPending(snapshot: View, ops: StoredOp[]): View {
         user_id: op.userId,
         name: op.name,
         finished_on: null,
+        image_path: null,
         created_at: op.createdAt,
         updated_at: op.createdAt,
       });

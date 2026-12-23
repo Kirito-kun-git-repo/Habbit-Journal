@@ -314,6 +314,13 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
       setup(async () => remote.renameItem(await serverItemId(id), name.trim()), mapItem(id, { name: name.trim() })),
     setItemFinished: (id, finishedOn) =>
       setup(async () => remote.setItemFinished(await serverItemId(id), finishedOn), mapItem(id, { finished_on: finishedOn })),
+    setItemImage: (id, path) =>
+      setup(async () => {
+        // A cover can follow a name added a moment ago: let that name reach the server first.
+        const waiting = (await db.listOps(await userId())).some((op) => op.type === "item.create" && op.id === id);
+        if (waiting) await engine?.syncNow();
+        await remote.setItemImage(await serverItemId(id), path);
+      }, mapItem(id, { image_path: path })),
     deleteItem: (id) =>
       setup(
         async () => remote.deleteItem(await serverItemId(id)),
@@ -434,6 +441,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
         user_id: uid,
         name: clean,
         finished_on: null,
+        image_path: null,
         created_at: at,
         updated_at: at,
       };
@@ -452,7 +460,7 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
     },
 
     async removePhoto(path) {
-      // Habit and subtask icons are setup, not logging.
+      // Habit and subtask icons and covers are setup, not logging.
       if (photoKey(path) === null) return setup(() => remote.removePhoto(path));
       const uid = await writerId();
       await outbox.run(async () => {

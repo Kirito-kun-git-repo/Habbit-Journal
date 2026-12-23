@@ -230,6 +230,8 @@ describe("localStore lists", () => {
     await localStore.setItemFinished(dune.id, "2026-12-22");
     expect((await localStore.listItems()).find((i) => i.id === dune.id)).toMatchObject({ name: "Dune Messiah", finished_on: "2026-12-22" });
     await localStore.setItemFinished(dune.id, null);
+    await localStore.setItemImage(dune.id, "u/items/dune");
+    expect((await localStore.listItems()).find((i) => i.id === dune.id)?.image_path).toBe("u/items/dune");
     expect((await localStore.listItems()).find((i) => i.id === dune.id)?.finished_on).toBeNull();
     await localStore.deleteItem(dune.id);
     expect((await localStore.listItems()).map((i) => i.name)).toEqual(["Emma"]);

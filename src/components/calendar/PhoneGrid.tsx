@@ -9,7 +9,7 @@ import { PHONE_DAYS } from "@/lib/dayStrip";
 import { useDayScroller, type GridApi } from "@/lib/hooks/useDayScroller";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
 import { useMoveEntry } from "@/lib/hooks/useMoveEntry";
-import { itemNames } from "@/lib/items";
+import { dayCover, itemNames } from "@/lib/items";
 import { canMoveTo, moveMark } from "@/lib/moves";
 import type { QuickChange } from "@/lib/quick";
 import {
@@ -232,6 +232,7 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
                     isWeekend={isWeekend(date)}
                     offDay={isOffDay(habit, date)}
                     itemNames={itemNames(habit, entryMap[habit.id]?.[date], itemsByHabit[habit.id])}
+                    cover={dayCover(habit, entryMap[habit.id]?.[date], itemsByHabit[habit.id])}
                     weekResult={weekInfo.pills[habit.id]?.[date] ?? null}
                     onOpen={onOpenCell}
                     onActivate={onActivate}

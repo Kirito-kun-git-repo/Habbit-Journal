@@ -679,6 +679,36 @@ describe("lists", () => {
     expect(fake.items).toEqual([]);
   });
 
+  it("puts a cover on an item, and takes it off", async () => {
+    const item = await fake.remote.createItem("habit-read", "Dune");
+    await store.listItems();
+    await store.setItemImage(item.id, "u/items/dune.jpg");
+    expect((await db.getSnapshot(USER))?.items).toMatchObject([{ image_path: "u/items/dune.jpg" }]);
+    expect(fake.items).toMatchObject([{ image_path: "u/items/dune.jpg" }]);
+    await store.setItemImage(item.id, null);
+    expect((await db.getSnapshot(USER))?.items).toMatchObject([{ image_path: null }]);
+    expect(fake.items).toMatchObject([{ image_path: null }]);
+  });
+
+  it("sends a name added a moment ago before its cover, also when the server has a twin", async () => {
+    const twin = await fake.remote.createItem("habit-read", "Dune");
+    online = false;
+    const typed = await store.createItem("habit-read", "Dune");
+    expect(typed.id).not.toBe(twin.id);
+    online = true;
+    store.startSync(USER);
+    await store.setItemImage(typed.id, "u/items/dune.jpg");
+    store.stopSync();
+    expect(fake.items).toMatchObject([{ id: twin.id, image_path: "u/items/dune.jpg" }]);
+    expect((await db.getSnapshot(USER))?.items).toMatchObject([{ id: twin.id, image_path: "u/items/dune.jpg" }]);
+  });
+
+  it("refuses a cover offline", async () => {
+    online = false;
+    await expect(store.setItemImage("i-1", "u/items/dune.jpg")).rejects.toThrow("Needs a connection");
+    expect(fake.calls).not.toContain("setItemImage");
+  });
+
   it("points to the sync badge for a name that did not sync", async () => {
     const item = await store.createItem("habit-read", "Dune");
     const [op] = await db.listOps(USER);
