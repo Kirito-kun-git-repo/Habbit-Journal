@@ -14,7 +14,6 @@ import type { Exercise, Habit, HabitEntry, Subtask } from "@/lib/data";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
 import { haptic } from "@/lib/haptics";
-import { useBackClose } from "@/lib/hooks/useBackClose";
 import { dayCover, usesList } from "@/lib/items";
 import { TALL_RATIO, peekPictures, peekSummary, peekWorkout, type PeekGroup } from "@/lib/peek";
 import type { QuickChange } from "@/lib/quick";
@@ -103,8 +102,6 @@ export function CellDialog({
     else leave();
   }, [leave]);
   const dismiss = () => leave();
-  // The phone's back button closes the card, and the app stays open.
-  useBackClose(dismiss);
 
   const openEntry = () => {
     // Save a pending amount first, so the entry opens with it.

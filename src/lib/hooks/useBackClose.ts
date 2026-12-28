@@ -3,8 +3,10 @@
 import { useEffect, useRef } from "react";
 
 /**
- * The phone's back button closes the layer on top (a dialog) and leaves the
- * app where it is.
+ * The phone's back button closes the layer on top and leaves the app where it
+ * is. A layer is a dialog, a sheet, a full-size photo, or a view other than
+ * the Grid: back from there shows the Grid. With no layer left, back leaves
+ * the app, as it does on any page.
  *
  * All open layers share one extra step in the browser history. Back takes that
  * step and the top layer's `onBack` runs. When the last layer closes by a
@@ -51,11 +53,13 @@ function listen() {
   });
 }
 
-export function useBackClose(onBack: () => void) {
+/** `active` is whether the layer is there now: an open dialog, a view that is not the Grid. */
+export function useBackClose(onBack: () => void, active = true) {
   const latest = useRef(onBack);
   latest.current = onBack;
 
   useEffect(() => {
+    if (!active) return;
     listen();
     window.clearTimeout(tidy);
     const layer = () => latest.current();
@@ -74,5 +78,5 @@ export function useBackClose(onBack: () => void) {
         window.history.back();
       }, TIDY_MS);
     };
-  }, []);
+  }, [active]);
 }

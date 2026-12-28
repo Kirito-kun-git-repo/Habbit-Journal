@@ -48,7 +48,8 @@ import {
 import { haptic } from "@/lib/haptics";
 import { type GridApi } from "@/lib/hooks/useDayScroller";
 import { useHabitData } from "@/lib/hooks/useHabitData";
-import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { useBackClose } from "@/lib/hooks/useBackClose";
+import { PHONE_QUERY, useIsPhone } from "@/lib/hooks/useIsPhone";
 import { useOnline } from "@/lib/hooks/useOnline";
 import { useSync } from "@/lib/hooks/useSync";
 import { useToday } from "@/lib/hooks/useToday";
@@ -101,7 +102,17 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   // stays, so the tab returns with the first workout habit.
   const hasWorkouts = data.habits.some((h) => h.tracking === "workout");
   const hiddenViews = hasWorkouts ? NONE_HIDDEN : LIFTS_HIDDEN;
-  const view = visibleView(savedView, hiddenViews);
+  const isPhone = useIsPhone();
+  // A phone opens on the Grid, whatever view it was left on: the Grid is its
+  // home. Until the saved view is set to it, show it anyway, so no other view flashes.
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (window.matchMedia(PHONE_QUERY).matches) setView("grid");
+    setOpened(true);
+  }, [setView]);
+  const view = isPhone && !opened ? "grid" : visibleView(savedView, hiddenViews);
+  // On a phone, back from any other view shows the Grid. Back on the Grid leaves the app.
+  useBackClose(() => setView("grid"), isPhone && view !== "grid");
 
   const [target, setTarget] = useState<EntryTarget | null>(null);
   // Stable: a name added or finished in the editor re-renders this, and focus must not move.
@@ -111,7 +122,6 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const [moreOpen, setMoreOpen] = useState(false);
   const closeMore = useCallback(() => setMoreOpen(false), []);
   // Phones get the tab bar, the one-row header and a Grid seven days wide.
-  const isPhone = useIsPhone();
   // Logging saves on this phone offline; say so while the network is gone.
   const online = useOnline();
 
