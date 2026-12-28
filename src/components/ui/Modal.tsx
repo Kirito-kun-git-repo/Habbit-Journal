@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useBackClose } from "@/lib/hooks/useBackClose";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
@@ -43,7 +44,8 @@ const LAYOUT: Record<ModalVariant, { frame: string; panel: string; backdrop?: st
  * A side drawer on desktop and a bottom sheet on a narrow screen; with
  * `variant="full"`, a full-height sheet on a phone; with `variant="center"`,
  * a card in the middle of the screen. Traps focus, restores it
- * on close, and closes on Escape or backdrop click. Focus starts on the
+ * on close, and closes on Escape, on a backdrop click and on the phone's back
+ * button. Focus starts on the
  * control marked `data-autofocus`, if any. Pass a stable `onClose`: a new one
  * moves focus again.
  */
@@ -68,6 +70,7 @@ export function Modal({
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreTo = useRef<HTMLElement | null>(null);
+  useBackClose(onClose, open);
 
   useEffect(() => {
     if (!open) return;

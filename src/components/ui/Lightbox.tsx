@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { CloseIcon } from "@/components/ui/icons";
+import { useBackClose } from "@/lib/hooks/useBackClose";
 
 /**
  * Full-screen look at one picture. `contain` on a dim backdrop, so whatever was
@@ -17,6 +18,9 @@ export function Lightbox({
   caption: string;
   onClose: () => void;
 }) {
+  // The phone's back button closes the picture, and what is under it stays.
+  useBackClose(onClose, Boolean(path));
+
   useEffect(() => {
     if (!path) return;
     const onKey = (event: KeyboardEvent) => {

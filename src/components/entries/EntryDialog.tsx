@@ -25,7 +25,6 @@ import { Lightbox } from "@/components/ui/Lightbox";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
 import { haptic } from "@/lib/haptics";
-import { useBackClose } from "@/lib/hooks/useBackClose";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { useOnline } from "@/lib/hooks/useOnline";
 import { changeItem, changeUnnamed, usesList, type DayItems } from "@/lib/items";
@@ -381,8 +380,7 @@ export function EntryDialog({
     onClose();
   }, [discardOrphans, flush, onClose]);
 
-  // The phone's back button closes the editor, and so saves, and the app stays open.
-  useBackClose(close);
+  // The phone's back button closes the editor through Modal, and so saves.
 
   const handleDelete = async () => {
     window.clearTimeout(saveTimer.current);
