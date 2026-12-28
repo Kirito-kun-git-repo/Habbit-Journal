@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
-import { CheckIcon, CloseIcon, ImageIcon } from "@/components/ui/icons";
+import { CheckIcon, CloseIcon, ImageIcon, TrashIcon } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/Toast";
 import {
   store,
@@ -24,17 +24,19 @@ import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { Lightbox } from "@/components/ui/Lightbox";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
+import { haptic } from "@/lib/haptics";
+import { useBackClose } from "@/lib/hooks/useBackClose";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { useOnline } from "@/lib/hooks/useOnline";
 import { changeItem, changeUnnamed, usesList, type DayItems } from "@/lib/items";
 import { SHEET_BODY_PAD_BOTTOM } from "@/lib/phoneChrome";
+import { isEmptyDraft } from "@/lib/quick";
 import { formatAmount, isWeekly, storedCompleted } from "@/lib/schedule";
 import { AmountInput } from "./AmountInput";
 import { NotesEditor } from "./NotesEditor";
 import { PhotoGallery, validateImage } from "./PhotoUploader";
 import { WorkoutLog } from "./WorkoutLog";
 import {
-  countLostSets,
   draftFromBlocks,
   isShownBlock,
   prefillGroups,
@@ -43,12 +45,22 @@ import {
   type DraftBlock,
 } from "@/lib/workout";
 
+/** How long after the last change the entry saves. A close, a back press or a hidden tab saves at once. */
+const SAVE_DELAY_MS = 500;
+
+type SaveState = "idle" | "saving" | "saved" | "failed";
+
 /** `focus` names a workout block to scroll to: a subtask id, or "day". */
 export type EntryTarget = { habit: Habit; date: ISODate; focus?: string };
 
 /**
  * Mount one dialog per habit/day — the caller keys it on the target, so every
  * open starts from the saved entry rather than whatever the last open left behind.
+ *
+ * There is no Save button. Every change saves by itself a moment later, and
+ * at once when the dialog closes, the back button is pressed or the app goes
+ * to the background: nothing typed here can be lost by leaving. A dialog that
+ * was only looked at saves nothing.
  */
 export function EntryDialog({
   target,
@@ -77,8 +89,8 @@ export function EntryDialog({
   const titleId = useId();
   const notesId = useId();
 
-  // A brand-new entry opens pre-marked as completed: that is the common case
-  // and makes the primary interaction click → Save.
+  // A brand-new entry opens pre-marked as completed: that is the common case.
+  // The mark is stored with the first change, not by opening the dialog.
   const [completed, setCompleted] = useState(entry?.completed ?? subtasks.length === 0);
   const [doneSubtasks, setDoneSubtasks] = useState<string[]>(() => {
     const live = new Set(subtasks.map((s) => s.id));
@@ -114,7 +126,7 @@ export function EntryDialog({
   // How many day photos are in flight, and which subtask is mid-upload.
   const [uploading, setUploading] = useState(0);
   const [busySubtask, setBusySubtask] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [zoom, setZoom] = useState<{ path: string; caption: string } | null>(null);
 
   // The workout log edits a draft. Saved sets open confirmed; a ticked split
@@ -132,8 +144,6 @@ export function EntryDialog({
     );
   });
   const [workout, setWorkout] = useState<DraftBlock[]>(workoutStart.draft);
-  // The draft the user was warned about: a second Save of the same one goes through.
-  const [warned, setWarned] = useState<DraftBlock[] | null>(null);
   const [copiedFrom, setCopiedFrom] = useState<Record<string, ISODate>>(workoutStart.copiedFrom);
 
   // Opened from "Log exercises ›": bring that split's block into view.
@@ -149,15 +159,20 @@ export function EntryDialog({
 
   // Objects uploaded during this session that aren't referenced by a saved
   // entry yet — cleaned up on close, or kept and their predecessors dropped on save.
+  // Assigned each render, further down: the draft as the fields stand now.
+  const buildRef = useRef<() => EntryDraft>(null!);
   const orphans = useRef<string[]>([]);
   const savedPaths = useRef<string[]>([
     ...(entry?.photo_paths ?? []),
     ...Object.values(entry?.subtask_photos ?? {}),
   ]);
 
-  const discardOrphans = useCallback(async () => {
-    const paths = orphans.current;
-    orphans.current = [];
+  /** Removes uploads nothing points at. A photo in the draft stays: its save may still be on the way. */
+  const discardOrphans = useCallback(async (all = false) => {
+    const draft = all ? null : buildRef.current();
+    const kept = new Set(draft ? [...draft.photo_paths, ...Object.values(draft.subtask_photos)] : []);
+    const paths = orphans.current.filter((path) => !kept.has(path));
+    orphans.current = orphans.current.filter((path) => kept.has(path));
     await Promise.all(paths.map((path) => store.removePhoto(path).catch(() => {})));
   }, []);
 
@@ -167,11 +182,6 @@ export function EntryDialog({
     orphans.current = orphans.current.filter((p) => p !== path);
     void store.removePhoto(path).catch(() => {});
   }, []);
-
-  const close = useCallback(() => {
-    void discardOrphans();
-    onClose();
-  }, [discardOrphans, onClose]);
 
   const { habit, date } = target;
   const color = habitColor(habit.color);
@@ -188,6 +198,7 @@ export function EntryDialog({
   const percent = hasSubtasks ? Math.round((doneCount / subtasks.length) * 100) : 0;
 
   const toggleSubtask = (id: string) => {
+    haptic("tick");
     const ticking = !doneSubtasks.includes(id);
     setDoneSubtasks((current) =>
       current.includes(id) ? current.filter((s) => s !== id) : [...current, id],
@@ -254,21 +265,10 @@ export function EntryDialog({
     releaseIfUnsaved(path);
   };
 
-  const lostSets = isWorkout ? countLostSets(workout, workoutGroups(subtasks, doneSubtasks)) : 0;
-  const saveAnyway = lostSets > 0 && warned === workout;
+  // --- saving -------------------------------------------------------------------
 
-  const handleSave = async () => {
-    if (lostSets > 0 && !saveAnyway) {
-      setWarned(workout);
-      notify(
-        lostSets === 1
-          ? "1 set has no valid reps or weight, so it won't be saved. Fix the red row, or save anyway."
-          : `${lostSets} sets have no valid reps or weight, so they won't be saved. Fix the red rows, or save anyway.`,
-        "error",
-      );
-      return;
-    }
-    setSaving(true);
+  /** The entry as the fields stand now. */
+  const buildDraft = (): EntryDraft => {
     const trimmed = note.trim();
     const live = new Set(subtasks.map((s) => s.id));
     const keptSubtaskPhotos = Object.fromEntries(
@@ -282,7 +282,7 @@ export function EntryDialog({
     const savedWorkout = isWorkout
       ? workoutForSave(entry?.workout ?? [], workout, workoutGroups(subtasks, doneSubtasks), subtasks)
       : (entry?.workout ?? []);
-    const ok = await onSave({
+    return {
       habit_id: habit.id,
       date,
       completed: storedCompleted(
@@ -298,58 +298,131 @@ export function EntryDialog({
       workout: savedWorkout,
       // Nothing logged means nothing to name. Otherwise the names stay, also while the list is off.
       items: isAmount && savedAmount === null ? [] : dayItems,
-    });
-    setSaving(false);
-    if (!ok) return;
-
-    // Whatever the saved entry now points at is no longer an orphan; whatever
-    // it used to point at and no longer does becomes one.
-    const referenced = new Set([...photos, ...Object.values(keptSubtaskPhotos)]);
-    orphans.current = orphans.current.filter((p) => !referenced.has(p));
-    for (const path of savedPaths.current) {
-      if (!referenced.has(path)) orphans.current.push(path);
-    }
-    savedPaths.current = [...referenced];
-    await discardOrphans();
-
-    notify("Entry saved.", "success");
-    onClose();
+    };
   };
+  buildRef.current = buildDraft;
+
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  // What the store was last sent: the dialog as it opened, until the first change.
+  const sent = useRef<string | null>(null);
+  if (sent.current === null) sent.current = JSON.stringify(buildDraft());
+  const saveTimer = useRef(0);
+  const inFlight = useRef(0);
+  // The entry was deleted from here: nothing may save after that.
+  const gone = useRef(false);
+  const entryRef = useRef(entry);
+  entryRef.current = entry;
+  const subtasksRef = useRef(subtasks);
+  subtasksRef.current = subtasks;
+
+  /** Sends the entry now, if it differs from what was last sent. */
+  const flush = useCallback(() => {
+    window.clearTimeout(saveTimer.current);
+    if (gone.current) return;
+    const draft = buildRef.current();
+    const signature = JSON.stringify(draft);
+    if (signature === sent.current) return;
+    sent.current = signature;
+
+    // Everything was taken out again: the row goes, as after a quick untick.
+    const empty = isEmptyDraft(draft, subtasksRef.current);
+    if (empty && !entryRef.current) return;
+
+    inFlight.current += 1;
+    setSaveState("saving");
+    void (empty ? onDelete(draft.habit_id, draft.date) : onSave(draft)).then((ok) => {
+      inFlight.current -= 1;
+      if (!ok) {
+        // The next change, or the close, sends it again.
+        sent.current = "";
+        setSaveState("failed");
+        return;
+      }
+      // Whatever the saved entry now points at is no longer an orphan; whatever
+      // it used to point at and no longer does goes. A delete took its photos itself.
+      const referenced = new Set([...draft.photo_paths, ...Object.values(draft.subtask_photos)]);
+      orphans.current = orphans.current.filter((path) => !referenced.has(path));
+      const dropped = empty ? [] : savedPaths.current.filter((path) => !referenced.has(path));
+      savedPaths.current = [...referenced];
+      for (const path of dropped) void store.removePhoto(path).catch(() => {});
+      if (inFlight.current === 0) setSaveState("saved");
+    });
+  }, [onDelete, onSave]);
+
+  // Every change saves a moment later. The first run is the dialog opening.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!opened.current) {
+      opened.current = true;
+      return;
+    }
+    window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(flush, SAVE_DELAY_MS);
+  }, [completed, doneSubtasks, note, amount, dayItems, photos, subtaskPhotos, workout, flush]);
+
+  // Leaving by any way saves first: the app sent to the background, the tab
+  // closed, or the dialog taken away.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [flush]);
+
+  const close = useCallback(() => {
+    flush();
+    void discardOrphans();
+    onClose();
+  }, [discardOrphans, flush, onClose]);
+
+  // The phone's back button closes the editor, and so saves, and the app stays open.
+  useBackClose(close);
 
   const handleDelete = async () => {
-    setSaving(true);
+    window.clearTimeout(saveTimer.current);
+    gone.current = true;
+    setDeleting(true);
     const ok = await onDelete(habit.id, date);
-    setSaving(false);
-    if (!ok) return;
-    await discardOrphans();
+    setDeleting(false);
+    if (!ok) {
+      gone.current = false;
+      return;
+    }
+    await discardOrphans(true);
     notify("Entry deleted.");
     onClose();
   };
 
-  const busy = saving || uploading > 0 || busySubtask !== null;
+  const uploadingNow = uploading > 0 || busySubtask !== null;
 
   return (
     <Modal open onClose={close} labelledBy={titleId} variant={isPhone ? "full" : "drawer"}>
       {/* On a phone the sheet is the screen: the header and the footer stay put
           inside the safe areas, and only the body scrolls. */}
       <div
-        className={isPhone ? "flex min-h-0 flex-1 flex-col pt-safe pb-safe" : "flex min-h-full flex-col"}
+        className={isPhone ? "soft flex min-h-0 flex-1 flex-col pt-safe pb-safe" : "soft flex min-h-full flex-col"}
         onKeyDown={(event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !busy) {
+          if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !uploadingNow) {
             event.preventDefault();
-            void handleSave();
+            close();
           }
         }}
       >
         <div
-          className={`flex shrink-0 items-start justify-between gap-3 border-b border-line py-4 ${
-            isPhone ? "px-4" : "px-5"
+          className={`flex shrink-0 items-center gap-3 border-b border-line py-3 ${
+            isPhone ? "pl-4 pr-2.5" : "pl-5 pr-3.5"
           }`}
         >
-          <div>
+          <div className="min-w-0 flex-1">
             <h2
               id={titleId}
-              className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.015em] text-ink"
+              className="flex items-center gap-2.5 text-[17px] font-semibold tracking-[-0.015em] text-ink"
             >
               <HabitBadge
                 imagePath={habit.image_path}
@@ -362,16 +435,21 @@ export function EntryDialog({
                     : undefined
                 }
               />
-              {habit.name}
+              <span className="min-w-0">
+                <span className="block truncate leading-tight">{habit.name}</span>
+                <span className="block truncate text-[13.5px] font-normal tracking-normal text-muted">
+                  {formatLongDate(date)}
+                </span>
+              </span>
             </h2>
-            <p className="text-[14px] text-muted">{formatLongDate(date)}</p>
           </div>
+          <SaveBadge state={saveState} color={color} />
           <button
             type="button"
             onClick={close}
             aria-label="Close entry"
-            className={`flex items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink ${
-              isPhone ? "-mr-3 h-11 w-11" : "-mr-1.5 h-8 w-8"
+            className={`flex shrink-0 items-center justify-center rounded-full bg-sunken text-ink-soft transition duration-150 hover:text-ink active:scale-90 ${
+              isPhone ? "h-11 w-11" : "h-9 w-9"
             }`}
           >
             <CloseIcon className="h-[18px] w-[18px]" />
@@ -456,7 +534,7 @@ export function EntryDialog({
                   />
                   <div ref={chooser}>
                     {choosing ? (
-                      <div className="rounded-sm border border-line p-2.5">
+                      <div className="rounded-md border border-line p-2.5">
                         <ItemSearch
                           habit={habit}
                           onPick={(item) => {
@@ -524,7 +602,7 @@ export function EntryDialog({
                   return (
                     <li
                       key={subtask.id}
-                      className="overflow-hidden rounded-sm border transition-colors duration-150"
+                      className="overflow-hidden rounded-md border transition-colors duration-150"
                       style={{
                         borderColor: done ? color : "var(--color-line-strong)",
                         backgroundColor: done
@@ -559,10 +637,10 @@ export function EntryDialog({
                         role="checkbox"
                         aria-checked={done}
                         onClick={() => toggleSubtask(subtask.id)}
-                        className="flex w-full items-center gap-3 px-3.5 py-3 text-left"
+                        className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-transform duration-150 active:scale-[0.99]"
                       >
                         <span
-                          className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-xs border transition-colors duration-150"
+                          className="flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors duration-150"
                           style={
                             done
                               ? { borderColor: color, backgroundColor: color, color: "#fff" }
@@ -608,20 +686,23 @@ export function EntryDialog({
               type="button"
               role="switch"
               aria-checked={completed}
-              onClick={() => setCompleted((value) => !value)}
-              className="flex w-full items-center gap-3 rounded-sm border px-3.5 py-3 text-left transition-colors duration-150"
+              onClick={() => {
+                haptic("tick");
+                setCompleted((value) => !value);
+              }}
+              className="flex w-full items-center gap-3 rounded-md border px-4 py-3.5 text-left transition duration-150 active:scale-[0.99]"
               style={
                 completed
                   ? { borderColor: color, backgroundColor: `color-mix(in srgb, ${color} 12%, var(--color-surface))` }
-                  : { borderColor: "var(--color-line-strong)", backgroundColor: "#fff" }
+                  : { borderColor: "var(--color-line-strong)", backgroundColor: "var(--color-surface)" }
               }
             >
               <span
-                className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-xs border transition-colors duration-150"
+                className="flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors duration-150"
                 style={
                   completed
                     ? { borderColor: color, backgroundColor: color, color: "#fff" }
-                    : { borderColor: "var(--color-line-strong)", backgroundColor: "#fff" }
+                    : { borderColor: "var(--color-line-strong)", backgroundColor: "var(--color-surface)" }
                 }
               >
                 {completed && <CheckIcon className="anim-mark h-[15px] w-[15px]" />}
@@ -659,7 +740,7 @@ export function EntryDialog({
           <NotesEditor id={notesId} value={note} onChange={setNote} />
         </div>
 
-        {/* 56 px on a phone, so the rest-timer pill clears it. */}
+        {/* 56 px on a phone, so the rest-timer pill clears it. No Save: the entry saves by itself. */}
         <div
           className={
             isPhone
@@ -670,24 +751,23 @@ export function EntryDialog({
           <Button
             variant="primary"
             size={isPhone ? "lg" : "md"}
-            onClick={() => void handleSave()}
-            disabled={busy}
+            className="flex-1 rounded-full font-semibold active:scale-[0.98]"
+            onClick={close}
+            disabled={uploadingNow || deleting}
             style={{ backgroundColor: color }}
           >
-            {saving ? "Saving…" : saveAnyway ? "Save anyway" : "Save"}
-          </Button>
-          <Button variant="secondary" size={isPhone ? "lg" : "md"} onClick={close} disabled={saving}>
-            Close
+            {uploadingNow ? "Uploading…" : "Done"}
           </Button>
           {entry && (
             <Button
               variant="danger"
               size={isPhone ? "lg" : "md"}
-              className="ml-auto"
+              className="rounded-full"
               onClick={() => void handleDelete()}
-              disabled={busy}
+              disabled={uploadingNow || deleting}
             >
-              Delete entry
+              <TrashIcon className="h-[16px] w-[16px]" />
+              {deleting ? "Deleting…" : "Delete"}
             </Button>
           )}
         </div>
@@ -698,6 +778,22 @@ export function EntryDialog({
         onClose={() => setZoom(null)}
       />
     </Modal>
+  );
+}
+
+/** Says that the entry is safe, in place of a Save button. Empty until something changed. */
+function SaveBadge({ state, color }: { state: SaveState; color: string }) {
+  if (state === "idle") return null;
+  return (
+    <span
+      role="status"
+      className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-medium ${
+        state === "failed" ? "bg-[color-mix(in_srgb,var(--color-danger)_12%,var(--color-surface))] text-danger" : "bg-sunken text-ink-soft"
+      }`}
+    >
+      {state === "saved" && <CheckIcon className="anim-mark h-[13px] w-[13px]" style={{ color }} />}
+      {state === "saving" ? "Saving…" : state === "saved" ? "Saved" : "Not saved"}
+    </span>
   );
 }
 
@@ -725,7 +821,7 @@ function SubtaskDayPhoto({
   const input = useRef<HTMLInputElement>(null);
 
   return (
-    <div className="border-t border-line px-3.5 py-2.5">
+    <div className="border-t border-line px-4 py-3">
       <input
         ref={input}
         type="file"

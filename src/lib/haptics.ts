@@ -1,9 +1,10 @@
 import { useSettings } from "@/lib/store/settings";
 
-export type HapticKind = "tick" | "set" | "timer";
+export type HapticKind = "open" | "tick" | "set" | "timer";
 
-/** Vibration patterns in ms: a tap, a firmer tap, and a long double buzz for "rest done". */
+/** Vibration patterns in ms: a touch as a dialog opens, a tap, a firmer tap, and a long double buzz for "rest done". */
 export const HAPTIC_PATTERNS: Record<HapticKind, number | number[]> = {
+  open: 8,
   tick: 12,
   set: 18,
   timer: [200, 100, 200, 100, 400],

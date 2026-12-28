@@ -36,7 +36,7 @@ export function QuickChip({
       role="checkbox"
       aria-checked={done}
       onClick={onToggle}
-      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-[13.5px] font-medium transition-colors duration-150 max-md:min-h-11"
+      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-[13.5px] font-medium transition duration-150 active:scale-[0.95] max-md:min-h-11"
       style={
         done
           ? {
@@ -57,7 +57,7 @@ export function QuickChip({
               }
       }
     >
-      {(done || soft) && <CheckIcon className="h-[14px] w-[14px] shrink-0" style={{ color }} />}
+      {(done || soft) && <CheckIcon className="anim-mark h-[14px] w-[14px] shrink-0" style={{ color }} />}
       {label}
     </button>
   );

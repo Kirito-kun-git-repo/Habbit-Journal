@@ -3,14 +3,16 @@
 import { forwardRef, useCallback, useMemo, useState } from "react";
 import { useItems } from "@/components/items/ItemsContext";
 import { HabitBadge } from "@/components/habits/HabitBadge";
-import type { Habit, Subtask } from "@/lib/data";
+import type { Exercise, Habit, Subtask } from "@/lib/data";
 import { dayOfMonth, isWeekend, today, weekdayShort, weekStart, type ISODate } from "@/lib/dates";
 import { PHONE_DAYS } from "@/lib/dayStrip";
 import { useDayScroller, type GridApi } from "@/lib/hooks/useDayScroller";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
+import { haptic } from "@/lib/haptics";
 import { useMoveEntry } from "@/lib/hooks/useMoveEntry";
 import { dayCover, itemNames } from "@/lib/items";
 import { canMoveTo, moveMark } from "@/lib/moves";
+import { opensPeek } from "@/lib/peek";
 import type { QuickChange } from "@/lib/quick";
 import {
   dayTotal,
@@ -21,10 +23,10 @@ import {
   isOffDay,
   type DayTotal,
 } from "@/lib/schedule";
+import { CellDialog } from "./CellDialog";
 import { DayTotalChart } from "./DayTotalChart";
 import { BlankCell, HabitCell } from "./HabitCell";
 import { MoveLabel } from "./MoveLabel";
-import { QuickSheet } from "./QuickSheet";
 
 /** A narrow habit column: picture, name and a short second line. */
 const HABIT_COL = 100;
@@ -45,6 +47,8 @@ type Props = {
   days: ISODate[];
   entryMap: EntryMap;
   subtasksByHabit: Record<string, Subtask[]>;
+  /** Their names, for the workout a day dialog lists. */
+  exercises: Exercise[];
   onOpenCell: (habitId: string, date: ISODate) => void;
   onQuick: (habit: Habit, date: ISODate, change: QuickChange) => void;
   /** A filled cell was dragged to an empty day of its row. */
@@ -58,13 +62,14 @@ type Props = {
  * The phone's Grid: one long strip of days under a fixed habit column, seven
  * days to a screen. It scrolls sideways with the finger's momentum, and when
  * it comes to rest it snaps so a whole day sits against the habit column. A
- * tap ticks a plain habit or opens the quick sheet for one with splits or an
- * amount; a long-press opens the full entry. A swipe only scrolls: the browser
+ * tap ticks a plain habit, or opens the day dialog for one with splits or an
+ * amount and for any day with a photo or a note; a long-press opens the full
+ * entry. A swipe only scrolls: the browser
  * sends no click once a finger pans, and the long-press timer stops. A filled
  * cell comes loose after the long-press: a drag from there moves its entry.
  */
 export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
-  { habits, days, entryMap, subtasksByHabit, onOpenCell, onQuick, onMoveEntry, onVisibleDateChange, onNeedMore },
+  { habits, days, entryMap, subtasksByHabit, exercises, onOpenCell, onQuick, onMoveEntry, onVisibleDateChange, onNeedMore },
   apiRef,
 ) {
   const todayISO = today();
@@ -84,17 +89,22 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
     onRest: setRestDay,
   });
 
-  const [quick, setQuick] = useState<{ habitId: string; date: ISODate } | null>(null);
+  const [quick, setQuick] = useState<{ habitId: string; date: ISODate; origin: { x: number; y: number } } | null>(
+    null,
+  );
   const closeQuick = useCallback(() => setQuick(null), []);
 
-  // A plain tick habit toggles in place; anything with more to say opens the sheet.
+  // A plain tick habit toggles in place; anything with more to say, or a photo
+  // or a note to show, opens the dialog.
   const onActivate = useCallback(
-    (habit: Habit, date: ISODate) => {
-      const plain = habit.tracking === "check" && (subtasksByHabit[habit.id] ?? []).length === 0;
-      if (plain) onQuick(habit, date, { kind: "toggle" });
-      else setQuick({ habitId: habit.id, date });
+    (habit: Habit, date: ISODate, anchor: DOMRect) => {
+      const opens = opensPeek(habit, entryMap[habit.id]?.[date], (subtasksByHabit[habit.id] ?? []).length);
+      if (!opens) return onQuick(habit, date, { kind: "toggle" });
+      // A touch back for the tap; the dialog grows out of the middle of the cell.
+      haptic("open");
+      setQuick({ habitId: habit.id, date, origin: { x: anchor.left + anchor.width / 2, y: anchor.top + anchor.height / 2 } });
     },
-    [onQuick, subtasksByHabit],
+    [entryMap, onQuick, subtasksByHabit],
   );
 
   // --- drag an entry to another day -----------------------------------------
@@ -271,14 +281,16 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
 
       {moving && <MoveLabel drag={moving} labelRef={move.label} />}
 
-      {/* Outside the scroller, so a drag inside the sheet never moves the days. */}
+      {/* Outside the scroller, so a drag inside the dialog never moves the days. */}
       {quick && quickHabit && (
-        <QuickSheet
+        <CellDialog
           key={`${quick.habitId}|${quick.date}`}
           habit={quickHabit}
           date={quick.date}
           entry={entryMap[quick.habitId]?.[quick.date]}
           subtasks={subtasksByHabit[quick.habitId] ?? []}
+          exercises={exercises}
+          origin={quick.origin}
           onQuick={onQuick}
           onOpen={onOpenCell}
           onClose={closeQuick}

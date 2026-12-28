@@ -44,6 +44,6 @@ describe("haptic", () => {
   });
 
   it("uses the patterns from the spec", () => {
-    expect(HAPTIC_PATTERNS).toEqual({ tick: 12, set: 18, timer: [200, 100, 200, 100, 400] });
+    expect(HAPTIC_PATTERNS).toEqual({ open: 8, tick: 12, set: 18, timer: [200, 100, 200, 100, 400] });
   });
 });

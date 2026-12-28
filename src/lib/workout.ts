@@ -240,7 +240,7 @@ export function newBlock(exerciseId: string, subtaskId: string | null, previous:
   };
 }
 
-/** ✓ on a row: log it, filling each empty field with last time's value. A row already logged stays as it is. */
+/** Logs a row, filling each empty field with last time's value. A row already logged stays as it is. */
 export function confirmSet(set: DraftSet): DraftSet {
   const { hint } = set;
   return {
@@ -276,6 +276,16 @@ export function stepWeight(set: DraftSet, delta: number): DraftSet {
   const base = Number.isFinite(shown) ? shown : 0;
   const next = Math.min(MAX_WEIGHT, Math.max(0, Math.round((base + delta) * 100) / 100));
   return editSet(set, "weight", String(next));
+}
+
+/** Whether a row still waits as a grey copy of an earlier set. */
+export function isHinted(set: DraftSet): boolean {
+  return !set.confirmed && set.hint !== null;
+}
+
+/** "Same as last time": logs every row that still shows last session's numbers. Typed rows stay as they are. */
+export function confirmHinted(block: DraftBlock): DraftBlock {
+  return { ...block, sets: block.sets.map((set) => (isHinted(set) ? confirmSet(set) : set)) };
 }
 
 /** "+ set": a new row hinting the row above — its logged value, else its own hint. */

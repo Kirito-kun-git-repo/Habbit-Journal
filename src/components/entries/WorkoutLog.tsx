@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { CheckIcon, CloseIcon, MinusIcon, PlusIcon, StarIcon } from "@/components/ui/icons";
+import { CloseIcon, MinusIcon, PlusIcon, StarIcon } from "@/components/ui/icons";
 import {
   exerciseKey,
   type Exercise,
@@ -18,11 +18,12 @@ import { useRestTimer } from "@/lib/store/restTimer";
 import { useSettings } from "@/lib/store/settings";
 import {
   addSet,
-  confirmSet,
+  confirmHinted,
   draftSetValue,
   editSet,
   formatKg,
   formatSets,
+  isHinted,
   markPRs,
   newBlock,
   previousSession,
@@ -38,6 +39,12 @@ const WEIGHT_STEP = 2.5;
 const inputClass =
   "w-full rounded-sm border border-line-strong bg-surface px-3 py-2 text-[15px] text-ink placeholder:text-muted/70 transition-colors duration-150 focus:border-accent";
 
+/** A set is logged: a firmer buzz, and the rest starts if the timer is on. */
+function setLogged() {
+  haptic("set");
+  if (useSettings.getState().restTimer) useRestTimer.getState().start();
+}
+
 const fieldClass =
   "tabular h-8 min-w-0 shrink-0 rounded-xs border bg-surface px-1 text-center text-[14.5px] text-ink placeholder:text-muted/60 transition-colors duration-150 focus:border-accent";
 
@@ -48,7 +55,8 @@ const phoneFieldClass =
 /**
  * The exercise log inside the entry dialog: one group per ticked split (or one
  * for a habit without splits), each a list of exercise cards. It edits a draft
- * the dialog owns and saves; only confirmed sets are ever stored.
+ * the dialog owns and saves by itself. A set is logged by typing its numbers,
+ * by − / +, or by "Same as last time"; a row left grey is never stored.
  */
 export function WorkoutLog({
   habit,
@@ -143,8 +151,8 @@ export function WorkoutLog({
             </div>
             {copied && pending && (
               <p className="text-[13px] leading-relaxed text-muted">
-                Grey numbers are last session. Tap ✓ to log a set as it was, or type over it.
-                Sets you leave grey are not saved. The exercise stays in the list.
+                Grey numbers are last session. Type over a set to log it, or tap “Same as last
+                time”. Sets you leave grey are not saved. The exercise stays in the list.
               </p>
             )}
 
@@ -233,7 +241,7 @@ function ExerciseCard({
   };
 
   return (
-    <div className="rounded-sm border border-line-strong bg-surface px-3 py-2.5">
+    <div className="rounded-md border border-line-strong bg-surface px-3.5 py-3">
       <div className="flex items-baseline justify-between gap-3">
         <p className="truncate text-[15px] font-medium text-ink">{name}</p>
         {best && <p className="tabular shrink-0 text-[13px] text-muted">{best}</p>}
@@ -260,15 +268,32 @@ function ExerciseCard({
         ))}
       </ol>
 
-      <Button
-        variant="ghost"
-        size={phone ? "lg" : "sm"}
-        className="mt-1.5 -ml-1"
-        onClick={() => onChange(addSet(block))}
-      >
-        <PlusIcon className="h-[15px] w-[15px]" />
-        set
-      </Button>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Button
+          variant="secondary"
+          size={phone ? "lg" : "sm"}
+          className="rounded-full active:scale-[0.97]"
+          onClick={() => onChange(addSet(block))}
+        >
+          <PlusIcon className="h-[15px] w-[15px]" />
+          Add set
+        </Button>
+        {block.sets.some(isHinted) && (
+          // One tap in place of a tick on every row.
+          <Button
+            variant="ghost"
+            size={phone ? "lg" : "sm"}
+            className="rounded-full active:scale-[0.97]"
+            style={{ color }}
+            onClick={() => {
+              onChange(confirmHinted(block));
+              setLogged();
+            }}
+          >
+            Same as last time
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -292,15 +317,28 @@ function SetRow({
   onRemove: () => void;
 }) {
   const n = index + 1;
-  // Logged, but out of range: the save would drop it, so say so.
-  const invalid = set.confirmed && draftSetValue(set) === null;
+  const value = draftSetValue(set);
+  // Logged, but out of range: it is not stored, so say so.
+  const invalid = set.confirmed && value === null;
+  const logged = value !== null;
+  // Typed in since the row last took focus: leaving the row then counts as "set done".
+  const typed = useRef(false);
+  const edit = (field: "weight" | "reps", text: string) => {
+    typed.current = true;
+    onChange(editSet(set, field, text));
+  };
   const border = invalid ? "border-danger" : "border-line-strong";
   const weightHint = set.hint ? (set.hint.weight === null ? "BW" : formatKg(set.hint.weight)) : "kg";
 
   return (
     <li
-      className="flex items-center gap-1"
-      title={invalid ? "Not saved: reps must be 1–999 and weight 0–1000 kg." : undefined}
+      className="flex flex-wrap items-center gap-1"
+      onBlur={(event) => {
+        // Focus that moves from the weight to the reps is still the same set.
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        if (typed.current && logged) setLogged();
+        typed.current = false;
+      }}
     >
       {phone && record ? (
         // A phone row has no PR column: the star stands in for the set number.
@@ -308,13 +346,24 @@ function SetRow({
           role="img"
           aria-label={`Set ${n}, personal record`}
           title="Personal record"
-          className="flex w-4 shrink-0 justify-end"
-          style={{ color }}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white"
+          style={{ backgroundColor: color }}
         >
           <StarIcon className="h-[13px] w-[13px]" />
         </span>
       ) : (
-        <span className="tabular w-4 shrink-0 text-right text-[12.5px] text-muted">{n}</span>
+        // The number fills with the habit's colour once the set is logged: what the tick used to say.
+        <span
+          aria-label={logged ? `Set ${n}, logged` : `Set ${n}, not logged`}
+          className="tabular flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold transition-colors duration-150"
+          style={
+            logged
+              ? { backgroundColor: color, color: "#fff" }
+              : { backgroundColor: "var(--color-sunken)", color: "var(--color-muted)" }
+          }
+        >
+          {n}
+        </span>
       )}
       <StepButton
         label={`Set ${n}: ${WEIGHT_STEP} kg less`}
@@ -328,7 +377,7 @@ function SetRow({
         inputMode="decimal"
         placeholder={weightHint}
         aria-label={`Set ${n} weight in kg`}
-        onChange={(event) => onChange(editSet(set, "weight", event.target.value))}
+        onChange={(event) => edit("weight", event.target.value)}
         className={phone ? `${phoneFieldClass} ${border} flex-[3]` : `${fieldClass} ${border} w-14`}
       />
       <StepButton
@@ -346,32 +395,9 @@ function SetRow({
         inputMode="numeric"
         placeholder={set.hint ? String(set.hint.reps) : "reps"}
         aria-label={`Set ${n} reps`}
-        onChange={(event) => onChange(editSet(set, "reps", event.target.value))}
+        onChange={(event) => edit("reps", event.target.value)}
         className={phone ? `${phoneFieldClass} ${border} flex-[2]` : `${fieldClass} ${border} w-12`}
       />
-      <button
-        type="button"
-        aria-pressed={set.confirmed}
-        aria-label={set.confirmed ? `Set ${n} logged` : `Log set ${n}`}
-        title={set.confirmed ? "Logged. Tap ✕ to leave it out." : "Log this set"}
-        onClick={() => {
-          // Typing already logged the row, so ✓ after it must keep the set, not
-          // turn it off. ✕ is the way to leave a set out.
-          onChange(confirmSet(set));
-          haptic("set");
-          if (useSettings.getState().restTimer) useRestTimer.getState().start();
-        }}
-        className={`flex shrink-0 items-center justify-center rounded-xs border transition-colors duration-150 ${
-          phone ? "h-11 w-11" : "h-8 w-8"
-        }`}
-        style={
-          set.confirmed
-            ? { borderColor: color, backgroundColor: color, color: "#fff" }
-            : { borderColor: "var(--color-line-strong)", color: "var(--color-muted)" }
-        }
-      >
-        <CheckIcon className="h-[15px] w-[15px]" />
-      </button>
       {!phone && (
         <span
           className="flex w-9 shrink-0 items-center gap-0.5 text-[12px] font-semibold"
@@ -390,12 +416,17 @@ function SetRow({
         aria-label={`Remove set ${n}`}
         title={`Remove set ${n}`}
         onClick={onRemove}
-        className={`flex shrink-0 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-sunken hover:text-danger ${
-          phone ? "h-11 w-11" : "h-8 w-7"
+        className={`flex shrink-0 items-center justify-center rounded-full text-muted transition duration-150 hover:bg-sunken hover:text-danger active:scale-90 ${
+          phone ? "h-11 w-9" : "h-8 w-7"
         }`}
       >
         <CloseIcon className="h-[15px] w-[15px]" />
       </button>
+      {invalid && (
+        <p className="w-full pl-7 text-[12.5px] text-danger">
+          Not saved yet: reps must be 1–999 and weight 0–1000 kg.
+        </p>
+      )}
     </li>
   );
 }
@@ -417,8 +448,8 @@ function StepButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className={`flex shrink-0 items-center justify-center rounded-xs border border-line-strong text-ink-soft transition-colors duration-150 hover:bg-sunken hover:text-ink ${
-        phone ? "h-11 w-11" : "h-8 w-7"
+      className={`flex shrink-0 items-center justify-center rounded-full border border-line-strong text-ink-soft transition duration-150 hover:bg-sunken hover:text-ink active:scale-90 ${
+        phone ? "h-11 w-11" : "h-8 w-8"
       }`}
     >
       {children}
@@ -548,7 +579,7 @@ function AddExercise({
           id={listId}
           role="listbox"
           aria-label="Exercises"
-          className="anim-fade absolute inset-x-0 top-11 z-10 overflow-hidden rounded-sm border border-line-strong bg-surface shadow-[0_2px_10px_rgba(38,35,31,0.07)]"
+          className="anim-fade absolute inset-x-0 top-12 z-10 overflow-hidden rounded-md border border-line-strong bg-surface shadow-[0_2px_10px_rgba(38,35,31,0.07)]"
         >
           {options.map((exercise, index) => (
             <li

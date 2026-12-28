@@ -28,6 +28,7 @@ export function EntryPhoto({
   fit = "cover",
   lazy = false,
   fallback,
+  onSize,
 }: {
   path: string;
   alt: string;
@@ -37,6 +38,8 @@ export function EntryPhoto({
   lazy?: boolean;
   /** Shown in place of the words when the photo can't load, where they don't fit. */
   fallback?: ReactNode;
+  /** The picture's own width and height, once it has loaded: for a layout that follows its shape. */
+  onSize?: (width: number, height: number) => void;
 }) {
   const online = useOnline();
   const [url, setUrl] = useState<string | null>(null);
@@ -89,6 +92,11 @@ export function EntryPhoto({
       loading={lazy ? "lazy" : undefined}
       src={url}
       alt={alt}
+      onLoad={
+        onSize
+          ? (event) => onSize(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)
+          : undefined
+      }
       onError={() => setFailed(true)}
       className={`${fit === "cover" ? "object-cover" : "object-contain"} ${className}`}
     />
