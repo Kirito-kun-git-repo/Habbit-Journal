@@ -512,6 +512,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
               days={days}
               entryMap={data.entryMap}
               subtasksByHabit={data.subtasksByHabit}
+              exercises={data.exercises}
               onOpenCell={openCell}
               onQuick={handleQuick}
               onMoveEntry={handleMoveEntry}

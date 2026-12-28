@@ -30,7 +30,7 @@ export function QuickItems({
   entry: HabitEntry | undefined;
   onQuick: (habit: Habit, date: ISODate, change: QuickChange) => void;
   compact?: boolean;
-  /** The popover and the phone sheet close here, so the picker is the only layer. */
+  /** The popover and the phone dialog close here, so the picker is the only layer. */
   onBeforeChoose?: () => void;
 }) {
   const items = useHabitItems(habit.id);

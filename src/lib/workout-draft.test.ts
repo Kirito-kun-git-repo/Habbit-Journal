@@ -7,7 +7,9 @@ import {
   confirmSet,
   draftFromBlocks,
   draftFromPrevious,
+  confirmHinted,
   draftSetValue,
+  isHinted,
   editSet,
   isShownBlock,
   newBlock,
@@ -315,5 +317,29 @@ describe("workoutForSave", () => {
       block(null, "pushup", [s(null, 18)]),
       block("old-split", "row", [s(40, 10)]),
     ]);
+  });
+});
+
+describe("confirmHinted", () => {
+  const hint = { weight: 40, reps: 8 };
+  const block: DraftBlock = {
+    key: "k",
+    subtaskId: null,
+    exerciseId: "bench",
+    sets: [
+      { weight: "", reps: "", confirmed: false, hint },
+      { weight: "45", reps: "6", confirmed: true, hint: null },
+      { weight: "", reps: "", confirmed: false, hint: null },
+    ],
+  };
+
+  it("logs the rows that still show last session, and no other row", () => {
+    const next = confirmHinted(block);
+    expect(next.sets.map((set) => draftSetValue(set))).toEqual([{ weight: 40, reps: 8 }, { weight: 45, reps: 6 }, null]);
+    expect(next.sets[2]).toEqual(block.sets[2]);
+  });
+
+  it("knows a grey row from a typed or an empty one", () => {
+    expect(block.sets.map(isHinted)).toEqual([true, false, false]);
   });
 });
