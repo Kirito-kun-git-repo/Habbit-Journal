@@ -78,3 +78,16 @@ describe("cards in the rest of an entry", () => {
     expect(isEmptyDraft(emptyDraft("read", "2026-12-29"), [])).toBe(true);
   });
 });
+
+describe("a day ticked before the habit counted numbers", () => {
+  it("counts as 1 on the number habit", async () => {
+    const { dayProgressFor, didAnything, loggedAmount } = await import("./schedule");
+    const ticked = makeEntry("read", "2026-12-28", { completed: true, amount: null });
+    const open = { ...read, target: null };
+    expect(loggedAmount(ticked)).toBe(1);
+    expect(didAnything(open, ticked, [])).toBe(true);
+    expect(dayProgressFor(open, ticked, []).complete).toBe(true);
+    expect(loggedAmount(makeEntry("read", "2026-12-28", { completed: false, amount: null }))).toBe(0);
+    expect(loggedAmount(makeEntry("read", "2026-12-28", { completed: true, amount: 3 }))).toBe(3);
+  });
+});
