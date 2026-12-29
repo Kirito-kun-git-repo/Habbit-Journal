@@ -528,6 +528,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
               onMoveEntry={handleMoveEntry}
               onVisibleDateChange={setAnchor}
               onNeedMore={growRange}
+              onDescribe={data.describeHabit}
+              onManage={() => setManagerOpen(true)}
             />
           ) : view === "grid" ? (
             <CalendarGrid

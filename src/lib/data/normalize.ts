@@ -27,13 +27,24 @@ function toNumber(value: unknown): number | null {
   return null;
 }
 
+/** The longest description the database takes. */
+export const DESCRIPTION_MAX = 500;
+
+/** A description as it is stored: trimmed, cut to the limit, null when empty. */
+export function cleanDescription(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim().slice(0, DESCRIPTION_MAX).trim();
+  return text ? text : null;
+}
+
 /**
  * Habits written before schedules existed carry none of these settings —
  * old localStorage rows, or a database read before migration 0006 ran. They
  * come out as daily tick habits, which is exactly how they behaved.
  */
 export function normalizeHabit(
-  row: Omit<Habit, keyof HabitSettings | "archived_on"> & Partial<HabitSettings> & { archived_on?: unknown },
+  row: Omit<Habit, keyof HabitSettings | "archived_on" | "description"> &
+    Partial<HabitSettings> & { archived_on?: unknown; description?: unknown },
 ): Habit {
   const schedule = SCHEDULES.includes(row.schedule as Schedule)
     ? (row.schedule as Schedule)
@@ -57,6 +68,8 @@ export function normalizeHabit(
     target: target !== null && target > 0 ? target : null,
     unit,
     has_list: row.has_list === true,
+    // Missing before migration 0010, and in rows saved before descriptions existed.
+    description: cleanDescription(row.description),
     // Missing before migration 0007, and in rows saved before archives existed.
     archived_on:
       typeof row.archived_on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.archived_on)

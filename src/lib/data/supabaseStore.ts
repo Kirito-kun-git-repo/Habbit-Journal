@@ -176,6 +176,11 @@ export const supabaseStore: RemoteStore = {
     if (error) fail("Could not change the colour", error, status);
   },
 
+  async describeHabit(id, description) {
+    const { error, status } = await supabaseClient().from("habits").update({ description }).eq("id", id);
+    if (error) fail("Could not save the description", error, status);
+  },
+
   async setHabitImage(id, path) {
     const { error, status } = await supabaseClient()
       .from("habits")

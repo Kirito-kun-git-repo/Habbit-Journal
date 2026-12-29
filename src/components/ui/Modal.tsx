@@ -121,7 +121,7 @@ export function Modal({
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
       document.body.style.overflow = previousOverflow;
-      restoreTo.current?.focus?.();
+      restoreTo.current?.focus?.({ preventScroll: true });
     };
   }, [open, onClose]);
 

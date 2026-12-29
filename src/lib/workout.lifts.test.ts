@@ -22,6 +22,7 @@ const gym: Habit = {
   archived_on: null,
   color: "#F43F5E",
   image_path: null,
+  description: null,
   schedule: "weekly",
   weekdays: [],
   tracking: "workout",

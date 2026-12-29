@@ -162,6 +162,7 @@ export const localStore: RemoteStore = {
       name,
       color,
       image_path: imagePath,
+      description: null,
       position: mine.reduce((max, h) => Math.max(max, h.position), -1) + 1,
       is_active: true,
       archived_on: null,
@@ -190,6 +191,16 @@ export const localStore: RemoteStore = {
     const habit = db.habits.find((h) => h.id === id && h.user_id === userId);
     if (!habit) throw new StoreError("That habit no longer exists.");
     habit.color = color;
+    habit.updated_at = now();
+    write(db);
+  },
+
+  async describeHabit(id, description) {
+    const userId = currentUserId();
+    const db = read();
+    const habit = db.habits.find((h) => h.id === id && h.user_id === userId);
+    if (!habit) throw new StoreError("That habit no longer exists.");
+    habit.description = description;
     habit.updated_at = now();
     write(db);
   },

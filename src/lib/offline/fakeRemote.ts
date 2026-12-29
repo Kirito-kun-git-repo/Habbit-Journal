@@ -88,6 +88,7 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
         name,
         color,
         image_path: imagePath,
+        description: null,
         position: habits.length,
         is_active: true,
         archived_on: null,
@@ -113,6 +114,9 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
     },
     async recolorHabit() {
       call("recolorHabit");
+    },
+    async describeHabit() {
+      call("describeHabit");
     },
     async setHabitImage() {
       call("setHabitImage");
