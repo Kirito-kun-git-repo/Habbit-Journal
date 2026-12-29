@@ -1,6 +1,6 @@
 import { habitColor } from "./colors";
 import type { Habit, HabitEntry, Subtask } from "./data/types";
-import type { ISODate } from "./dates";
+import { daysBetween, type ISODate } from "./dates";
 import { dayProgressFor, didAnything, isActiveOn, isWeekly } from "./schedule";
 
 /** One habit that was logged on a day. `fraction` is how much of its day got done, above 0. */
@@ -39,6 +39,32 @@ export function logFractions(days: ISODate[], logs: Record<ISODate, DayLog>, tod
   return days
     .filter((date) => date <= todayISO && (logs[date]?.of ?? 0) > 0)
     .map((date) => logs[date].blocks.length / logs[date].of);
+}
+
+/**
+ * The journal so far, for the account card: habits that are active today, days
+ * with anything logged, and logs in the 7 days that end today.
+ */
+export function journalStats(
+  habits: Habit[],
+  entries: HabitEntry[],
+  subtasksByHabit: Record<string, Subtask[]>,
+  todayISO: ISODate,
+): { habits: number; daysLogged: number; lastWeek: number } {
+  const byId = new Map(habits.map((habit) => [habit.id, habit]));
+  const days = new Set<ISODate>();
+  let lastWeek = 0;
+  for (const entry of entries) {
+    const habit = byId.get(entry.habit_id);
+    if (!habit || !didAnything(habit, entry, subtasksByHabit[habit.id] ?? [])) continue;
+    days.add(entry.date);
+    if (entry.date <= todayISO && daysBetween(entry.date, todayISO) < 7) lastWeek += 1;
+  }
+  return {
+    habits: habits.filter((habit) => isActiveOn(habit, todayISO)).length,
+    daysLogged: days.size,
+    lastWeek,
+  };
 }
 
 const MAX_UNIT = 16;

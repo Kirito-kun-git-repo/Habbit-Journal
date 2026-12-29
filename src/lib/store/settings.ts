@@ -50,6 +50,24 @@ export const NAME_FADE_LABELS: Record<NameFade, string> = {
 export const PHONE_NAME_FADE: NameFade = "bottom";
 export const DESKTOP_NAME_FADE: NameFade = "left";
 
+/** The Lifts tab's exercise list: full cards, or short rows that open in place. */
+export const LIFTS_LAYOUTS = ["cards", "rows"] as const;
+export type LiftsLayout = (typeof LIFTS_LAYOUTS)[number];
+
+export const LIFTS_LAYOUT_LABELS: Record<LiftsLayout, string> = {
+  cards: "Cards",
+  rows: "Rows that open",
+};
+
+/** A Journal day: its entries on a timeline with large photos, or a photo strip and short rows. */
+export const JOURNAL_LAYOUTS = ["timeline", "compact"] as const;
+export type JournalLayout = (typeof JOURNAL_LAYOUTS)[number];
+
+export const JOURNAL_LAYOUT_LABELS: Record<JournalLayout, string> = {
+  timeline: "Timeline",
+  compact: "Compact",
+};
+
 // Lives in its own module so the root layout, a server component, can read it.
 export { THEME_COLORS } from "@/lib/themeColors";
 
@@ -62,6 +80,8 @@ type SettingsState = {
   chartStyle: ChartStyle;
   /** Null until one is picked: each layout then uses its own default. */
   nameFade: NameFade | null;
+  liftsLayout: LiftsLayout;
+  journalLayout: JournalLayout;
   /** The tab the app opens on next time. */
   view: ViewKey;
   /** Short buzzes on ticks, sets and the end of a rest, where the phone can vibrate. */
@@ -74,6 +94,8 @@ type SettingsState = {
   setChartHeight: (height: number) => void;
   setChartStyle: (style: ChartStyle) => void;
   setNameFade: (fade: NameFade) => void;
+  setLiftsLayout: (layout: LiftsLayout) => void;
+  setJournalLayout: (layout: JournalLayout) => void;
   setView: (view: ViewKey) => void;
   setVibration: (on: boolean) => void;
   setRestTimer: (on: boolean) => void;
@@ -94,6 +116,8 @@ export const useSettings = create<SettingsState>()(
       chartHeight: 172,
       chartStyle: "overlay",
       nameFade: null,
+      liftsLayout: "cards",
+      journalLayout: "timeline",
       view: "today",
       vibration: true,
       restTimer: true,
@@ -103,6 +127,8 @@ export const useSettings = create<SettingsState>()(
       setChartHeight: (chartHeight) => set({ chartHeight }),
       setChartStyle: (chartStyle) => set({ chartStyle }),
       setNameFade: (nameFade) => set({ nameFade }),
+      setLiftsLayout: (liftsLayout) => set({ liftsLayout }),
+      setJournalLayout: (journalLayout) => set({ journalLayout }),
       setView: (view) => set({ view }),
       setVibration: (vibration) => set({ vibration }),
       setRestTimer: (restTimer) => set({ restTimer }),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { InstallRow } from "@/components/pwa/InstallRow";
 import { IosInstallSheet } from "@/components/pwa/IosInstallSheet";
 import { RestTimerSetting } from "./RestTimerSetting";
@@ -10,6 +10,10 @@ import {
   DESKTOP_NAME_FADE,
   FONTS,
   FONT_LABELS,
+  JOURNAL_LAYOUTS,
+  JOURNAL_LAYOUT_LABELS,
+  LIFTS_LAYOUTS,
+  LIFTS_LAYOUT_LABELS,
   NAME_FADES,
   NAME_FADE_LABELS,
   THEMES,
@@ -97,117 +101,196 @@ export function SettingsMenu() {
   );
 }
 
-/**
- * The theme swatches and the typeface list. The Look menu shows them on
- * desktop; the More sheet shows them on phones, where each row grows to a
- * 44px target.
- */
-export function LookOptions({ defaultFade }: { defaultFade: NameFade }) {
-  const { theme, font, chartStyle, nameFade, setTheme, setFont, setChartStyle, setNameFade } = useSettings();
-  const fade = nameFade ?? defaultFade;
+const HEADING = "pb-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted";
+const OPTION = "rounded-sm border transition-colors duration-150 max-md:min-h-11";
+const ON = "border-accent bg-accent-tint text-ink";
+const OFF = "border-line-strong text-ink-soft hover:bg-sunken";
 
+export type LookSection = {
+  id: string;
+  title: string;
+  /** The choice in force, in words: for a row that shows it closed. */
+  value: string;
+  /** The row's badge on the phone: a letter on a colour. */
+  letter: string;
+  color: string;
+  body: ReactNode;
+};
+
+/**
+ * Every Look setting as a titled block of choices. The Look menu lists them
+ * all on a desktop; the More sheet shows each as a row that opens.
+ */
+export function useLookSections(defaultFade: NameFade): LookSection[] {
+  const settings = useSettings();
+  const fade = settings.nameFade ?? defaultFade;
+
+  /** A row of text choices: two or more buttons of equal width. */
+  const choices = <K extends string>(
+    keys: readonly K[],
+    labels: Record<K, string>,
+    current: K,
+    pick: (key: K) => void,
+  ) => (
+    <div className="grid grid-cols-2 gap-1.5">
+      {keys.map((key) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={current === key}
+          onClick={() => pick(key)}
+          className={`${OPTION} px-2 py-1.5 text-[13.5px] ${current === key ? ON : OFF}`}
+        >
+          {labels[key]}
+        </button>
+      ))}
+    </div>
+  );
+
+  return [
+    {
+      id: "theme",
+      title: "Theme",
+      value: THEME_LABELS[settings.theme],
+      letter: "T",
+      color: "#f97316",
+      body: (
+        <div className="grid grid-cols-2 gap-1.5">
+          {THEMES.map((key) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={settings.theme === key}
+              onClick={() => settings.setTheme(key)}
+              className={`${OPTION} flex items-center gap-2 px-2 py-1.5 text-[13.5px] ${
+                settings.theme === key ? ON : OFF
+              }`}
+            >
+              <span
+                className="h-4 w-4 shrink-0 rounded-full border border-line"
+                style={{
+                  background: `linear-gradient(135deg, ${THEME_SWATCH[key][0]} 50%, ${THEME_SWATCH[key][1]} 50%)`,
+                }}
+                aria-hidden="true"
+              />
+              {THEME_LABELS[key]}
+            </button>
+          ))}
+        </div>
+      ),
+    },
+    {
+      id: "chart",
+      title: "Grid chart",
+      value: CHART_STYLE_LABELS[settings.chartStyle],
+      letter: "G",
+      color: "#14b8a6",
+      body: (
+        <div className="grid grid-cols-2 gap-1.5">
+          {CHART_STYLES.map((key) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={settings.chartStyle === key}
+              onClick={() => settings.setChartStyle(key)}
+              className={`${OPTION} flex flex-col items-center gap-1.5 px-1.5 py-2 text-[12.5px] leading-tight ${
+                settings.chartStyle === key ? ON : OFF
+              }`}
+            >
+              <ChartGlyph style={key} />
+              {CHART_STYLE_LABELS[key]}
+            </button>
+          ))}
+        </div>
+      ),
+    },
+    {
+      id: "fade",
+      title: "Habit photo fades to",
+      value: NAME_FADE_LABELS[fade],
+      letter: "F",
+      color: "#eab308",
+      body: (
+        <div className="grid grid-cols-4 gap-1.5">
+          {NAME_FADES.map((key) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={fade === key}
+              onClick={() => settings.setNameFade(key)}
+              className={`${OPTION} flex flex-col items-center gap-1.5 px-1 py-2 text-[12.5px] leading-tight ${
+                fade === key ? ON : OFF
+              }`}
+            >
+              <span
+                className="h-6 w-8 rounded-[5px] border border-line"
+                style={{
+                  background: `linear-gradient(${FADE_ANGLE[key]}deg, var(--color-line-strong) 15%, var(--color-accent) 75%)`,
+                }}
+                aria-hidden="true"
+              />
+              {NAME_FADE_LABELS[key]}
+            </button>
+          ))}
+        </div>
+      ),
+    },
+    {
+      id: "lifts",
+      title: "Lifts layout",
+      value: LIFTS_LAYOUT_LABELS[settings.liftsLayout],
+      letter: "L",
+      color: "#f43f5e",
+      body: choices(LIFTS_LAYOUTS, LIFTS_LAYOUT_LABELS, settings.liftsLayout, settings.setLiftsLayout),
+    },
+    {
+      id: "journal",
+      title: "Journal layout",
+      value: JOURNAL_LAYOUT_LABELS[settings.journalLayout],
+      letter: "J",
+      color: "#3b82f6",
+      body: choices(JOURNAL_LAYOUTS, JOURNAL_LAYOUT_LABELS, settings.journalLayout, settings.setJournalLayout),
+    },
+    {
+      id: "font",
+      title: "Typeface",
+      value: FONT_LABELS[settings.font],
+      letter: "A",
+      color: "#a855f7",
+      body: (
+        <div className="space-y-1">
+          {FONTS.map((key) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={settings.font === key}
+              onClick={() => settings.setFont(key)}
+              style={{ fontFamily: FONT_VAR[key] }}
+              className={`flex w-full items-center justify-between rounded-sm border px-2.5 py-1.5 text-[14px] transition-colors duration-150 max-md:min-h-11 ${
+                settings.font === key ? ON : "border-transparent text-ink-soft hover:bg-sunken"
+              }`}
+            >
+              {FONT_LABELS[key]}
+              <span className="tabular text-[13px] text-muted">31</span>
+            </button>
+          ))}
+        </div>
+      ),
+    },
+  ];
+}
+
+/** Every Look setting, open, one under the other: the desktop's Look menu. */
+export function LookOptions({ defaultFade }: { defaultFade: NameFade }) {
+  const sections = useLookSections(defaultFade);
   return (
     <>
-      <p className="pb-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
-        Theme
-      </p>
-      <div className="grid grid-cols-2 gap-1.5">
-        {THEMES.map((key) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={theme === key}
-            onClick={() => setTheme(key)}
-            className={`flex items-center gap-2 rounded-sm border px-2 py-1.5 text-[13.5px] transition-colors duration-150 max-md:min-h-11 ${
-              theme === key
-                ? "border-accent bg-accent-tint text-ink"
-                : "border-line-strong text-ink-soft hover:bg-sunken"
-            }`}
-          >
-            <span
-              className="h-4 w-4 shrink-0 rounded-full border border-line"
-              style={{
-                background: `linear-gradient(135deg, ${THEME_SWATCH[key][0]} 50%, ${THEME_SWATCH[key][1]} 50%)`,
-              }}
-              aria-hidden="true"
-            />
-            {THEME_LABELS[key]}
-          </button>
-        ))}
-      </div>
-
-      <p className="pb-2 pt-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
-        Grid chart
-      </p>
-      <div className="grid grid-cols-2 gap-1.5">
-        {CHART_STYLES.map((key) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={chartStyle === key}
-            onClick={() => setChartStyle(key)}
-            className={`flex flex-col items-center gap-1.5 rounded-sm border px-1.5 py-2 text-[12.5px] leading-tight transition-colors duration-150 max-md:min-h-11 ${
-              chartStyle === key
-                ? "border-accent bg-accent-tint text-ink"
-                : "border-line-strong text-ink-soft hover:bg-sunken"
-            }`}
-          >
-            <ChartGlyph style={key} />
-            {CHART_STYLE_LABELS[key]}
-          </button>
-        ))}
-      </div>
-
-      <p className="pb-2 pt-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
-        Habit photo fades to
-      </p>
-      <div className="grid grid-cols-4 gap-1.5">
-        {NAME_FADES.map((key) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={fade === key}
-            onClick={() => setNameFade(key)}
-            className={`flex flex-col items-center gap-1.5 rounded-sm border px-1 py-2 text-[12.5px] leading-tight transition-colors duration-150 max-md:min-h-11 ${
-              fade === key
-                ? "border-accent bg-accent-tint text-ink"
-                : "border-line-strong text-ink-soft hover:bg-sunken"
-            }`}
-          >
-            <span
-              className="h-6 w-8 rounded-[5px] border border-line"
-              style={{
-                background: `linear-gradient(${FADE_ANGLE[key]}deg, var(--color-line-strong) 15%, var(--color-accent) 75%)`,
-              }}
-              aria-hidden="true"
-            />
-            {NAME_FADE_LABELS[key]}
-          </button>
-        ))}
-      </div>
-
-      <p className="pb-2 pt-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
-        Typeface
-      </p>
-      <div className="space-y-1">
-        {FONTS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={font === key}
-            onClick={() => setFont(key)}
-            style={{ fontFamily: FONT_VAR[key] }}
-            className={`flex w-full items-center justify-between rounded-sm border px-2.5 py-1.5 text-[14px] transition-colors duration-150 max-md:min-h-11 ${
-              font === key
-                ? "border-accent bg-accent-tint text-ink"
-                : "border-transparent text-ink-soft hover:bg-sunken"
-            }`}
-          >
-            {FONT_LABELS[key]}
-            <span className="tabular text-[13px] text-muted">31</span>
-          </button>
-        ))}
-      </div>
+      {sections.map((section, index) => (
+        <div key={section.id} className={index > 0 ? "pt-4" : ""}>
+          <p className={HEADING}>{section.title}</p>
+          {section.body}
+        </div>
+      ))}
     </>
   );
 }

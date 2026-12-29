@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { ExercisePicker } from "@/components/lifts/ExercisePicker";
 import { LiftChart } from "@/components/lifts/LiftChart";
+import { LiftsOverview } from "@/components/lifts/LiftsOverview";
 import { PencilIcon } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/Toast";
 import {
@@ -14,6 +15,7 @@ import {
 } from "@/lib/data";
 import { habitColor } from "@/lib/colors";
 import { addDays, today } from "@/lib/dates";
+import { useBackClose } from "@/lib/hooks/useBackClose";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { useOnline } from "@/lib/hooks/useOnline";
 import {
@@ -46,18 +48,52 @@ const RANGE_DAYS: Record<RangeKey, number | null> = { "3m": 91, "6m": 182, "1y":
 const sectionTitle = "text-[12.5px] font-semibold uppercase tracking-[0.08em] text-muted";
 
 /**
+ * The Lifts tab. It opens on the overview: the week's summary and every
+ * exercise. Picking an exercise opens its chart and history, and the phone's
+ * back button returns to the overview.
+ */
+export function LiftsView(props: {
+  habits: Habit[];
+  subtasksByHabit: Record<string, Subtask[]>;
+  entries: HabitEntry[];
+  exercises: Exercise[];
+  onRename: (id: string, name: string) => Promise<boolean>;
+}) {
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const back = useCallback(() => setDetailId(null), []);
+  useBackClose(back, detailId !== null);
+
+  if (detailId === null) {
+    return (
+      <LiftsOverview
+        habits={props.habits}
+        subtasksByHabit={props.subtasksByHabit}
+        entries={props.entries}
+        exercises={props.exercises}
+        onOpen={setDetailId}
+      />
+    );
+  }
+  return <LiftDetail key={detailId} {...props} initialId={detailId} onBack={back} />;
+}
+
+/**
  * Progress per exercise. Sets are read by exercise id across every workout
  * habit and split, so removing a split or renaming an exercise never loses
  * history. On a phone the exercise list is a sheet behind one button, the
  * range buttons sit under the chart, and History and Personal bests stack.
  */
-export function LiftsView({
+function LiftDetail({
   habits,
   subtasksByHabit,
   entries,
   exercises,
   onRename,
+  initialId,
+  onBack,
 }: {
+  initialId: string;
+  onBack: () => void;
   habits: Habit[];
   subtasksByHabit: Record<string, Subtask[]>;
   entries: HabitEntry[];
@@ -69,7 +105,7 @@ export function LiftsView({
   const online = useOnline();
   const todayISO = today();
   const top = useRef<HTMLDivElement>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialId);
   const [range, setRange] = useState<RangeKey>("3m");
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState("");
@@ -243,6 +279,13 @@ export function LiftsView({
 
       <div className="min-w-0 space-y-9">
         <section>
+          <button
+            type="button"
+            onClick={onBack}
+            className="-ml-2 mb-2 flex h-9 items-center gap-1 rounded-full px-2.5 text-[14px] font-semibold text-accent-strong transition-colors duration-150 hover:bg-sunken"
+          >
+            <span aria-hidden="true">‹</span> All lifts
+          </button>
           <div className="flex flex-wrap items-center justify-between gap-3">
             {editing ? (
               <input
