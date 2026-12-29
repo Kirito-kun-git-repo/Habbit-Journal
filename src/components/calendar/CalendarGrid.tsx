@@ -1,7 +1,8 @@
 "use client";
 
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Habit, Subtask } from "@/lib/data";
+import type { Exercise, Habit, Subtask } from "@/lib/data";
+import { opensPeek } from "@/lib/peek";
 import { useItems } from "@/components/items/ItemsContext";
 import { useDayScroller, type GridApi } from "@/lib/hooks/useDayScroller";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
@@ -10,7 +11,6 @@ import { dayCover, itemNames } from "@/lib/items";
 import { canMoveTo, moveMark } from "@/lib/moves";
 import type { QuickChange } from "@/lib/quick";
 import { MoveLabel } from "./MoveLabel";
-import { QuickPopover } from "./QuickPopover";
 import {
   dayOfMonth,
   formatMonthShort,
@@ -37,6 +37,7 @@ import {
   consistencyTrend,
 } from "./DayTotalChart";
 import { useSettings } from "@/lib/store/settings";
+import { CellDialog } from "./CellDialog";
 import { HabitCard } from "./HabitCard";
 import { BlankCell, HabitCell, type GridMode } from "./HabitCell";
 import { NameCell } from "./NameCell";
@@ -53,7 +54,9 @@ type Props = {
   subtasksByHabit: Record<string, Subtask[]>;
   mode: GridMode;
   onOpenCell: (habitId: string, date: ISODate) => void;
-  /** One-tap ticks: a toggle in place, or a change made in the quick popover. */
+  /** Their names, for the workout a day dialog lists. */
+  exercises: Exercise[];
+  /** One-tap ticks: a toggle in place, or a change made in the day dialog. */
   onQuick: (habit: Habit, date: ISODate, change: QuickChange) => void;
   /** A filled cell was dragged to an empty day of its row. */
   onMoveEntry: (habitId: string, from: ISODate, to: ISODate) => void;
@@ -72,6 +75,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
     days,
     entryMap,
     subtasksByHabit,
+    exercises,
     mode,
     onOpenCell,
     onQuick,
@@ -152,11 +156,12 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
 
   // --- one-tap ticks -------------------------------------------------------
   // A plain tick habit toggles in place. Anything with more to say (subtasks,
-  // an amount, a workout) opens a small popover pinned to the cell instead.
-  const [popover, setPopover] = useState<{ habitId: string; date: ISODate; rect: DOMRect } | null>(
+  // an amount, a workout), and any day with a photo or a note, opens the day
+  // dialog: the same card as on the phone.
+  const [quick, setQuick] = useState<{ habitId: string; date: ISODate; origin: { x: number; y: number } } | null>(
     null,
   );
-  const closePopover = useCallback(() => setPopover(null), []);
+  const closeQuick = useCallback(() => setQuick(null), []);
   // The habit whose own card is open, from a click on its name.
   const [card, setCard] = useState<{ habitId: string; origin: { x: number; y: number } } | null>(null);
   const closeCard = useCallback(() => setCard(null), []);
@@ -164,26 +169,15 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
 
   const onActivate = useCallback(
     (habit: Habit, date: ISODate, rect: DOMRect) => {
-      const plain = habit.tracking === "check" && (subtasksByHabit[habit.id] ?? []).length === 0;
-      if (plain) onQuick(habit, date, { kind: "toggle" });
-      else setPopover({ habitId: habit.id, date, rect });
+      const opens = opensPeek(habit, entryMap[habit.id]?.[date], (subtasksByHabit[habit.id] ?? []).length);
+      if (!opens) return onQuick(habit, date, { kind: "toggle" });
+      // The dialog grows out of the middle of the cell.
+      setQuick({ habitId: habit.id, date, origin: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } });
     },
-    [onQuick, subtasksByHabit],
+    [entryMap, onQuick, subtasksByHabit],
   );
 
-  // The popover is pinned to where the cell was. Once the grid moves, it goes.
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el || !popover) return;
-    el.addEventListener("scroll", closePopover, { passive: true });
-    window.addEventListener("resize", closePopover);
-    return () => {
-      el.removeEventListener("scroll", closePopover);
-      window.removeEventListener("resize", closePopover);
-    };
-  }, [scroller, popover, closePopover]);
-
-  const popoverHabit = popover ? rows.find((h) => h.id === popover.habitId) : undefined;
+  const quickHabit = quick ? rows.find((h) => h.id === quick.habitId) : undefined;
 
   // --- drag the chart's top edge to resize it ------------------------------
   // Window listeners rather than pointer capture: the handle lives inside a
@@ -462,17 +456,18 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
         onClose={closeCard}
       />
     )}
-    {popover && popoverHabit && (
-      <QuickPopover
-        key={`${popover.habitId}|${popover.date}`}
-        habit={popoverHabit}
-        date={popover.date}
-        entry={entryMap[popover.habitId]?.[popover.date]}
-        subtasks={subtasksByHabit[popover.habitId] ?? []}
-        anchor={popover.rect}
+    {quick && quickHabit && (
+      <CellDialog
+        key={`${quick.habitId}|${quick.date}`}
+        habit={quickHabit}
+        date={quick.date}
+        entry={entryMap[quick.habitId]?.[quick.date]}
+        subtasks={subtasksByHabit[quick.habitId] ?? []}
+        exercises={exercises}
+        origin={quick.origin}
         onQuick={onQuick}
         onOpen={onOpenCell}
-        onClose={closePopover}
+        onClose={closeQuick}
       />
     )}
     </>

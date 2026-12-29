@@ -39,7 +39,7 @@ type Props = {
   /** Set only on the Sunday cell of a weekly habit for a week that has started. */
   weekResult: DayProgress | null;
   onOpen: (habitId: string, date: ISODate) => void;
-  /** A tap on a past or today cell: tick it, or open the quick popover at `anchor`. */
+  /** A tap on a past or today cell: tick it, or open the day dialog from `anchor`. */
   onActivate: (habit: Habit, date: ISODate, anchor: DOMRect) => void;
   /** The ⤢ corner button. The phone Grid leaves it out: a long-press opens the entry there. */
   showCorner?: boolean;
