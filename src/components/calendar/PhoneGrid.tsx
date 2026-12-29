@@ -2,7 +2,6 @@
 
 import { forwardRef, useCallback, useMemo, useState } from "react";
 import { useItems } from "@/components/items/ItemsContext";
-import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import type { Exercise, Habit, Subtask } from "@/lib/data";
 import { dayOfMonth, isWeekend, today, weekdayShort, weekStart, type ISODate } from "@/lib/dates";
 import { PHONE_DAYS } from "@/lib/dayStrip";
@@ -12,7 +11,6 @@ import { haptic } from "@/lib/haptics";
 import { useMoveEntry } from "@/lib/hooks/useMoveEntry";
 import { dayCover, itemNames } from "@/lib/items";
 import { canMoveTo, moveMark } from "@/lib/moves";
-import { habitColor } from "@/lib/colors";
 import { opensPeek } from "@/lib/peek";
 import type { QuickChange } from "@/lib/quick";
 import {
@@ -24,9 +22,9 @@ import {
   isOffDay,
   type DayTotal,
 } from "@/lib/schedule";
-import { inkOn } from "@/lib/todayTiles";
 import { CellDialog } from "./CellDialog";
 import { HabitCard } from "./HabitCard";
+import { NameCell } from "./NameCell";
 import { DayTotalChart } from "./DayTotalChart";
 import { BlankCell, HabitCell } from "./HabitCell";
 import { MoveLabel } from "./MoveLabel";
@@ -226,6 +224,7 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
               <NameCell
                 habit={habit}
                 subtitle={weekInfo.subtitles[habit.id]}
+                fade="down"
                 onOpen={(anchor) => {
                   haptic("open");
                   setCard({
@@ -320,76 +319,3 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
     </>
   );
 });
-
-/**
- * The first cell of a row: the habit's picture over the whole cell, fading down
- * into the habit's colour, with the name on that colour. A tap opens the habit's card.
- */
-function NameCell({
-  habit,
-  subtitle,
-  onOpen,
-}: {
-  habit: Habit;
-  subtitle: string | null | undefined;
-  onOpen: (anchor: DOMRect) => void;
-}) {
-  const color = habitColor(habit.color);
-  const ink = inkOn(color);
-  return (
-    <button
-      type="button"
-      // A sticky cell that takes focus the usual way drags the day strip sideways with it.
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={(event) => {
-        event.currentTarget.focus({ preventScroll: true });
-        onOpen(event.currentTarget.getBoundingClientRect());
-      }}
-      aria-label={`About ${habit.name}`}
-      aria-haspopup="dialog"
-      title={habit.name}
-      className="sticky left-0 z-10 flex min-w-0 items-end overflow-hidden border-b border-r border-line text-left transition-[filter] duration-150 active:brightness-90"
-      style={{ backgroundColor: color, color: ink }}
-    >
-      {habit.image_path ? (
-        <>
-          <EntryPhoto
-            path={habit.image_path}
-            alt=""
-            lazy
-            className="absolute inset-x-0 top-0 h-[calc(100%-20px)] w-full"
-            fallback={<span />}
-          />
-          <span
-            className="absolute inset-0"
-            style={{
-              background: `linear-gradient(180deg, transparent 18%, color-mix(in srgb, ${color} 55%, transparent) 52%, ${color} 76%)`,
-            }}
-          />
-        </>
-      ) : (
-        <>
-          <span
-            className="absolute inset-0"
-            style={{
-              background: `linear-gradient(180deg, color-mix(in srgb, ${color} 18%, var(--color-surface)) 20%, ${color} 78%)`,
-            }}
-          />
-          <span
-            className="absolute -right-1 -top-3 text-[58px] font-extrabold leading-none"
-            style={{ color: `color-mix(in srgb, ${color} 45%, transparent)` }}
-            aria-hidden="true"
-          >
-            {habit.name.trim().charAt(0).toUpperCase()}
-          </span>
-        </>
-      )}
-      <span className="relative min-w-0 flex-1 px-2 pb-[7px]">
-        <span className="block truncate text-[13px] font-bold leading-tight">{habit.name}</span>
-        {subtitle && (
-          <span className="tabular block truncate text-[11px] font-medium leading-tight opacity-90">{subtitle}</span>
-        )}
-      </span>
-    </button>
-  );
-}

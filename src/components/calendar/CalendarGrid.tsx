@@ -3,7 +3,6 @@
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Habit, Subtask } from "@/lib/data";
 import { useItems } from "@/components/items/ItemsContext";
-import { HabitBadge } from "@/components/habits/HabitBadge";
 import { useDayScroller, type GridApi } from "@/lib/hooks/useDayScroller";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
 import { useMoveEntry } from "@/lib/hooks/useMoveEntry";
@@ -38,15 +37,15 @@ import {
   consistencyTrend,
 } from "./DayTotalChart";
 import { useSettings } from "@/lib/store/settings";
+import { HabitCard } from "./HabitCard";
 import { BlankCell, HabitCell, type GridMode } from "./HabitCell";
+import { NameCell } from "./NameCell";
 
 // Detailed cells need room for a thumbnail and a few lines of note; compact
 // cells only need to be comfortably clickable.
 const DAY_COL: Record<GridMode, number> = { compact: 38, detailed: 148 };
 
 // The habit thumbnail: big enough to read as the photo you uploaded.
-const BADGE: Record<GridMode, number> = { compact: 56, detailed: 72 };
-
 type Props = {
   habits: Habit[];
   days: ISODate[];
@@ -61,6 +60,10 @@ type Props = {
   /** Leftmost visible day, so the header can name the month you're looking at. */
   onVisibleDateChange: (date: ISODate) => void;
   onNeedMore: (edge: "start" | "end") => void;
+  /** Saves the description typed on a habit's card. */
+  onDescribe: (id: string, description: string | null) => void;
+  /** Opens Manage habits, from a habit's card. */
+  onManage: () => void;
 };
 
 export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
@@ -74,6 +77,8 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
     onQuick,
     onMoveEntry,
     onVisibleDateChange,
+    onDescribe,
+    onManage,
     onNeedMore,
   },
   apiRef,
@@ -152,6 +157,10 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
     null,
   );
   const closePopover = useCallback(() => setPopover(null), []);
+  // The habit whose own card is open, from a click on its name.
+  const [card, setCard] = useState<{ habitId: string; origin: { x: number; y: number } } | null>(null);
+  const closeCard = useCallback(() => setCard(null), []);
+  const cardHabit = card ? habits.find((h) => h.id === card.habitId) : undefined;
 
   const onActivate = useCallback(
     (habit: Habit, date: ISODate, rect: DOMRect) => {
@@ -347,28 +356,17 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
         {/* habit rows */}
         {rows.map((habit) => (
           <div key={habit.id} className="contents">
-            <div
-              className={`sticky left-0 z-10 flex border-b border-r border-line bg-surface px-3 sm:px-4 ${
-                mode === "detailed" ? "items-start pt-3" : "items-center"
-              }`}
-            >
-              <HabitBadge
-                imagePath={habit.image_path}
-                color={habit.color}
-                size={BADGE[mode]}
-                className="mr-2.5 mt-[2px]"
-              />
-              <span className="min-w-0">
-                <span className="block truncate text-[14.5px] font-medium text-ink" title={habit.name}>
-                  {habit.name}
-                </span>
-                {weekInfo.subtitles[habit.id] && (
-                  <span className="tabular block truncate text-[12px] text-muted">
-                    {weekInfo.subtitles[habit.id]}
-                  </span>
-                )}
-              </span>
-            </div>
+            <NameCell
+              habit={habit}
+              subtitle={weekInfo.subtitles[habit.id]}
+              fade="side"
+              onOpen={(anchor) =>
+                setCard({
+                  habitId: habit.id,
+                  origin: { x: anchor.left + anchor.width / 2, y: anchor.top + anchor.height / 2 },
+                })
+              }
+            />
             {days.map((date) =>
               isActiveOn(habit, date) ? (
                 <HabitCell
@@ -450,6 +448,20 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
       </div>
     </div>
     {moving && <MoveLabel drag={moving} labelRef={move.label} />}
+    {card && cardHabit && (
+      <HabitCard
+        key={card.habitId}
+        habit={cardHabit}
+        entries={entryMap[card.habitId]}
+        subtasks={subtasksByHabit[card.habitId] ?? []}
+        todayISO={todayISO}
+        origin={card.origin}
+        onDescribe={onDescribe}
+        onLog={() => onOpenCell(card.habitId, todayISO)}
+        onManage={onManage}
+        onClose={closeCard}
+      />
+    )}
     {popover && popoverHabit && (
       <QuickPopover
         key={`${popover.habitId}|${popover.date}`}
