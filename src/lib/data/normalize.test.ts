@@ -50,7 +50,7 @@ describe("normalizeHabit", () => {
       tracking: "check",
       target: null,
       unit: null,
-      has_list: false,
+      has_list: false, has_parts: false,
       description: null,
       archived_on: null,
     });
@@ -72,7 +72,7 @@ describe("normalizeHabit", () => {
       tracking: "amount" as const,
       target: 15,
       unit: "questions",
-      has_list: false,
+      has_list: false, has_parts: false,
       description: "Fifteen a week until the interviews.",
       archived_on: null,
     };
@@ -226,7 +226,7 @@ describe("exerciseKey", () => {
 
 describe("lists", () => {
   it("reads a habit's list setting, and nothing but true turns it on", () => {
-    expect(normalizeHabit({ ...oldHabit, has_list: true }).has_list).toBe(true);
+    expect(normalizeHabit({ ...oldHabit, has_list: true, has_parts: false }).has_list).toBe(true);
     expect(normalizeHabit(oldHabit).has_list).toBe(false);
   });
 

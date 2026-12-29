@@ -52,8 +52,8 @@ function filled(userId: string, saved: Snapshot): Snapshot {
   const next = { ...emptySnapshot(userId), ...saved };
   return {
     ...next,
-    habits: next.habits.map((h) => ({ ...h, has_list: h.has_list ?? false })),
-    entries: next.entries.map((e) => ({ ...e, items: e.items ?? [] })),
+    habits: next.habits.map((h) => ({ ...h, has_list: h.has_list ?? false, has_parts: h.has_parts ?? false })),
+    entries: next.entries.map((e) => ({ ...e, items: e.items ?? [], parts: e.parts ?? [] })),
   };
 }
 

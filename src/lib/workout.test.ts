@@ -42,7 +42,7 @@ function entry(habitId: string, date: string, workout: WorkoutBlock[]): HabitEnt
     subtask_photos: {},
     amount: null,
     workout,
-    items: [],
+    items: [], parts: [],
     created_at: "",
     updated_at: "",
   };

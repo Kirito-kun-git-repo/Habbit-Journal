@@ -36,6 +36,7 @@ import {
   weekProgress,
   weekdaysLabel,
 } from "@/lib/schedule";
+import { partTitle, partWord, usesParts } from "@/lib/parts";
 import { barSegments, inkOn, quickAdd, tileKind } from "@/lib/todayTiles";
 
 type QuickHandler = (habit: Habit, date: ISODate, change: QuickChange) => void;
@@ -440,8 +441,11 @@ function HabitTile({
     const list = usesList(habit);
     const last = entry?.items[entry.items.length - 1];
     const next = list && !last ? suggestItems(items, [], usage, 1)[0] : undefined;
+    const cards = usesParts(habit);
     const add = () => {
       haptic("tick");
+      // A card has a name, a photo and a note: the editor adds it.
+      if (cards) return open();
       const change = quickAdd(habit, entry, items, usage);
       if (change) onQuick(habit, dateISO, change);
       else choose(habit, dateISO);
@@ -454,8 +458,17 @@ function HabitTile({
       : habit.target === null
         ? countText(day.done, habit.unit)
         : `${formatAmount(day.done)}/${countText(habit.target, habit.unit)}`;
-    const itemLine = last ? itemName(items, last.item_id) : next ? `Next: ${next.name}` : null;
-    const addLabel = !list
+    const lastPart = cards ? entry?.parts[entry.parts.length - 1] : undefined;
+    const itemLine = lastPart
+      ? partTitle(lastPart, entry!.parts.length - 1, habit.unit)
+      : last
+        ? itemName(items, last.item_id)
+        : next
+          ? `Next: ${next.name}`
+          : null;
+    const addLabel = cards
+      ? `Add a ${partWord(habit.unit)} to ${habit.name}`
+      : !list
       ? `Add 1 to ${habit.name}`
       : last
         ? `Log ${itemName(items, last.item_id)}`
@@ -478,7 +491,7 @@ function HabitTile({
           <button
             type="button"
             aria-label={addLabel}
-            aria-haspopup={list && !last && !next ? "dialog" : undefined}
+            aria-haspopup={cards || (list && !last && !next) ? "dialog" : undefined}
             onClick={add}
             data-no-swipe
             className="-mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition duration-150 active:scale-[0.9]"

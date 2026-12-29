@@ -53,6 +53,7 @@ export function makeEntry(habitId: string, date: ISODate, overrides: Partial<Hab
     amount: null,
     workout: [],
     items: [],
+    parts: [],
     created_at: STAMP,
     updated_at: STAMP,
     ...overrides,

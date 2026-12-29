@@ -427,6 +427,8 @@ export function cleanSettings(settings: HabitSettings, hasSubtasks: boolean): Ha
     tracking: settings.tracking,
     target: targetLabel(settings, hasSubtasks) !== null ? settings.target : null,
     unit: settings.tracking === "amount" && unit ? unit : null,
-    has_list: settings.tracking === "amount" && settings.has_list,
+    // Cards are their own record of what was counted: a habit has a list or cards, not both.
+    has_list: settings.tracking === "amount" && settings.has_list && !settings.has_parts,
+    has_parts: settings.tracking === "amount" && settings.has_parts,
   };
 }

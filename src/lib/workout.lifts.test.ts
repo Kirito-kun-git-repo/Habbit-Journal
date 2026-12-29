@@ -28,7 +28,7 @@ const gym: Habit = {
   tracking: "workout",
   target: null,
   unit: null,
-  has_list: false,
+  has_list: false, has_parts: false,
   created_at: STAMP,
   updated_at: STAMP,
 };
@@ -92,7 +92,7 @@ function entry(habitId: string, date: string, workout: WorkoutBlock[]): HabitEnt
     subtask_photos: {},
     amount: null,
     workout,
-    items: [],
+    items: [], parts: [],
     created_at: STAMP,
     updated_at: STAMP,
   };

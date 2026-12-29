@@ -25,13 +25,15 @@ export type Habit = {
   unit: string | null;
   /** An amount habit whose days name what was counted: books, topics. */
   has_list: boolean;
+  /** An amount habit whose days are made of cards: a title, a photo and a note for each thing counted. */
+  has_parts: boolean;
   /** The first day the habit is no longer active; null while it is not archived. */
   archived_on: ISODate | null;
   created_at: string;
   updated_at: string;
 };
 
-export type HabitSettings = Pick<Habit, "schedule" | "weekdays" | "tracking" | "target" | "unit" | "has_list">;
+export type HabitSettings = Pick<Habit, "schedule" | "weekdays" | "tracking" | "target" | "unit" | "has_list" | "has_parts">;
 
 /** How every habit behaved before schedules existed: due daily, one tick. */
 export const DEFAULT_SETTINGS: HabitSettings = {
@@ -41,6 +43,7 @@ export const DEFAULT_SETTINGS: HabitSettings = {
   target: null,
   unit: null,
   has_list: false,
+  has_parts: false,
 };
 
 export type Subtask = {
@@ -73,6 +76,9 @@ export type HabitItem = {
 /** What one day logged against one item, e.g. 2 chapters of a book. */
 export type EntryItem = { item_id: string; count: number };
 
+/** One thing an amount habit counted that day, e.g. one question: what it was, a photo, what was learned. */
+export type EntryPart = { id: string; title: string; photo_path: string | null; note: string };
+
 /** kg; null = bodyweight. */
 export type WorkoutSet = { weight: number | null; reps: number };
 export type WorkoutBlock = {
@@ -103,6 +109,8 @@ export type HabitEntry = {
   workout: WorkoutBlock[];
   /** What the amount was made of, for a habit with a list; [] for every other habit. */
   items: EntryItem[];
+  /** The cards of a habit with parts, in the order they were added; [] for every other habit. */
+  parts: EntryPart[];
   created_at: string;
   updated_at: string;
 };
@@ -118,6 +126,7 @@ export type EntryDraft = {
   amount: number | null;
   workout: WorkoutBlock[];
   items: EntryItem[];
+  parts: EntryPart[];
 };
 
 /** The folder an identifying image goes in. */

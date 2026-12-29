@@ -41,7 +41,7 @@ function entry(overrides: Partial<HabitEntry> = {}): HabitEntry {
     subtask_photos: {},
     amount: null,
     workout: [],
-    items: [],
+    items: [], parts: [],
     created_at: STAMP,
     updated_at: STAMP,
     ...overrides,
@@ -96,7 +96,7 @@ describe("emptyDraft", () => {
       subtask_photos: {},
       amount: null,
       workout: [],
-      items: [],
+      items: [], parts: [],
     });
   });
 });
@@ -119,7 +119,7 @@ describe("draftFromEntry", () => {
       subtask_photos: {},
       amount: null,
       workout: [],
-      items: [],
+      items: [], parts: [],
     });
     expect(draft).not.toHaveProperty("id");
     expect(draft).not.toHaveProperty("user_id");
@@ -294,7 +294,7 @@ describe("applyQuick", () => {
       completed: false,
       note: "Felt good",
       workout: [],
-      items: [],
+      items: [], parts: [],
     });
     // Ticking it again never touches the blocks.
     const again = entry({ habit_id: "h-solo", date: "2026-12-14", completed: false, workout: [pushups] });
@@ -394,7 +394,7 @@ describe("a habit with a list", () => {
 
   it("logs one, and the day is complete at its target", () => {
     const draft = applyQuick(reading, "2026-12-22", undefined, [], plus("a"));
-    expect(draft).toMatchObject({ amount: 1, items: [{ item_id: "a", count: 1 }], completed: true });
+    expect(draft).toMatchObject({ amount: 1, items: [{ item_id: "a", count: 1 }], parts: [], completed: true });
   });
 
   it("adds up when each tap builds on the last result", () => {
@@ -402,7 +402,7 @@ describe("a habit with a list", () => {
     for (let tap = 0; tap < 3; tap += 1) {
       day = entry({ ...applyQuick(reading, "2026-12-22", day, [], plus("a")) });
     }
-    expect(day).toMatchObject({ amount: 3, items: [{ item_id: "a", count: 3 }], completed: true });
+    expect(day).toMatchObject({ amount: 3, items: [{ item_id: "a", count: 3 }], parts: [], completed: true });
   });
 
   it("completes a weekly day at any amount", () => {
@@ -410,30 +410,30 @@ describe("a habit with a list", () => {
   });
 
   it("removes the row once the last item goes, and keeps one that has a note", () => {
-    const logged = entry({ habit_id: "h-book", amount: 1, items: [{ item_id: "a", count: 1 }], completed: true });
+    const logged = entry({ habit_id: "h-book", amount: 1, items: [{ item_id: "a", count: 1 }], parts: [], completed: true });
     expect(applyQuick(reading, logged.date, logged, [], minus("a"))).toBeNull();
-    expect(applyQuick(reading, logged.date, { ...logged, note: "Ch. 3" }, [], minus("a"))).toMatchObject({ amount: null, items: [], completed: false });
+    expect(applyQuick(reading, logged.date, { ...logged, note: "Ch. 3" }, [], minus("a"))).toMatchObject({ amount: null, items: [], parts: [], completed: false });
   });
 
   it("lowers the part with no name on its own", () => {
-    const logged = entry({ habit_id: "h-book", amount: 3, items: [{ item_id: "a", count: 1 }] });
-    expect(applyQuick(reading, logged.date, logged, [], minus(null))).toMatchObject({ amount: 2, items: [{ item_id: "a", count: 1 }] });
+    const logged = entry({ habit_id: "h-book", amount: 3, items: [{ item_id: "a", count: 1 }], parts: [] });
+    expect(applyQuick(reading, logged.date, logged, [], minus(null))).toMatchObject({ amount: 2, items: [{ item_id: "a", count: 1 }], parts: [] });
   });
 
   it("drops the names when a plain amount goes to 0", () => {
-    const logged = entry({ habit_id: "h-book", amount: 1, items: [{ item_id: "a", count: 1 }] });
+    const logged = entry({ habit_id: "h-book", amount: 1, items: [{ item_id: "a", count: 1 }], parts: [] });
     expect(applyQuick({ ...reading, has_list: false }, logged.date, logged, [], { kind: "amount", value: 0 })).toBeNull();
   });
 
   it("says what a tap did", () => {
-    const logged = entry({ habit_id: "h-book", amount: 1, items: [{ item_id: "a", count: 1 }] });
+    const logged = entry({ habit_id: "h-book", amount: 1, items: [{ item_id: "a", count: 1 }], parts: [] });
     expect(describeQuick(reading, undefined, [], plus("a"), names)).toBe("Book reading · Atomic Habits · 1 chapters");
     expect(describeQuick(reading, logged, [], plus("a"), names)).toBe("Book reading · Atomic Habits · 2 chapters");
     expect(describeQuick(reading, logged, [], minus("a"), names)).toBe("Book reading · Atomic Habits · cleared");
   });
 
   it("says what a tap did to the part with no name", () => {
-    const logged = entry({ habit_id: "h-book", amount: 3, items: [{ item_id: "a", count: 1 }] });
+    const logged = entry({ habit_id: "h-book", amount: 3, items: [{ item_id: "a", count: 1 }], parts: [] });
     expect(describeQuick(reading, logged, [], minus(null), names)).toBe("Book reading · No name · 1 chapters");
     expect(describeQuick(reading, { ...logged, amount: 2 }, [], minus(null), names)).toBe("Book reading · No name · cleared");
   });

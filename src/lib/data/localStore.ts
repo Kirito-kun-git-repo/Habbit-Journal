@@ -220,8 +220,8 @@ export const localStore: RemoteStore = {
     const db = read();
     const habit = db.habits.find((h) => h.id === id && h.user_id === userId);
     if (!habit) throw new StoreError("That habit no longer exists.");
-    const { schedule, weekdays, tracking, target, unit, has_list } = settings;
-    Object.assign(habit, { schedule, weekdays, tracking, target, unit, has_list, updated_at: now() });
+    const { schedule, weekdays, tracking, target, unit, has_list, has_parts } = settings;
+    Object.assign(habit, { schedule, weekdays, tracking, target, unit, has_list, has_parts, updated_at: now() });
     write(db);
   },
 

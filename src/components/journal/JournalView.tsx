@@ -5,11 +5,13 @@ import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { NoteMarkdown } from "@/components/entries/NoteMarkdown";
 import { ItemCover } from "@/components/items/ItemCover";
 import { useItems } from "@/components/items/ItemsContext";
-import { entryPhotoPaths, type Habit, type HabitEntry, type HabitItem, type Subtask } from "@/lib/data";
+import { entryPhotoPaths, type EntryPart, type Habit, type HabitEntry, type HabitItem, type Subtask } from "@/lib/data";
 import { HabitBadge } from "@/components/habits/HabitBadge";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
+import { PartList } from "@/components/entries/PartList";
 import { itemLines, usesList } from "@/lib/items";
+import { partTitle, usesParts } from "@/lib/parts";
 import { useSettings } from "@/lib/store/settings";
 import { inkOn } from "@/lib/todayTiles";
 import { workoutSummary } from "@/lib/workout";
@@ -27,6 +29,8 @@ export type JournalEntry = HabitEntry & {
   itemLines: string[];
   /** The cover for each line of itemLines, null where there is none. */
   itemCovers: (string | null)[];
+  /** The day's cards, for a habit that has them; [] for every other habit. */
+  cards: EntryPart[];
 };
 
 /** An entry worth reading has something to read: a note, a photo or a logged workout. */
@@ -48,6 +52,7 @@ export function showsCard(item: JournalEntry): boolean {
     item.workoutLines.length > 0 ||
     // The line of completed names has no place for a cover.
     item.itemCovers.some(Boolean) ||
+    item.cards.length > 0 ||
     // A day below its target has no "Completed" line, so its books or topics need the card.
     (!item.completed && item.itemLines.length > 0)
   );
@@ -66,6 +71,7 @@ export function toJournalEntry(entry: HabitEntry, habit: Habit, items: HabitItem
     workoutLines: [],
     itemLines: itemLines(habit, entry, items),
     itemCovers: entry.items.map(({ item_id }) => items.find((i) => i.id === item_id)?.image_path ?? null),
+    cards: usesParts(habit) ? entry.parts : [],
   };
 }
 
@@ -98,7 +104,9 @@ export function JournalView({
       .filter((entry) => {
         const habit = byId.get(entry.habit_id);
         // A day below its target still says which book or topic it was.
-        const named = habit !== undefined && usesList(habit) && entry.items.length > 0;
+        const named =
+          habit !== undefined &&
+          ((usesList(habit) && entry.items.length > 0) || (usesParts(habit) && entry.parts.length > 0));
         return hasContent(entry) || entry.completed || named;
       })
       .filter((entry) => habitFilter === "all" || entry.habit_id === habitFilter)
@@ -212,6 +220,12 @@ type JournalDay = {
   colors: string[];
 };
 
+/** The entry's photos that belong to the day and not to one of its cards. */
+function dayPhotos(entry: JournalEntry): string[] {
+  const onCards = new Set(entry.cards.map((part) => part.photo_path));
+  return entryPhotoPaths(entry).filter((path) => !onCards.has(path));
+}
+
 /** What the entry counted, on the right of its name: "3 questions", or "Completed". */
 function metaText(entry: JournalEntry): string {
   return amountText(entry) ?? (entry.completed ? "Completed" : "Logged");
@@ -243,7 +257,8 @@ function DayTimeline({ day, onOpen }: { day: JournalDay; onOpen: (habitId: strin
     <ul className="ml-[5px] mt-3.5 space-y-3.5 border-l-2 border-line pl-4">
       {day.written.map((entry) => {
         const color = habitColor(entry.habitColor);
-        const photos = entryPhotoPaths(entry);
+        // A card's photo goes with its card, below.
+        const photos = dayPhotos(entry);
         return (
           <li key={entry.id} className="relative">
             <span
@@ -263,6 +278,7 @@ function DayTimeline({ day, onOpen }: { day: JournalDay; onOpen: (habitId: strin
                 <span className="tabular shrink-0 text-[12.5px] font-medium text-muted">{metaText(entry)}</span>
               </span>
               <EntryLines entry={entry} />
+              <PartList parts={entry.cards} unit={entry.habitUnit} color={color} photos="large" />
               {photos.length > 0 && (
                 <span className={`mt-2 grid gap-1.5 ${photos.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
                   {photos.map((path) => (
@@ -335,8 +351,17 @@ function DayCompact({ day, onOpen }: { day: JournalDay; onOpen: (habitId: string
                 {entry.workoutLines.length > 0 && (
                   <span className="tabular block truncate text-[13px] text-ink-soft">{entry.workoutLines[0]}</span>
                 )}
+                {entry.cards.length > 0 && (
+                  <span className="line-clamp-2 block text-[13px] leading-snug text-ink-soft">
+                    {entry.cards.map((part, index) => partTitle(part, index, entry.habitUnit)).join(" · ")}
+                  </span>
+                )}
                 {entry.note?.trim() && (
-                  <span className="line-clamp-2 block text-[13px] leading-snug text-ink-soft">{entry.note}</span>
+                  <NoteMarkdown
+                    compact
+                    text={entry.note}
+                    className="line-clamp-2 block text-[13px] leading-snug text-ink-soft"
+                  />
                 )}
               </span>
             </button>
@@ -395,6 +420,8 @@ export function JournalCard({
           ))}
         </ul>
       )}
+
+      <PartList parts={entry.cards} unit={entry.habitUnit} color={habitColor(entry.habitColor)} photos="none" clamp />
 
       {entry.workoutLines.length > 0 && (
         <ul className="tabular mt-2 space-y-0.5 text-[14px] text-ink-soft">

@@ -9,6 +9,7 @@ import {
   type Tracking,
   type WorkoutBlock,
   type WorkoutSet,
+  type EntryPart,
 } from "./types";
 
 export const MAX_REPS = 999;
@@ -68,6 +69,8 @@ export function normalizeHabit(
     target: target !== null && target > 0 ? target : null,
     unit,
     has_list: row.has_list === true,
+    // Missing before migration 0011.
+    has_parts: row.has_parts === true,
     // Missing before migration 0010, and in rows saved before descriptions existed.
     description: cleanDescription(row.description),
     // Missing before migration 0007, and in rows saved before archives existed.
@@ -137,8 +140,34 @@ function fitItems(items: EntryItem[], amount: number | null): EntryItem[] {
   });
 }
 
+export const PART_TITLE_MAX = 120;
+export const PART_NOTE_MAX = 2000;
+export const PARTS_MAX = 50;
+
+/** The cards of a day as they may be stored: bad shapes dropped, text cut to its limit. */
+export function normalizeParts(value: unknown): EntryPart[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const parts: EntryPart[] = [];
+  for (const part of value) {
+    if (!part || typeof part !== "object") continue;
+    const { id, title, photo_path, note } = part as Record<string, unknown>;
+    if (typeof id !== "string" || !id || seen.has(id)) continue;
+    seen.add(id);
+    parts.push({
+      id,
+      title: typeof title === "string" ? title.slice(0, PART_TITLE_MAX) : "",
+      photo_path: typeof photo_path === "string" && photo_path ? photo_path : null,
+      note: typeof note === "string" ? note.slice(0, PART_NOTE_MAX) : "",
+    });
+    if (parts.length === PARTS_MAX) break;
+  }
+  return parts;
+}
+
 /** An entry row as either store might hand it over, old shapes included. */
-type StoredEntry = Omit<HabitEntry, "amount" | "workout" | "items"> & {
+type StoredEntry = Omit<HabitEntry, "amount" | "workout" | "items" | "parts"> & {
+  parts?: unknown;
   amount?: unknown;
   workout?: unknown;
   items?: unknown;
@@ -172,6 +201,8 @@ export function normalizeEntry(row: StoredEntry): HabitEntry {
     workout: normalizeWorkout(row.workout),
     // The amount is the score. A day can be lowered while the list is off, or from a tab with the old code.
     items: fitItems(normalizeItems(row.items), amount),
+    // Missing before migration 0011, and in rows saved before cards existed.
+    parts: normalizeParts(row.parts),
   };
   delete next.photo_path;
   return next;
@@ -179,7 +210,12 @@ export function normalizeEntry(row: StoredEntry): HabitEntry {
 
 /** Every stored object an entry references — what has to go when it is deleted. */
 export function entryPhotoPaths(entry: HabitEntry): string[] {
-  return [...entry.photo_paths, ...Object.values(entry.subtask_photos ?? {})];
+  return [...entry.photo_paths, ...Object.values(entry.subtask_photos ?? {}), ...partPhotos(entry.parts)];
+}
+
+/** The photos of a day's cards, in card order. */
+export function partPhotos(parts: EntryPart[] | undefined): string[] {
+  return (parts ?? []).flatMap((part) => (part.photo_path ? [part.photo_path] : []));
 }
 
 /** Case and outer spaces ignored: "  Bench Press " and "bench press" clash. List items use it too. */
