@@ -29,6 +29,7 @@ import { addDays, formatShortDate, type ISODate } from "@/lib/dates";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { useOnline } from "@/lib/hooks/useOnline";
 import { usesList } from "@/lib/items";
+import { usesParts } from "@/lib/parts";
 import { SHEET_BODY_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { cleanSettings, formatAmount, settingsProblem, weekdaysLabel } from "@/lib/schedule";
 import { exerciseUsage } from "@/lib/workout";
@@ -683,6 +684,7 @@ function settingsOf(habit: Habit): HabitSettings {
     target: habit.target,
     unit: habit.unit,
     has_list: habit.has_list,
+    has_parts: habit.has_parts,
   };
 }
 
@@ -704,7 +706,7 @@ function settingsSummary(habit: Habit, subtaskCount: number): string {
         : habit.tracking === "workout"
           ? "Workout"
           : "Tick";
-  return [when, what, usesList(habit) && "List"].filter(Boolean).join(" · ");
+  return [when, what, usesList(habit) && "List", usesParts(habit) && "Cards"].filter(Boolean).join(" · ");
 }
 
 

@@ -9,6 +9,7 @@ import {
   store,
   type EntryDraft,
   type EntryItem,
+  type EntryPart,
   type Exercise,
   type Habit,
   type HabitEntry,
@@ -28,10 +29,14 @@ import { haptic } from "@/lib/haptics";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { useOnline } from "@/lib/hooks/useOnline";
 import { changeItem, changeUnnamed, usesList, type DayItems } from "@/lib/items";
+import { partWord, partsAmount, usesParts } from "@/lib/parts";
 import { SHEET_BODY_PAD_BOTTOM } from "@/lib/phoneChrome";
 import { isEmptyDraft } from "@/lib/quick";
+import { partPhotos } from "@/lib/data/normalize";
+import { draftPaths as draftPhotos } from "@/lib/offline/ops";
 import { formatAmount, isWeekly, storedCompleted } from "@/lib/schedule";
 import { AmountInput } from "./AmountInput";
+import { PartCards } from "./PartCards";
 import { NotesEditor } from "./NotesEditor";
 import { PhotoGallery, validateImage } from "./PhotoUploader";
 import { WorkoutLog } from "./WorkoutLog";
@@ -99,6 +104,7 @@ export function EntryDialog({
   const [note, setNote] = useState(entry?.note ?? "");
   const [amount, setAmount] = useState(entry?.amount ?? 0);
   const [dayItems, setDayItems] = useState<EntryItem[]>(entry?.items ?? []);
+  const [parts, setParts] = useState<EntryPart[]>(entry?.parts ?? []);
   const [choosing, setChoosing] = useState(false);
   const listItems = useHabitItems(target.habit.id);
   const { finishItem, setItemCover } = useItems();
@@ -165,12 +171,13 @@ export function EntryDialog({
   const savedPaths = useRef<string[]>([
     ...(entry?.photo_paths ?? []),
     ...Object.values(entry?.subtask_photos ?? {}),
+    ...partPhotos(entry?.parts),
   ]);
 
   /** Removes uploads nothing points at. A photo in the draft stays: its save may still be on the way. */
   const discardOrphans = useCallback(async (all = false) => {
     const draft = all ? null : buildRef.current();
-    const kept = new Set(draft ? [...draft.photo_paths, ...Object.values(draft.subtask_photos)] : []);
+    const kept = new Set(draft ? draftPhotos(draft) : []);
     const paths = orphans.current.filter((path) => !kept.has(path));
     orphans.current = orphans.current.filter((path) => kept.has(path));
     await Promise.all(paths.map((path) => store.removePhoto(path).catch(() => {})));
@@ -188,6 +195,7 @@ export function EntryDialog({
   const hasSubtasks = subtasks.length > 0;
   const isAmount = habit.tracking === "amount";
   const isList = usesList(habit);
+  const isParts = usesParts(habit);
   const applyDay = (next: DayItems) => {
     setAmount(next.amount ?? 0);
     setDayItems(next.items);
@@ -276,7 +284,14 @@ export function EntryDialog({
     );
     // An amount habit stores its number. Any other habit keeps whatever an
     // earlier amount setting left on the entry, so switching back loses nothing.
-    const savedAmount = isAmount ? (amount > 0 ? amount : null) : (entry?.amount ?? null);
+    // With cards, the amount is how many there are: nobody types it.
+    const savedAmount = isParts
+      ? partsAmount(parts)
+      : isAmount
+        ? amount > 0
+          ? amount
+          : null
+        : (entry?.amount ?? null);
     // A habit no longer tracked as a workout keeps the blocks it has:
     // changing settings never changes stored data.
     const savedWorkout = isWorkout
@@ -298,6 +313,8 @@ export function EntryDialog({
       workout: savedWorkout,
       // Nothing logged means nothing to name. Otherwise the names stay, also while the list is off.
       items: isAmount && savedAmount === null ? [] : dayItems,
+      // A habit whose cards were turned off keeps the ones it has.
+      parts: isParts ? parts : (entry?.parts ?? []),
     };
   };
   buildRef.current = buildDraft;
@@ -340,7 +357,7 @@ export function EntryDialog({
       }
       // Whatever the saved entry now points at is no longer an orphan; whatever
       // it used to point at and no longer does goes. A delete took its photos itself.
-      const referenced = new Set([...draft.photo_paths, ...Object.values(draft.subtask_photos)]);
+      const referenced = new Set(draftPhotos(draft));
       orphans.current = orphans.current.filter((path) => !referenced.has(path));
       const dropped = empty ? [] : savedPaths.current.filter((path) => !referenced.has(path));
       savedPaths.current = [...referenced];
@@ -358,7 +375,7 @@ export function EntryDialog({
     }
     window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(flush, SAVE_DELAY_MS);
-  }, [completed, doneSubtasks, note, amount, dayItems, photos, subtaskPhotos, workout, flush]);
+  }, [completed, doneSubtasks, note, amount, dayItems, parts, photos, subtaskPhotos, workout, flush]);
 
   // Leaving by any way saves first: the app sent to the background, the tab
   // closed, or the dialog taken away.
@@ -470,7 +487,9 @@ export function EntryDialog({
             <section className="space-y-2.5">
               <div className="flex items-baseline justify-between">
                 <h3 className="text-[12.5px] font-semibold uppercase tracking-[0.08em] text-muted">
-                  Amount
+                  {isParts
+                    ? `${parts.length} ${parts.length === 1 ? partWord(habit.unit) : (habit.unit ?? "items")} today`
+                    : "Amount"}
                 </h3>
                 {habit.target !== null && (
                   <p className="tabular text-[13.5px] text-muted">
@@ -481,7 +500,17 @@ export function EntryDialog({
                   </p>
                 )}
               </div>
-              {isList ? (
+              {isParts ? (
+                <PartCards
+                  parts={parts}
+                  unit={habit.unit}
+                  color={color}
+                  onChange={setParts}
+                  onUpload={upload}
+                  onRelease={releaseIfUnsaved}
+                  onZoom={(path, caption) => setZoom({ path, caption })}
+                />
+              ) : isList ? (
                 <>
                   <ItemRows
                     day={{ amount, items: dayItems }}
@@ -561,7 +590,7 @@ export function EntryDialog({
               <p className="text-[13.5px] text-muted">
                 {isWeekly(habit)
                   ? "Adds to this week's total."
-                  : habit.target !== null && amount >= habit.target
+                  : habit.target !== null && (isParts ? parts.length : amount) >= habit.target
                     ? "Target reached — this day counts as complete."
                     : "The day counts as complete once the amount reaches the target."}
               </p>

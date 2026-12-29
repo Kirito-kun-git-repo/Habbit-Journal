@@ -38,7 +38,7 @@ function day(amount: number, completed: boolean): HabitEntry {
     subtask_photos: {},
     amount,
     workout: [],
-    items: [{ item_id: "a", count: amount }],
+    items: [{ item_id: "a", count: amount }], parts: [],
     created_at: STAMP,
     updated_at: STAMP,
   };

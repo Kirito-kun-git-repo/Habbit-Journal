@@ -54,11 +54,11 @@ const ENTRY = {
   subtask_photos: {},
   amount: null,
   workout: [],
-  items: [],
+  items: [], parts: [],
   created_at: "2026-12-18T08:00:00+00:00",
   updated_at: "2026-12-18T10:00:05.123456+00:00",
 };
-const DRAFT = { habit_id: "habit-gym", date: "2026-12-18", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, amount: null, workout: [], items: [] };
+const DRAFT = { habit_id: "habit-gym", date: "2026-12-18", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, amount: null, workout: [], items: [], parts: [] };
 
 beforeEach(async () => {
   answer = (call) => (call.url.pathname === "/auth/v1/user" ? userReply() : json([]));

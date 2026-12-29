@@ -14,7 +14,9 @@ import type { Exercise, Habit, HabitEntry, Subtask } from "@/lib/data";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
 import { haptic } from "@/lib/haptics";
+import { PartList } from "@/components/entries/PartList";
 import { dayCover, usesList } from "@/lib/items";
+import { partWord, usesParts } from "@/lib/parts";
 import { TALL_RATIO, peekPictures, peekSummary, peekWorkout, type PeekGroup } from "@/lib/peek";
 import type { QuickChange } from "@/lib/quick";
 import { formatKg } from "@/lib/workout";
@@ -121,7 +123,23 @@ export function CellDialog({
   const chipNamesIt = workout.length === 1 && ticked.length === 1 && ticked[0].name === workout[0].label;
   const summary = peekSummary(habit, entry, subtasks, items, exercises);
 
-  const controls = usesList(habit) ? (
+  const cards = usesParts(habit);
+  const controls = cards ? (
+    <div>
+      {/* The photos are above, in the dialog's own gallery. */}
+      <PartList parts={entry?.parts ?? []} unit={habit.unit} color={color} photos="none" clamp />
+      <button
+        type="button"
+        onClick={() => leave(() => onOpen(habit.id, date))}
+        data-part-add
+        className={`flex min-h-11 w-full items-center justify-center rounded-full border-[1.5px] border-dashed border-line-strong bg-sunken px-4 text-[14px] font-bold text-ink transition-colors duration-150 hover:border-ink ${
+          (entry?.parts.length ?? 0) > 0 ? "mt-3" : ""
+        }`}
+      >
+        + Add a {partWord(habit.unit)}
+      </button>
+    </div>
+  ) : usesList(habit) ? (
     <QuickItems habit={habit} date={date} entry={entry} onQuick={onQuick} onBeforeChoose={onClose} />
   ) : habit.tracking === "amount" ? (
     <QuickAmount

@@ -104,7 +104,7 @@ describe("localStore for the sync engine", () => {
     subtask_photos: {},
     amount: null,
     workout: [],
-    items: [],
+    items: [], parts: [],
   };
 
   it("reads one entry, or null", async () => {
@@ -122,7 +122,7 @@ describe("localStore for the sync engine", () => {
       tracking: "amount",
       target: 20,
       unit: "pages",
-      has_list: true,
+      has_list: true, has_parts: false,
     });
     expect((await localStore.listHabits())[0].has_list).toBe(true);
   });
@@ -151,7 +151,7 @@ describe("localStore for the sync engine", () => {
 });
 
 describe("localStore sync calls made for another user", () => {
-  const DRAFT = { habit_id: "habit-gym", date: "2026-12-18", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, amount: null, workout: [], items: [] };
+  const DRAFT = { habit_id: "habit-gym", date: "2026-12-18", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, amount: null, workout: [], items: [], parts: [] };
 
   // user-1 is signed in. The calls come from user-2's outbox.
   it.each([
@@ -193,7 +193,7 @@ describe("localStore exercises", () => {
     const spare = await localStore.createExercise("Ex 01");
     await localStore.upsertEntry({
       habit_id: habit.id, date: "2026-12-22", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {},
-      amount: null, workout: [{ subtask_id: null, exercise_id: bench.id, sets: [{ weight: 60, reps: 5 }] }], items: [],
+      amount: null, workout: [{ subtask_id: null, exercise_id: bench.id, sets: [{ weight: 60, reps: 5 }] }], items: [], parts: [],
     });
     await expect(localStore.deleteExercise(bench.id)).rejects.toThrow("An entry uses this exercise, so it stays.");
     await localStore.deleteExercise(spare.id);
@@ -249,11 +249,11 @@ describe("localStore lists", () => {
 describe("localStore day lowered below its items", () => {
   it("never raises the amount on the next step down", async () => {
     const habit = await localStore.createHabit("Book reading", "#e11d48");
-    const draft = { habit_id: habit.id, date: "2026-12-22", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, workout: [], items: [{ item_id: "atomic", count: 5 }] };
+    const draft = { habit_id: habit.id, date: "2026-12-22", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, workout: [], items: [{ item_id: "atomic", count: 5 }], parts: [] };
     await localStore.upsertEntry({ ...draft, amount: 5 });
     await localStore.upsertEntry({ ...draft, amount: 2 });
     const day = await localStore.getEntry(habit.id, "2026-12-22");
-    expect(day).toMatchObject({ amount: 2, items: [{ item_id: "atomic", count: 2 }] });
+    expect(day).toMatchObject({ amount: 2, items: [{ item_id: "atomic", count: 2 }], parts: [] });
     expect(changeItem(day!, "atomic", -1).amount).toBe(1);
   });
 });

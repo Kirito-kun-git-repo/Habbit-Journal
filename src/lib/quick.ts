@@ -23,6 +23,7 @@ export function emptyDraft(habitId: string, date: ISODate): EntryDraft {
     amount: null,
     workout: [],
     items: [],
+    parts: [],
   };
 }
 
@@ -39,6 +40,7 @@ export function draftFromEntry(entry: HabitEntry): EntryDraft {
     amount: entry.amount,
     workout: entry.workout,
     items: entry.items,
+    parts: entry.parts,
   };
 }
 
@@ -55,6 +57,8 @@ export function isEmptyDraft(draft: EntryDraft, subtasks: Subtask[]): boolean {
     !((draft.amount ?? 0) > 0) &&
     draft.workout.length === 0 &&
     draft.items.length === 0 &&
+    // An op queued by an older build has no parts.
+    (draft.parts ?? []).length === 0 &&
     !draft.note?.trim() &&
     draft.photo_paths.length === 0 &&
     Object.keys(draft.subtask_photos).length === 0

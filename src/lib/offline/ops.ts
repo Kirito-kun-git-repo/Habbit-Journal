@@ -1,4 +1,4 @@
-import { entryPhotoPaths, normalizeEntry, normalizeItems } from "@/lib/data/normalize";
+import { entryPhotoPaths, normalizeEntry, normalizeItems, partPhotos } from "@/lib/data/normalize";
 import type { EntryDraft, EntryItem, Exercise, Habit, HabitEntry, HabitItem, Subtask } from "@/lib/data/types";
 import type { ISODate } from "@/lib/dates";
 
@@ -98,7 +98,8 @@ export function photoKey(path: string): string | null {
 
 /** Every photo a draft names. */
 export function draftPaths(draft: EntryDraft): string[] {
-  return [...draft.photo_paths, ...Object.values(draft.subtask_photos)];
+  // An op queued by an older build has no parts.
+  return [...draft.photo_paths, ...Object.values(draft.subtask_photos), ...partPhotos(draft.parts)];
 }
 
 /** The entry a draft makes, on top of the row it replaces. */
@@ -255,7 +256,7 @@ export function withoutItem(queue: StoredOp[], id: string): StoredOp[] {
   });
 }
 
-const CONTENT = ["completed", "completed_subtasks", "note", "photo_paths", "subtask_photos", "amount", "workout", "items"] as const;
+const CONTENT = ["completed", "completed_subtasks", "note", "photo_paths", "subtask_photos", "amount", "workout", "items", "parts"] as const;
 
 /** JSON with object keys sorted, so two equal objects always print the same. */
 function stable(value: unknown): string {

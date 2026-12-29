@@ -3,7 +3,7 @@
  * views can be looked at with realistic content. Never exposed in production
  * builds — the entry point is guarded by NODE_ENV in the UI.
  */
-import { remoteStore as store, type EntryItem, type HabitSettings, type Subtask, type WorkoutBlock, type WorkoutSet } from "@/lib/data";
+import { remoteStore as store, type EntryItem, type EntryPart, type HabitSettings, type Subtask, type WorkoutBlock, type WorkoutSet } from "@/lib/data";
 import { COLOR_PRESETS } from "@/lib/colors";
 import { addDays, today } from "@/lib/dates";
 import { draftFromEntry } from "@/lib/quick";
@@ -14,13 +14,13 @@ const HABITS = ["Gym", "Read", "DSA", "Swim", "Drink water", "Meditation", "Slee
 // One habit per schedule and tracking type. Anything not listed is a daily tick.
 const SETTINGS: Record<string, HabitSettings> = {
   // Four splits, each once a week, on whichever day suits.
-  Gym: { schedule: "weekly", weekdays: [], tracking: "workout", target: null, unit: null, has_list: false },
-  Read: { schedule: "daily", weekdays: [], tracking: "amount", target: 20, unit: "pages", has_list: false },
+  Gym: { schedule: "weekly", weekdays: [], tracking: "workout", target: null, unit: null, has_list: false, has_parts: false },
+  Read: { schedule: "daily", weekdays: [], tracking: "amount", target: 20, unit: "pages", has_list: false, has_parts: false },
   // A weekly total, done on whichever days suit.
-  DSA: { schedule: "weekly", weekdays: [], tracking: "amount", target: 15, unit: "questions", has_list: false },
+  DSA: { schedule: "weekly", weekdays: [], tracking: "amount", target: 15, unit: "questions", has_list: false, has_parts: true },
   // Three topics a week, each with a name from the list below.
-  "System design": { schedule: "weekly", weekdays: [], tracking: "amount", target: 3, unit: "topics", has_list: true },
-  Swim: { schedule: "weekdays", weekdays: [0, 2, 4], tracking: "check", target: null, unit: null, has_list: false },
+  "System design": { schedule: "weekly", weekdays: [], tracking: "amount", target: 3, unit: "topics", has_list: true, has_parts: false },
+  Swim: { schedule: "weekdays", weekdays: [0, 2, 4], tracking: "check", target: null, unit: null, has_list: false, has_parts: false },
 };
 
 const SUBTASKS: Record<string, string[]> = {
@@ -118,6 +118,17 @@ function liftSets(lift: Lift, n: number): WorkoutSet[] {
 }
 
 /** A small generated image, so photo handling can be exercised without assets. */
+/** A question and what was learned from it, for the demo's cards. */
+const QUESTIONS: [string, string][] = [
+  ["Two pointers on a sorted array", "Move the side that cannot be part of the answer."],
+  ["Sliding window maximum", "A deque keeps the candidates in falling order."],
+  ["Cycle in a linked list", "Fast and slow pointers meet inside the cycle."],
+  ["Binary search on the answer", "Search the value space when the check is monotonic."],
+  ["Top K frequent", "A bucket for each count is O(n), with no heap."],
+  ["Course schedule", "A topological sort finds the cycle."],
+  ["Merge intervals", "Sort by start, then extend the last interval."],
+];
+
 function makePhoto(label: string, seed: number): Promise<File> {
   const canvas = document.createElement("canvas");
   canvas.width = 640;
@@ -186,6 +197,7 @@ export async function seedDemoData(days = 38) {
       let doneSubtasks = subtasks.map((s) => s.id);
       let amount: number | null = null;
       let items: EntryItem[] = [];
+      let parts: EntryPart[] = [];
 
       if (habit.schedule === "weekly" && subtasks.length > 0) {
         // One split per gym day, in order, until the week has all four.
@@ -197,6 +209,14 @@ export async function seedDemoData(days = 38) {
         doneSubtasks = [];
         amount = 1;
         items = [{ item_id: topicIds[topicsDone++ % topicIds.length], count: 1 }];
+      } else if (habit.has_parts) {
+        // One card for each question of the day, some with what was learned.
+        doneSubtasks = [];
+        amount = 1 + Math.floor(rand(seed + 2.1) * 3);
+        parts = Array.from({ length: amount }, (_, n) => {
+          const [title, note] = QUESTIONS[Math.floor(rand(seed + 3.1 + n) * QUESTIONS.length)];
+          return { id: crypto.randomUUID(), title, photo_path: null, note: rand(seed + 3.7 + n) < 0.7 ? note : "" };
+        });
       } else if (habit.tracking === "amount") {
         doneSubtasks = [];
         amount =
@@ -237,6 +257,7 @@ export async function seedDemoData(days = 38) {
         amount,
         workout: [],
         items,
+        parts,
       });
     }
   }
