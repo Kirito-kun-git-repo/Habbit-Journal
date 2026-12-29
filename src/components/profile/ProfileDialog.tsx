@@ -11,6 +11,7 @@ import { haptic } from "@/lib/haptics";
 import { prepareUpload } from "@/lib/imageResize";
 import { NAME_MAX, QUOTE_MAX, displayName, type Profile } from "@/lib/profile";
 import { Avatar } from "./Avatar";
+import { AvatarCropper } from "./AvatarCropper";
 
 const FIELD =
   "mt-1 block w-full rounded-[14px] border border-line-strong bg-surface px-3.5 py-2.5 text-[16px] text-ink placeholder:text-muted/70 transition-colors duration-150 focus:border-accent";
@@ -52,10 +53,18 @@ export function ProfileDialog({
     else onCloseRef.current();
   }, []);
 
-  const pick = async (file: File | undefined) => {
+  // The picture just chosen, while the user picks the round part of it to keep.
+  const [cropping, setCropping] = useState<File | null>(null);
+  const stopCropping = useCallback(() => setCropping(null), []);
+  const pick = (file: File | undefined) => {
     if (!file) return;
     const problem = validateImage(file);
     if (problem) return notify(problem, "error");
+    setCropping(file);
+  };
+
+  const upload = async (file: File) => {
+    setCropping(null);
     setBusy(true);
     try {
       const path = await store.uploadIcon(await prepareUpload(file), "profile");
@@ -149,7 +158,7 @@ export function ProfileDialog({
               className="sr-only"
               aria-label="Profile picture file"
               onChange={(event) => {
-                void pick(event.target.files?.[0]);
+                pick(event.target.files?.[0]);
                 event.target.value = "";
               }}
             />
@@ -188,6 +197,7 @@ export function ProfileDialog({
           {email && <p className="mt-4 truncate text-[13px] text-muted">Signed in as {email}</p>}
         </div>
       </Modal>
+      {cropping && <AvatarCropper file={cropping} onCancel={stopCropping} onDone={(cropped) => void upload(cropped)} />}
       <Lightbox
         path={zoomed ? profile.avatar_path : null}
         caption={displayName(profile, email)}
