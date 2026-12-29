@@ -590,9 +590,11 @@ export function EntryDialog({
               <p className="text-[13.5px] text-muted">
                 {isWeekly(habit)
                   ? "Adds to this week's total."
-                  : habit.target !== null && (isParts ? parts.length : amount) >= habit.target
-                    ? "Target reached — this day counts as complete."
-                    : "The day counts as complete once the amount reaches the target."}
+                  : habit.target === null
+                    ? "No target: any number counts."
+                    : (isParts ? parts.length : amount) >= habit.target
+                      ? "Target reached — this day counts as complete."
+                      : "The day counts as complete once the amount reaches the target."}
               </p>
             </section>
           ) : hasSubtasks ? (

@@ -397,15 +397,22 @@ export function targetLabel(settings: HabitSettings, hasSubtasks: boolean): stri
   if (weekly && !amount && hasSubtasks) return null;
   if (weekly && amount) return "Total per week";
   if (weekly) return "Times per week";
-  if (amount) return "Per day";
+  if (amount) return "Target per day (optional)";
   return null;
 }
 
 /** Why these settings can't be saved, worded for the form, or null when they can. */
 export function settingsProblem(settings: HabitSettings, hasSubtasks: boolean): string | null {
   if (settings.schedule === "weekdays" && settings.weekdays.length === 0) return "Pick at least one day.";
-  if (settings.tracking === "amount" && !(settings.target !== null && settings.target > 0)) {
-    return "Set a target above 0.";
+  if (settings.tracking === "amount") {
+    // A week's total is scored against its target, so it can't go without one.
+    if (settings.schedule === "weekly" && !(settings.target !== null && settings.target > 0)) {
+      return "Set a target above 0.";
+    }
+    // A day's amount may go without a target: then any number counts.
+    if (settings.target !== null && !(settings.target > 0)) {
+      return "Set the target above 0, or leave it empty.";
+    }
   }
   if (settings.schedule === "weekly" && settings.tracking !== "amount" && !hasSubtasks) {
     const times = settings.target;

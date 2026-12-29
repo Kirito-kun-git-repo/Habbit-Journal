@@ -33,6 +33,7 @@ function withCount(next: HabitSettings, hasSubtasks: boolean): HabitSettings {
 
 /** One line on how the habit will be scored, shown while the settings are valid. */
 function scheduleHint(settings: HabitSettings, hasSubtasks: boolean): string {
+  const open = settings.tracking === "amount" && settings.target === null;
   if (settings.schedule === "weekly") {
     if (settings.tracking === "amount") return "The week is done once its total reaches the target.";
     return hasSubtasks
@@ -44,8 +45,10 @@ function scheduleHint(settings: HabitSettings, hasSubtasks: boolean): string {
       ? `Due on ${weekdaysLabel(settings.weekdays)}. Other days are hatched in the grid, and you can still log them.`
       : null;
   const day =
-    settings.tracking === "amount"
-      ? "A day is done once its amount reaches the target."
+    open
+      ? "No target: any number counts. A day with 1 or more is done, and a day with 0 is only a day off."
+      : settings.tracking === "amount"
+        ? "A day is done once its amount reaches the target."
       : hasSubtasks
         ? "Each subtask is an equal share of the day."
         : "One tick a day.";
@@ -134,6 +137,7 @@ export function ScheduleEditor({
                   max={perWeek ? 7 : undefined}
                   step={perWeek ? 1 : "any"}
                   value={value.target ?? ""}
+                  placeholder={value.tracking === "amount" && value.schedule !== "weekly" ? "Any" : undefined}
                   onChange={(event) =>
                     onChange({
                       ...value,
