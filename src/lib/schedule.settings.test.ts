@@ -12,8 +12,8 @@ const STRETCH: HabitSettings = { schedule: "weekly", weekdays: [], tracking: "ch
 describe("targetLabel", () => {
   it("labels the target by what it counts", () => {
     expect(targetLabel(DAILY_TICK, false)).toBeNull();
-    expect(targetLabel(READ, false)).toBe("Per day");
-    expect(targetLabel({ ...SWIM, tracking: "amount" }, false)).toBe("Per day");
+    expect(targetLabel(READ, false)).toBe("Target per day (optional)");
+    expect(targetLabel({ ...SWIM, tracking: "amount" }, false)).toBe("Target per day (optional)");
     expect(targetLabel(DSA, false)).toBe("Total per week");
     expect(targetLabel(DSA, true)).toBe("Total per week");
     expect(targetLabel(STRETCH, false)).toBe("Times per week");
@@ -39,9 +39,10 @@ describe("settingsProblem", () => {
     expect(settingsProblem({ ...SWIM, weekdays: [] }, false)).toBe("Pick at least one day.");
   });
 
-  it("needs a target above 0 for an amount", () => {
+  it("lets an amount go without a target, and refuses a target of 0", () => {
     expect(settingsProblem({ ...DSA, target: null }, false)).toBe("Set a target above 0.");
-    expect(settingsProblem({ ...READ, target: 0 }, false)).toBe("Set a target above 0.");
+    expect(settingsProblem({ ...READ, target: null }, false)).toBeNull();
+    expect(settingsProblem({ ...READ, target: 0 }, false)).toBe("Set the target above 0, or leave it empty.");
   });
 
   it("keeps times per week a whole number from 1 to 7", () => {
