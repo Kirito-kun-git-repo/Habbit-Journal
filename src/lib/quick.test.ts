@@ -20,6 +20,7 @@ function habit(overrides: Partial<Habit> = {}): Habit {
     archived_on: null,
     color: "#3B82F6",
     image_path: null,
+    description: null,
     ...DEFAULT_SETTINGS,
     created_at: STAMP,
     updated_at: STAMP,

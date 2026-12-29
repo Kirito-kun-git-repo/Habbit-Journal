@@ -51,8 +51,16 @@ describe("normalizeHabit", () => {
       target: null,
       unit: null,
       has_list: false,
+      description: null,
       archived_on: null,
     });
+  });
+
+  it("keeps a description trimmed, and makes an empty one null", () => {
+    expect(normalizeHabit({ ...oldHabit, description: "  Read before bed.  " }).description).toBe("Read before bed.");
+    expect(normalizeHabit({ ...oldHabit, description: "   " }).description).toBeNull();
+    expect(normalizeHabit({ ...oldHabit, description: 7 }).description).toBeNull();
+    expect(normalizeHabit({ ...oldHabit, description: "x".repeat(600) }).description).toHaveLength(500);
   });
 
   it("keeps valid settings as they are (DSA: 15 questions a week)", () => {
@@ -65,6 +73,7 @@ describe("normalizeHabit", () => {
       target: 15,
       unit: "questions",
       has_list: false,
+      description: "Fifteen a week until the interviews.",
       archived_on: null,
     };
     expect(normalizeHabit(dsa)).toEqual(dsa);

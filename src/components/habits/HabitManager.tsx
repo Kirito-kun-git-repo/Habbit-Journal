@@ -16,6 +16,8 @@ import { ItemListEditor } from "@/components/items/ItemListEditor";
 import { ExerciseListEditor } from "@/components/lifts/ExerciseListEditor";
 import {
   DEFAULT_SETTINGS,
+  DESCRIPTION_MAX,
+  cleanDescription,
   type Exercise,
   type Habit,
   type HabitEntry,
@@ -78,7 +80,13 @@ export function HabitManager({
   habits: Habit[];
   subtasksByHabit: Record<string, Subtask[]>;
   onClose: () => void;
-  onAdd: (name: string, color: string, imagePath: string | null, settings: HabitSettings) => void;
+  onAdd: (
+    name: string,
+    color: string,
+    imagePath: string | null,
+    settings: HabitSettings,
+    description: string | null,
+  ) => void;
   onRename: (id: string, name: string) => void;
   onRecolor: (id: string, color: string) => void;
   onUpdateSettings: (id: string, settings: HabitSettings) => void;
@@ -103,6 +111,7 @@ export function HabitManager({
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<string>(nextColorForPosition(habits.length));
   const [newImage, setNewImage] = useState<string | null>(null);
+  const [newAbout, setNewAbout] = useState("");
   const [newSettings, setNewSettings] = useState<HabitSettings>(DEFAULT_SETTINGS);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
@@ -123,8 +132,9 @@ export function HabitManager({
   const submitNew = () => {
     const name = newName.trim();
     if (!name || newProblem) return;
-    onAdd(name, newColor, newImage, cleanSettings(newSettings, false));
+    onAdd(name, newColor, newImage, cleanSettings(newSettings, false), cleanDescription(newAbout));
     setNewName("");
+    setNewAbout("");
     setNewImage(null);
     setNewColor(nextColorForPosition(habits.length + 1));
     setNewSettings(DEFAULT_SETTINGS);
@@ -212,6 +222,15 @@ export function HabitManager({
                   Add
                 </Button>
               </div>
+              <textarea
+                className={`${inputClass} resize-none [field-sizing:content]`}
+                value={newAbout}
+                maxLength={DESCRIPTION_MAX}
+                rows={2}
+                placeholder="Why this habit? A few words for its card (optional)"
+                aria-label="Description of the new habit"
+                onChange={(event) => setNewAbout(event.target.value)}
+              />
               <ColorPicker
                 value={newColor}
                 onChange={setNewColor}

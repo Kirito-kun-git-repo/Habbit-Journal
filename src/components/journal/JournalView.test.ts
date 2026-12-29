@@ -12,6 +12,7 @@ const reading: Habit = {
   archived_on: null,
   color: "#3B82F6",
   image_path: null,
+  description: null,
   ...DEFAULT_SETTINGS,
   tracking: "amount",
   target: 2,

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  cleanDescription,
   entryPhotoPaths,
   offlineStore,
   store,
@@ -349,14 +350,30 @@ export function useHabitData(userId: string, onError: (message: string) => void)
   );
 
   const addHabit = useCallback(
-    async (name: string, color?: string, imagePath?: string | null, settings?: HabitSettings) => {
+    async (
+      name: string,
+      color?: string,
+      imagePath?: string | null,
+      settings?: HabitSettings,
+      description?: string | null,
+    ) => {
       try {
-        const habit = await store.createHabit(
+        let habit = await store.createHabit(
           name.trim(),
           color ?? nextColorForPosition(habits.length),
           imagePath ?? null,
           settings,
         );
+        const about = cleanDescription(description);
+        if (about) {
+          // The habit is made either way: a description that does not save is not worth losing it for.
+          try {
+            await store.describeHabit(habit.id, about);
+            habit = { ...habit, description: about };
+          } catch (error) {
+            onError(errorMessage(error, "The habit is added, but its description did not save."));
+          }
+        }
         setHabits((current) => [...current, habit]);
         return habit;
       } catch (error) {
@@ -465,6 +482,22 @@ export function useHabitData(userId: string, onError: (message: string) => void)
       }
     },
     [onError, subtasks],
+  );
+
+  const describeHabit = useCallback(
+    async (id: string, description: string | null) => {
+      const about = cleanDescription(description);
+      const previous = habitsRef.current;
+      if ((previous.find((h) => h.id === id)?.description ?? null) === about) return;
+      setHabits((current) => current.map((h) => (h.id === id ? { ...h, description: about } : h)));
+      try {
+        await store.describeHabit(id, about);
+      } catch (error) {
+        setHabits(previous);
+        onError(errorMessage(error, "Could not save the description."));
+      }
+    },
+    [onError],
   );
 
   const renameHabit = useCallback(
@@ -826,6 +859,7 @@ export function useHabitData(userId: string, onError: (message: string) => void)
     moveEntry,
     addHabit,
     renameHabit,
+    describeHabit,
     recolorHabit,
     updateHabitSettings,
     setHabitImage,

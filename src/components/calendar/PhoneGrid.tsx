@@ -2,7 +2,7 @@
 
 import { forwardRef, useCallback, useMemo, useState } from "react";
 import { useItems } from "@/components/items/ItemsContext";
-import { HabitBadge } from "@/components/habits/HabitBadge";
+import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import type { Exercise, Habit, Subtask } from "@/lib/data";
 import { dayOfMonth, isWeekend, today, weekdayShort, weekStart, type ISODate } from "@/lib/dates";
 import { PHONE_DAYS } from "@/lib/dayStrip";
@@ -12,6 +12,7 @@ import { haptic } from "@/lib/haptics";
 import { useMoveEntry } from "@/lib/hooks/useMoveEntry";
 import { dayCover, itemNames } from "@/lib/items";
 import { canMoveTo, moveMark } from "@/lib/moves";
+import { habitColor } from "@/lib/colors";
 import { opensPeek } from "@/lib/peek";
 import type { QuickChange } from "@/lib/quick";
 import {
@@ -23,7 +24,9 @@ import {
   isOffDay,
   type DayTotal,
 } from "@/lib/schedule";
+import { inkOn } from "@/lib/todayTiles";
 import { CellDialog } from "./CellDialog";
+import { HabitCard } from "./HabitCard";
 import { DayTotalChart } from "./DayTotalChart";
 import { BlankCell, HabitCell } from "./HabitCell";
 import { MoveLabel } from "./MoveLabel";
@@ -56,6 +59,10 @@ type Props = {
   /** Leftmost visible day, so the header can name the seven days on screen. */
   onVisibleDateChange: (date: ISODate) => void;
   onNeedMore: (edge: "start" | "end") => void;
+  /** Saves the description typed on a habit's card. */
+  onDescribe: (id: string, description: string | null) => void;
+  /** Opens Manage habits, from a habit's card. */
+  onManage: () => void;
 };
 
 /**
@@ -69,7 +76,7 @@ type Props = {
  * cell comes loose after the long-press: a drag from there moves its entry.
  */
 export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
-  { habits, days, entryMap, subtasksByHabit, exercises, onOpenCell, onQuick, onMoveEntry, onVisibleDateChange, onNeedMore },
+  { habits, days, entryMap, subtasksByHabit, exercises, onOpenCell, onQuick, onMoveEntry, onVisibleDateChange, onNeedMore, onDescribe, onManage },
   apiRef,
 ) {
   const todayISO = today();
@@ -93,6 +100,10 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
     null,
   );
   const closeQuick = useCallback(() => setQuick(null), []);
+  // The habit whose own card is open, from a tap on its name.
+  const [card, setCard] = useState<{ habitId: string; origin: { x: number; y: number } } | null>(null);
+  const closeCard = useCallback(() => setCard(null), []);
+  const cardHabit = card ? habits.find((h) => h.id === card.habitId) : undefined;
 
   // A plain tick habit toggles in place; anything with more to say, or a photo
   // or a note to show, opens the dialog.
@@ -212,22 +223,17 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
           {/* habit rows */}
           {rows.map((habit) => (
             <div key={habit.id} className="contents">
-              <div className="sticky left-0 z-10 flex min-w-0 items-center gap-1.5 border-b border-r border-line bg-surface px-2">
-                <HabitBadge imagePath={habit.image_path} color={habit.color} size={28} />
-                <span className="min-w-0">
-                  <span
-                    className="block truncate text-[13px] font-medium leading-tight text-ink"
-                    title={habit.name}
-                  >
-                    {habit.name}
-                  </span>
-                  {weekInfo.subtitles[habit.id] && (
-                    <span className="tabular block truncate text-[11.5px] leading-tight text-muted">
-                      {weekInfo.subtitles[habit.id]}
-                    </span>
-                  )}
-                </span>
-              </div>
+              <NameCell
+                habit={habit}
+                subtitle={weekInfo.subtitles[habit.id]}
+                onOpen={(anchor) => {
+                  haptic("open");
+                  setCard({
+                    habitId: habit.id,
+                    origin: { x: anchor.left + anchor.width / 2, y: anchor.top + anchor.height / 2 },
+                  });
+                }}
+              />
               {days.map((date) =>
                 isActiveOn(habit, date) ? (
                   <HabitCell
@@ -281,6 +287,21 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
 
       {moving && <MoveLabel drag={moving} labelRef={move.label} />}
 
+      {card && cardHabit && (
+        <HabitCard
+          key={card.habitId}
+          habit={cardHabit}
+          entries={entryMap[card.habitId]}
+          subtasks={subtasksByHabit[card.habitId] ?? []}
+          todayISO={todayISO}
+          origin={card.origin}
+          onDescribe={onDescribe}
+          onLog={() => onOpenCell(card.habitId, todayISO)}
+          onManage={onManage}
+          onClose={closeCard}
+        />
+      )}
+
       {/* Outside the scroller, so a drag inside the dialog never moves the days. */}
       {quick && quickHabit && (
         <CellDialog
@@ -299,3 +320,76 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
     </>
   );
 });
+
+/**
+ * The first cell of a row: the habit's picture over the whole cell, fading down
+ * into the habit's colour, with the name on that colour. A tap opens the habit's card.
+ */
+function NameCell({
+  habit,
+  subtitle,
+  onOpen,
+}: {
+  habit: Habit;
+  subtitle: string | null | undefined;
+  onOpen: (anchor: DOMRect) => void;
+}) {
+  const color = habitColor(habit.color);
+  const ink = inkOn(color);
+  return (
+    <button
+      type="button"
+      // A sticky cell that takes focus the usual way drags the day strip sideways with it.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => {
+        event.currentTarget.focus({ preventScroll: true });
+        onOpen(event.currentTarget.getBoundingClientRect());
+      }}
+      aria-label={`About ${habit.name}`}
+      aria-haspopup="dialog"
+      title={habit.name}
+      className="sticky left-0 z-10 flex min-w-0 items-end overflow-hidden border-b border-r border-line text-left transition-[filter] duration-150 active:brightness-90"
+      style={{ backgroundColor: color, color: ink }}
+    >
+      {habit.image_path ? (
+        <>
+          <EntryPhoto
+            path={habit.image_path}
+            alt=""
+            lazy
+            className="absolute inset-x-0 top-0 h-[calc(100%-20px)] w-full"
+            fallback={<span />}
+          />
+          <span
+            className="absolute inset-0"
+            style={{
+              background: `linear-gradient(180deg, transparent 18%, color-mix(in srgb, ${color} 55%, transparent) 52%, ${color} 76%)`,
+            }}
+          />
+        </>
+      ) : (
+        <>
+          <span
+            className="absolute inset-0"
+            style={{
+              background: `linear-gradient(180deg, color-mix(in srgb, ${color} 18%, var(--color-surface)) 20%, ${color} 78%)`,
+            }}
+          />
+          <span
+            className="absolute -right-1 -top-3 text-[58px] font-extrabold leading-none"
+            style={{ color: `color-mix(in srgb, ${color} 45%, transparent)` }}
+            aria-hidden="true"
+          >
+            {habit.name.trim().charAt(0).toUpperCase()}
+          </span>
+        </>
+      )}
+      <span className="relative min-w-0 flex-1 px-2 pb-[7px]">
+        <span className="block truncate text-[13px] font-bold leading-tight">{habit.name}</span>
+        {subtitle && (
+          <span className="tabular block truncate text-[11px] font-medium leading-tight opacity-90">{subtitle}</span>
+        )}
+      </span>
+    </button>
+  );
+}

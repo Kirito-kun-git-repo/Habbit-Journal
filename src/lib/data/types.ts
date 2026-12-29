@@ -12,6 +12,8 @@ export type Habit = {
   color: string;
   /** Identifying picture for the habit itself, not a per-day photo. */
   image_path: string | null;
+  /** What the habit is and why it was started, in the user's words; null when there is none. */
+  description: string | null;
   /** When the habit is due. */
   schedule: Schedule;
   /** Due days for `weekdays`: 0 = Monday … 6 = Sunday. */
@@ -154,6 +156,8 @@ export interface HabitStore {
   updateHabitSettings(id: string, settings: HabitSettings): Promise<void>;
   renameHabit(id: string, name: string): Promise<void>;
   recolorHabit(id: string, color: string): Promise<void>;
+  /** Null takes the description off. Needs migration 0010 on a database. */
+  describeHabit(id: string, description: string | null): Promise<void>;
   setHabitImage(id: string, path: string | null): Promise<void>;
   /** Archives from `archivedOn`, the first inactive day; null restores. Entries stay. */
   setHabitArchived(id: string, archivedOn: ISODate | null): Promise<void>;
