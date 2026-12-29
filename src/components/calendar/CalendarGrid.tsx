@@ -21,13 +21,10 @@ import {
   type ISODate,
 } from "@/lib/dates";
 import {
-  dayTotal,
-  dueFractions,
   gridWeeks,
   habitSubtitle,
   isActiveOn,
   isOffDay,
-  type DayTotal,
 } from "@/lib/schedule";
 import {
   DayTotalChart,
@@ -36,7 +33,8 @@ import {
   TrendBadge,
   consistencyTrend,
 } from "./DayTotalChart";
-import { useSettings } from "@/lib/store/settings";
+import { dayLog, logFractions, type DayLog } from "@/lib/dayLog";
+import { DESKTOP_NAME_FADE, useSettings } from "@/lib/store/settings";
 import { CellDialog } from "./CellDialog";
 import { HabitCard } from "./HabitCard";
 import { BlankCell, HabitCell, type GridMode } from "./HabitCell";
@@ -113,6 +111,8 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
     scroller.current?.dispatchEvent(new Event("scroll"));
   }, [mode, scroller]);
   const chartHeight = useSettings((s) => s.chartHeight);
+  const chartStyle = useSettings((s) => s.chartStyle);
+  const nameFade = useSettings((s) => s.nameFade) ?? DESKTOP_NAME_FADE;
   const setChartHeight = useSettings((s) => s.setChartHeight);
 
   // Contiguous runs of days belonging to the same month, for the top label row.
@@ -127,13 +127,11 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
     return spans;
   }, [days]);
 
-  // How much of each day got done, over the habits due that day. A habit that
-  // is half-finished contributes half, same as everywhere else; weekly habits
-  // are never due on one day, so they sit out of the chart.
-  const dayTotals = useMemo(() => {
-    const totals: Record<ISODate, DayTotal> = {};
-    for (const date of days) totals[date] = dayTotal(habits, date, entryMap, subtasksByHabit);
-    return totals;
+  // Every habit logged on each day, weekly habits too: the chart's blocks.
+  const dayLogs = useMemo(() => {
+    const logs: Record<ISODate, DayLog> = {};
+    for (const date of days) logs[date] = dayLog(habits, date, entryMap, subtasksByHabit);
+    return logs;
   }, [days, habits, entryMap, subtasksByHabit]);
 
   // Weekly habits are scored by the week: a pill on the Sunday of every week
@@ -150,8 +148,8 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
   }, [days, habits, entryMap, subtasksByHabit, todayISO]);
 
   const trend = useMemo(
-    () => consistencyTrend(dueFractions(days, dayTotals, todayISO)),
-    [days, dayTotals, todayISO],
+    () => consistencyTrend(logFractions(days, dayLogs, todayISO)),
+    [days, dayLogs, todayISO],
   );
 
   // --- one-tap ticks -------------------------------------------------------
@@ -353,7 +351,8 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
             <NameCell
               habit={habit}
               subtitle={weekInfo.subtitles[habit.id]}
-              fade="side"
+              fade={nameFade}
+              wide
               onOpen={(anchor) =>
                 setCard({
                   habitId: habit.id,
@@ -400,7 +399,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
         {/* daily total — always on the bottom edge of the scrollport */}
         <div className="contents">
           <div
-            className="sticky bottom-0 left-0 z-40 flex flex-col gap-1.5 overflow-hidden border-r border-t border-line bg-surface px-3 pb-3 pt-2.5 pr-9 sm:px-4 sm:pr-10"
+            className="sticky bottom-0 left-0 z-40 flex flex-col gap-1.5 overflow-hidden border-r border-t border-line bg-surface px-3 pb-3 pt-2.5 sm:px-4"
             style={{ height: chartHeight }}
           >
             {resizeHandle}
@@ -412,17 +411,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
               <p className="text-[12.5px] font-semibold uppercase tracking-[0.08em] text-muted">
                 Day total
               </p>
-              <p className="text-[12px] text-muted">of the habits due each day</p>
-            </div>
-
-            {/* Scale, sitting on the same rules the chart draws. */}
-            <div
-              className="tabular pointer-events-none absolute inset-y-0 right-1.5 flex flex-col justify-between py-[3px] text-[10.5px] text-muted"
-              aria-hidden="true"
-            >
-              <span>100%</span>
-              <span>50%</span>
-              <span>0%</span>
+              <p className="text-[12px] text-muted">a block for each habit logged</p>
             </div>
           </div>
 
@@ -433,9 +422,10 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
             {resizeHandle}
             <DayTotalChart
               days={days}
-              totals={dayTotals}
+              logs={dayLogs}
               todayISO={todayISO}
-              height={chartHeight}
+              height={chartHeight - 1}
+              style={chartStyle}
             />
           </div>
         </div>

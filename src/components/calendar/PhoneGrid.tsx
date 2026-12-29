@@ -3,7 +3,8 @@
 import { forwardRef, useCallback, useMemo, useState } from "react";
 import { useItems } from "@/components/items/ItemsContext";
 import type { Exercise, Habit, Subtask } from "@/lib/data";
-import { dayOfMonth, isWeekend, today, weekdayShort, weekStart, type ISODate } from "@/lib/dates";
+import { addDays, dayOfMonth, isWeekend, today, weekdayShort, weekStart, type ISODate } from "@/lib/dates";
+import { dayLog, type DayLog } from "@/lib/dayLog";
 import { PHONE_DAYS } from "@/lib/dayStrip";
 import { useDayScroller, type GridApi } from "@/lib/hooks/useDayScroller";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
@@ -12,15 +13,14 @@ import { useMoveEntry } from "@/lib/hooks/useMoveEntry";
 import { dayCover, itemNames } from "@/lib/items";
 import { canMoveTo, moveMark } from "@/lib/moves";
 import { opensPeek } from "@/lib/peek";
+import { PHONE_NAME_FADE, useSettings } from "@/lib/store/settings";
 import type { QuickChange } from "@/lib/quick";
 import {
-  dayTotal,
   formatAmount,
   gridWeeks,
   habitSubtitle,
   isActiveOn,
   isOffDay,
-  type DayTotal,
 } from "@/lib/schedule";
 import { CellDialog } from "./CellDialog";
 import { HabitCard } from "./HabitCard";
@@ -39,9 +39,8 @@ const HABIT_COL = 100;
 const DAY_COL = `calc((100cqw - ${HABIT_COL}px) / ${PHONE_DAYS})`;
 /** About a seventh of a 390 px phone, for the moment before a day column is laid out. */
 const FALLBACK_COL = 41;
-const CHART_HEIGHT = 120;
-/** A 100% day puts the line's point on the chart's top edge; this keeps its dot and stroke whole. */
-const CHART_TOP_PAD = 5;
+/** The dock's height for each chart style. "bands" needs room for its line band. */
+const CHART_HEIGHT = { overlay: 112, bands: 132 } as const;
 
 type Props = {
   habits: Habit[];
@@ -144,11 +143,14 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
     return { pills: weeks.pills, subtitles };
   }, [days, habits, entryMap, subtasksByHabit, todayISO]);
 
-  const totals = useMemo(() => {
-    const byDate: Record<ISODate, DayTotal> = {};
-    for (const date of days) byDate[date] = dayTotal(habits, date, entryMap, subtasksByHabit);
+  // Every habit logged on each day, weekly habits too: the chart's blocks.
+  const logs = useMemo(() => {
+    const byDate: Record<ISODate, DayLog> = {};
+    for (const date of days) byDate[date] = dayLog(habits, date, entryMap, subtasksByHabit);
     return byDate;
   }, [days, habits, entryMap, subtasksByHabit]);
+  const chartStyle = useSettings((s) => s.chartStyle);
+  const nameFade = useSettings((s) => s.nameFade) ?? PHONE_NAME_FADE;
 
   const quickHabit = quick ? rows.find((h) => h.id === quick.habitId) : undefined;
 
@@ -166,8 +168,13 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
           role="grid"
           aria-label="Habit calendar"
           // As wide as all the days, so the sticky habit column has room to stay put.
-          className="relative grid w-max"
-          style={{ gridTemplateColumns: `${HABIT_COL}px repeat(${days.length}, ${DAY_COL})` }}
+          className="relative grid min-h-full w-max"
+          style={{
+            gridTemplateColumns: `${HABIT_COL}px repeat(${days.length}, ${DAY_COL})`,
+            // The 1fr row holds the chart on the bottom edge when the habits are few.
+            // repeat(0, …) is not valid CSS and would drop the whole line.
+            gridTemplateRows: `auto ${rows.length > 0 ? `repeat(${rows.length}, auto) ` : ""}1fr auto`,
+          }}
         >
           {/* Snap marks: one per day, as tall as the grid. Chrome stops snapping
               to the sticky day row once the rows scroll up past its unstuck
@@ -224,7 +231,7 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
               <NameCell
                 habit={habit}
                 subtitle={weekInfo.subtitles[habit.id]}
-                fade="down"
+                fade={nameFade}
                 onOpen={(anchor) => {
                   haptic("open");
                   setCard({
@@ -266,20 +273,30 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
             </div>
           ))}
 
-          {/* daily total under every day, at a fixed height */}
+          {/* Spacer row: it takes the room that is left over a short list of habits. */}
+          <div className="sticky left-0 z-10 border-r border-line bg-surface" />
+          <div style={{ gridColumn: `span ${days.length}` }} />
+
+          {/* The chart: docked on the bottom edge of the scroller at a fixed
+              height. The habit rows scroll behind it. */}
           <div
-            className="sticky left-0 z-10 flex items-end border-r border-line bg-surface px-2 pb-2.5"
-            style={{ height: CHART_HEIGHT + CHART_TOP_PAD }}
+            data-chart-dock
+            className="sticky bottom-0 left-0 z-40 flex flex-col justify-center border-r border-t border-line bg-surface px-2.5 shadow-[0_-8px_18px_-10px_rgba(0,0,0,0.28)]"
+            style={{ height: CHART_HEIGHT[chartStyle] }}
           >
-            <p className="text-[11px] font-semibold uppercase leading-tight tracking-[0.08em] text-muted">
-              Day total
-            </p>
+            <ChartSummary logs={logs} todayISO={todayISO} />
           </div>
           <div
-            className="overflow-hidden bg-surface"
-            style={{ gridColumn: `span ${days.length}`, paddingTop: CHART_TOP_PAD }}
+            className="sticky bottom-0 z-30 overflow-hidden border-t border-line bg-surface shadow-[0_-8px_18px_-10px_rgba(0,0,0,0.28)]"
+            style={{ gridColumn: `span ${days.length}` }}
           >
-            <DayTotalChart days={days} totals={totals} todayISO={todayISO} height={CHART_HEIGHT} />
+            <DayTotalChart
+              days={days}
+              logs={logs}
+              todayISO={todayISO}
+              height={CHART_HEIGHT[chartStyle] - 1}
+              style={chartStyle}
+            />
           </div>
         </div>
       </div>
@@ -319,3 +336,23 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
     </>
   );
 });
+
+/**
+ * The chart's own first cell: how many habits are logged today, and the sum
+ * for the 7 days that end today. The strip holds many more days than the
+ * screen shows, so the sum is not of the days in view.
+ */
+function ChartSummary({ logs, todayISO }: { logs: Record<ISODate, DayLog>; todayISO: ISODate }) {
+  const now = logs[todayISO];
+  let sum = 0;
+  for (let back = 0; back < 7; back += 1) sum += logs[addDays(todayISO, -back)]?.blocks.length ?? 0;
+  return (
+    <>
+      <p className="tabular text-[20px] font-extrabold leading-tight tracking-[-0.03em] text-ink">
+        {now ? `${now.blocks.length} of ${now.of}` : "–"}
+      </p>
+      <p className="text-[11px] font-medium leading-tight text-muted">logged today</p>
+      <p className="tabular mt-1.5 text-[11px] font-bold leading-tight text-ink-soft">{sum} in the last 7 days</p>
+    </>
+  );
+}

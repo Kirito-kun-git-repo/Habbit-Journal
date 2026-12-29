@@ -9,7 +9,7 @@ import { Modal } from "@/components/ui/Modal";
 import { LookOptions } from "@/components/ui/SettingsMenu";
 import { SwitchRow } from "@/components/ui/SwitchRow";
 import { VIEW_LABELS, type ViewKey } from "@/components/ui/ViewSwitcher";
-import { useSettings } from "@/lib/store/settings";
+import { PHONE_NAME_FADE, useSettings } from "@/lib/store/settings";
 
 const HEADING = "pb-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted";
 const ROW =
@@ -110,7 +110,7 @@ export function MoreSheet({
             </section>
 
             <section aria-label="Look">
-              <LookOptions />
+              <LookOptions defaultFade={PHONE_NAME_FADE} />
             </section>
 
             <section>
