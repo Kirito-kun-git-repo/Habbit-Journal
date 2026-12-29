@@ -47,6 +47,7 @@ import {
   type ISODate,
 } from "@/lib/dates";
 import { haptic } from "@/lib/haptics";
+import { forgetThumbs } from "@/lib/photoCache";
 import { type GridApi } from "@/lib/hooks/useDayScroller";
 import { useHabitData } from "@/lib/hooks/useHabitData";
 import { useBackClose } from "@/lib/hooks/useBackClose";
@@ -381,6 +382,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const signOut = async () => {
     try {
       await store.signOut();
+      void forgetThumbs();
       onSignedOut();
     } catch (error) {
       notify(error instanceof Error ? error.message : "Could not sign out.", "error");

@@ -73,7 +73,7 @@ export function NameCell({
     >
       {habit.image_path ? (
         <>
-          <EntryPhoto path={habit.image_path} alt="" lazy className={PHOTO[fade]} fallback={<span />} />
+          <EntryPhoto path={habit.image_path} alt="" lazy size="thumb" className={PHOTO[fade]} fallback={<span />} />
           <span
             className="absolute inset-0"
             style={{

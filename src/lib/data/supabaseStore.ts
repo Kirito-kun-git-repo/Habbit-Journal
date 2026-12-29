@@ -1,4 +1,5 @@
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
+import { thumbPath } from "@/lib/thumbs";
 import { isNetworkError } from "@/lib/pwa/offlineGate";
 import { supabaseClient } from "@/lib/supabase/client";
 import type { ISODate } from "@/lib/dates";
@@ -462,8 +463,12 @@ export const supabaseStore: RemoteStore = {
 
   async removePhoto(path, asUser?: string) {
     await requireUserId(asUser);
-    const { error } = await supabaseClient().storage.from(BUCKET).remove([path]);
+    const { error } = await supabaseClient().storage.from(BUCKET).remove([path, thumbPath(path)]);
     if (error) fail("Could not remove the photo", error);
+  },
+
+  async uploadThumb(path, thumb) {
+    await this.uploadPhotoAt(thumbPath(path), thumb, "image/jpeg");
   },
 
   async photoUrl(path) {

@@ -260,6 +260,10 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
       checkUser(asUser);
       photos.delete(path);
     },
+    async uploadThumb(path, thumb) {
+      call("uploadThumb");
+      photos.set(`${path}.thumb.jpg`, thumb);
+    },
     async photoUrl(path) {
       call("photoUrl");
       return photos.has(path) ? `remote:${path}` : null;

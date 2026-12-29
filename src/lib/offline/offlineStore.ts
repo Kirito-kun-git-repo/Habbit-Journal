@@ -477,6 +477,11 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
       kick();
     },
 
+    async uploadThumb(path, thumb) {
+      // A speed-up for other devices, not data: offline it is skipped, not queued.
+      if (isOnline()) await remote.uploadThumb(path, thumb);
+    },
+
     async photoUrl(path) {
       const photo = await db.getPhoto(path).catch(() => null);
       if (photo) return URL.createObjectURL(photo.blob);

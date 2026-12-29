@@ -520,6 +520,9 @@ export const localStore: RemoteStore = {
     await photoTx("readwrite", (store) => store.delete(path));
   },
 
+  // Demo photos never leave this browser, and neither do their thumbnails.
+  async uploadThumb() {},
+
   async photoUrl(path) {
     try {
       const value = await photoTx<string | undefined>("readonly", (store) => store.get(path));

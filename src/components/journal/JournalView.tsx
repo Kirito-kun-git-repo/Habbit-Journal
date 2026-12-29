@@ -303,7 +303,7 @@ function DayCompact({ day, onOpen }: { day: JournalDay; onOpen: (habitId: string
               aria-label={`${entry.habitName} photo`}
               className="relative shrink-0"
             >
-              <EntryPhoto path={path} alt="" lazy className="h-[122px] w-[122px] rounded-[14px]" />
+              <EntryPhoto path={path} alt="" lazy size="thumb" className="h-[122px] w-[122px] rounded-[14px]" />
               <span
                 className="absolute bottom-1.5 left-1.5 max-w-[108px] truncate rounded-full px-2 py-[2px] text-[10.5px] font-bold"
                 style={{ backgroundColor: habitColor(entry.habitColor), color: inkOn(habitColor(entry.habitColor)) }}

@@ -43,6 +43,7 @@ import {
   workoutGroups,
   type DraftBlock,
 } from "@/lib/workout";
+import { prepareUpload } from "@/lib/imageResize";
 
 /** How long after the last change the entry saves. A close, a back press or a hidden tab saves at once. */
 const SAVE_DELAY_MS = 500;
@@ -219,7 +220,7 @@ export function EntryDialog({
       return null;
     }
     try {
-      const path = await store.uploadPhoto(file, habit.id, date);
+      const path = await store.uploadPhoto(await prepareUpload(file), habit.id, date);
       orphans.current.push(path);
       return path;
     } catch (error) {

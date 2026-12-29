@@ -207,6 +207,8 @@ export interface HabitStore {
   uploadIcon(file: File, kind: IconKind): Promise<string>;
   removePhoto(path: string): Promise<void>;
   photoUrl(path: string): Promise<string | null>;
+  /** Stores a small copy beside the photo at `path`, for other devices. One already there counts as done. */
+  uploadThumb(path: string, thumb: Blob): Promise<void>;
 }
 
 /**

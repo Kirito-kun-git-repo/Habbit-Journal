@@ -315,6 +315,7 @@ function HabitCellBase({
               <span className="relative block overflow-hidden rounded-xs border border-line/70 bg-sunken">
                 <EntryPhoto
                   path={pictures[0]}
+                  size="thumb"
                   alt={`${habit.name} on ${formatLongDate(date)}`}
                   // A cover is tall: the wide box would cut it to a strip.
                   fit={hasPhoto ? "cover" : "contain"}
@@ -364,6 +365,7 @@ function HabitCellBase({
               path={pictures[0]}
               alt=""
               lazy
+              size="thumb"
               className="h-full w-full"
               fallback={<span className="flex h-full items-center justify-center">{dots}</span>}
             />
