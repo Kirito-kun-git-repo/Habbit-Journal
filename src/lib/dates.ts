@@ -169,8 +169,8 @@ export function formatMonthDay(iso: ISODate): string {
 }
 
 /** "Dec 14 – 20", or "Dec 28 – Jan 3" when the week crosses a month. */
-export function formatWeekShort(startISO: ISODate): string {
-  const endISO = addDays(startISO, 6);
+export function formatWeekShort(startISO: ISODate, days = 7): string {
+  const endISO = addDays(startISO, days - 1);
   const end =
     monthKey(endISO) === monthKey(startISO)
       ? `${dayOfMonth(endISO)}`

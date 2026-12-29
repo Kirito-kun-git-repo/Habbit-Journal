@@ -4,8 +4,17 @@
  */
 import { addDays, type ISODate } from "@/lib/dates";
 
-/** Days a phone shows across the screen, and how far its ‹ › move. */
+/** The most days a phone shows across the screen: the whole week. */
 export const PHONE_DAYS = 7;
+
+/**
+ * The day at the left edge when the phone's Grid opens. The whole week opens
+ * on its Monday. Fewer days end on today: a future day takes no entry, so the
+ * room goes to the days that can still be filled.
+ */
+export function phoneStart(todayISO: ISODate, monday: ISODate, days: number): ISODate {
+  return days >= PHONE_DAYS ? monday : addDays(todayISO, 1 - days);
+}
 
 /** How close to an end of the strip, in px, before it asks for more days. */
 export const EDGE_PX = 900;
@@ -72,7 +81,7 @@ export function nearEdge(
   return null;
 }
 
-/** Where the phone's ‹ (-1) or › (1) sends the strip: seven days on from the day at its left edge. */
-export function stepTarget(leftmost: ISODate, delta: -1 | 1): ISODate {
-  return addDays(leftmost, delta * PHONE_DAYS);
+/** Where the phone's ‹ (-1) or › (1) sends the strip: one screen of days on from the day at its left edge. */
+export function stepTarget(leftmost: ISODate, delta: -1 | 1, days = PHONE_DAYS): ISODate {
+  return addDays(leftmost, delta * days);
 }

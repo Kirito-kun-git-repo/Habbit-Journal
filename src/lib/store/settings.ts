@@ -59,6 +59,16 @@ export const LIFTS_LAYOUT_LABELS: Record<LiftsLayout, string> = {
   rows: "Rows that open",
 };
 
+/** Day columns across the phone's Grid: few and wide, or the whole week and narrow. */
+export const PHONE_DAY_CHOICES = ["3", "5", "7"] as const;
+export type PhoneDays = (typeof PHONE_DAY_CHOICES)[number];
+
+export const PHONE_DAYS_LABELS: Record<PhoneDays, string> = {
+  "3": "3 days",
+  "5": "5 days",
+  "7": "7 days",
+};
+
 /** A Journal day: its entries on a timeline with large photos, or a photo strip and short rows. */
 export const JOURNAL_LAYOUTS = ["timeline", "compact"] as const;
 export type JournalLayout = (typeof JOURNAL_LAYOUTS)[number];
@@ -82,6 +92,7 @@ type SettingsState = {
   nameFade: NameFade | null;
   liftsLayout: LiftsLayout;
   journalLayout: JournalLayout;
+  phoneDays: PhoneDays;
   /** The tab the app opens on next time. */
   view: ViewKey;
   /** Short buzzes on ticks, sets and the end of a rest, where the phone can vibrate. */
@@ -96,6 +107,7 @@ type SettingsState = {
   setNameFade: (fade: NameFade) => void;
   setLiftsLayout: (layout: LiftsLayout) => void;
   setJournalLayout: (layout: JournalLayout) => void;
+  setPhoneDays: (phoneDays: PhoneDays) => void;
   setView: (view: ViewKey) => void;
   setVibration: (on: boolean) => void;
   setRestTimer: (on: boolean) => void;
@@ -118,6 +130,7 @@ export const useSettings = create<SettingsState>()(
       nameFade: null,
       liftsLayout: "cards",
       journalLayout: "timeline",
+      phoneDays: "3",
       view: "today",
       vibration: true,
       restTimer: true,
@@ -129,6 +142,7 @@ export const useSettings = create<SettingsState>()(
       setNameFade: (nameFade) => set({ nameFade }),
       setLiftsLayout: (liftsLayout) => set({ liftsLayout }),
       setJournalLayout: (journalLayout) => set({ journalLayout }),
+      setPhoneDays: (phoneDays) => set({ phoneDays }),
       setView: (view) => set({ view }),
       setVibration: (vibration) => set({ vibration }),
       setRestTimer: (restTimer) => set({ restTimer }),

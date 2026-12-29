@@ -11,6 +11,8 @@ import {
   FONTS,
   FONT_LABELS,
   JOURNAL_LAYOUTS,
+  PHONE_DAY_CHOICES,
+  PHONE_DAYS_LABELS,
   JOURNAL_LAYOUT_LABELS,
   LIFTS_LAYOUTS,
   LIFTS_LAYOUT_LABELS,
@@ -121,7 +123,7 @@ export type LookSection = {
  * Every Look setting as a titled block of choices. The Look menu lists them
  * all on a desktop; the More sheet shows each as a row that opens.
  */
-export function useLookSections(defaultFade: NameFade): LookSection[] {
+export function useLookSections(defaultFade: NameFade, phone = false): LookSection[] {
   const settings = useSettings();
   const fade = settings.nameFade ?? defaultFade;
 
@@ -132,7 +134,7 @@ export function useLookSections(defaultFade: NameFade): LookSection[] {
     current: K,
     pick: (key: K) => void,
   ) => (
-    <div className="grid grid-cols-2 gap-1.5">
+    <div className={`grid gap-1.5 ${keys.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
       {keys.map((key) => (
         <button
           key={key}
@@ -147,7 +149,7 @@ export function useLookSections(defaultFade: NameFade): LookSection[] {
     </div>
   );
 
-  return [
+  const all: LookSection[] = [
     {
       id: "theme",
       title: "Theme",
@@ -236,6 +238,14 @@ export function useLookSections(defaultFade: NameFade): LookSection[] {
       ),
     },
     {
+      id: "phoneDays",
+      title: "Days across the Grid",
+      value: PHONE_DAYS_LABELS[settings.phoneDays],
+      letter: "D",
+      color: "#10b981",
+      body: choices(PHONE_DAY_CHOICES, PHONE_DAYS_LABELS, settings.phoneDays, settings.setPhoneDays),
+    },
+    {
       id: "lifts",
       title: "Lifts layout",
       value: LIFTS_LAYOUT_LABELS[settings.liftsLayout],
@@ -278,6 +288,8 @@ export function useLookSections(defaultFade: NameFade): LookSection[] {
       ),
     },
   ];
+  // Only the phone's Grid has a choice of days: the desktop shows what fits.
+  return phone ? all : all.filter((section) => section.id !== "phoneDays");
 }
 
 /** Every Look setting, open, one under the other: the desktop's Look menu. */
