@@ -1,5 +1,7 @@
 "use client";
 
+import { Avatar } from "@/components/profile/Avatar";
+import { displayName, type Profile } from "@/lib/profile";
 import { Button } from "@/components/ui/Button";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
 import { SettingsMenu } from "@/components/ui/SettingsMenu";
@@ -32,6 +34,8 @@ export function CalendarHeader({
   onGridModeChange,
   onManageHabits,
   email,
+  profile,
+  onEditProfile,
   onSignOut,
   syncBadge,
 }: {
@@ -57,6 +61,9 @@ export function CalendarHeader({
   onGridModeChange: (mode: GridMode) => void;
   onManageHabits: () => void;
   email: string | null;
+  profile: Profile;
+  /** Opens the profile editor, from the name in the header. */
+  onEditProfile: () => void;
   onSignOut: () => void;
   /** The sync badge; renders nothing while everything has synced. */
   syncBadge?: React.ReactNode;
@@ -104,11 +111,17 @@ export function CalendarHeader({
         <div className="flex items-center gap-2">
           {syncBadge}
           <SettingsMenu />
-          {email && (
-            <span className="hidden max-w-[180px] truncate text-[13.5px] text-muted sm:inline">
-              {email}
-            </span>
-          )}
+          <button
+            type="button"
+            onClick={onEditProfile}
+            aria-label="Edit profile"
+            title={email ?? undefined}
+            data-header-profile
+            className="hidden h-9 max-w-[200px] items-center gap-2 rounded-full pl-1 pr-3 transition-colors duration-150 hover:bg-sunken sm:flex"
+          >
+            <Avatar profile={profile} email={email} size={28} />
+            <span className="truncate text-[13.5px] font-medium text-ink-soft">{displayName(profile, email)}</span>
+          </button>
           <Button variant="ghost" size="sm" onClick={onSignOut}>
             Sign out
           </Button>

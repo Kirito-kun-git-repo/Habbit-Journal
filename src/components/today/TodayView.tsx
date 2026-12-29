@@ -1,5 +1,6 @@
 "use client";
 
+import { greeting } from "@/lib/profile";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { QuickChip } from "@/components/entries/QuickControls";
@@ -77,6 +78,7 @@ export function TodayView({
   onQuick,
   onOpen,
   onStepDay,
+  name,
 }: {
   habits: Habit[];
   dateISO: ISODate;
@@ -86,6 +88,8 @@ export function TodayView({
   onOpen: OpenHandler;
   /** One day back (-1) or forward (1). A sideways swipe on phones calls it. */
   onStepDay: (delta: -1 | 1) => void;
+  /** The user's own name, for the greeting; null shows the date alone. */
+  name?: string | null;
 }) {
   const [showOff, setShowOff] = useState(false);
   const isToday = dateISO === today();
@@ -155,9 +159,9 @@ export function TodayView({
       onPointerDownCapture={() => {
         touched.current = Date.now();
       }}
-      className="soft mx-auto w-full max-w-5xl px-4 py-5 max-md:min-h-full max-md:[touch-action:pan-y_pinch-zoom] sm:px-6 sm:py-8"
+      className="soft mx-auto w-full max-w-5xl px-4 py-5 max-md:min-h-full max-md:[touch-action:pan-y] sm:px-6 sm:py-8"
     >
-      <Hero dateISO={dateISO} isToday={isToday} done={total.done} due={total.due} fraction={total.fraction} />
+      <Hero dateISO={dateISO} isToday={isToday} done={total.done} due={total.due} fraction={total.fraction} name={name?.trim() || null} />
 
       <section aria-label={isToday ? "Due today" : "Due this day"} className="mt-3.5">
         {due.length === 0 ? (
@@ -207,12 +211,14 @@ function Hero({
   done,
   due,
   fraction,
+  name,
 }: {
   dateISO: ISODate;
   isToday: boolean;
   done: number;
   due: number;
   fraction: number;
+  name: string | null;
 }) {
   const left = due - done;
   const pct = Math.round(fraction * 100);
@@ -232,7 +238,10 @@ function Hero({
   return (
     <header className="today-hero flex items-center gap-3.5 rounded-[26px] py-[18px] pl-5 pr-[18px] sm:px-7 sm:py-6">
       <div className="min-w-0 flex-1">
-        <p className="text-[12.5px] font-medium opacity-65 sm:text-[13.5px]">{formatLongDate(dateISO)}</p>
+        <p className="truncate text-[12.5px] font-medium opacity-65 sm:text-[13.5px]">
+          {isToday && name ? `${greeting(new Date().getHours())}, ${name} · ` : ""}
+          {formatLongDate(dateISO)}
+        </p>
         {/* InstallBanner moves focus to the first h3 of this view when it closes. */}
         <h3
           tabIndex={-1}

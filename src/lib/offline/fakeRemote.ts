@@ -1,3 +1,4 @@
+import type { Profile } from "@/lib/profile";
 import { exerciseKey, normalizeEntry } from "@/lib/data/normalize";
 import { StoreError, type EntryDraft, type Exercise, type Habit, type HabitEntry, type HabitItem, type RemoteStore, type SessionUser, type Subtask } from "@/lib/data/types";
 import { entryKey } from "./ops";
@@ -53,6 +54,7 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
     return row;
   };
 
+  let profile: Profile = { name: null, quote: null, avatar_path: null };
   const remote: RemoteStore = {
     kind: "supabase",
     async getUser() {
@@ -61,6 +63,14 @@ export function createFakeRemote(start = "2026-12-18T11:00:00.000Z") {
     },
     async getCachedUser() {
       return user;
+    },
+    async getProfile() {
+      return profile;
+    },
+    async updateProfile(next) {
+      call("updateProfile");
+      profile = next;
+      return profile;
     },
     async signIn() {
       call("signIn");

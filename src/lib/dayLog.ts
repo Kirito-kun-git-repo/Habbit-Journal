@@ -1,6 +1,6 @@
 import { habitColor } from "./colors";
 import type { Habit, HabitEntry, Subtask } from "./data/types";
-import { daysBetween, type ISODate } from "./dates";
+import { addDays, daysBetween, type ISODate } from "./dates";
 import { dayProgressFor, didAnything, isActiveOn, isWeekly } from "./schedule";
 
 /** One habit that was logged on a day. `fraction` is how much of its day got done, above 0. */
@@ -42,6 +42,20 @@ export function logFractions(days: ISODate[], logs: Record<ISODate, DayLog>, tod
 }
 
 /**
+ * Days in a row with anything logged, up to today. Today is not a miss until
+ * it is over: with nothing logged yet, the run that ended yesterday still stands.
+ */
+export function logStreak(days: Set<ISODate>, todayISO: ISODate): number {
+  let day = days.has(todayISO) ? todayISO : addDays(todayISO, -1);
+  let run = 0;
+  while (days.has(day)) {
+    run += 1;
+    day = addDays(day, -1);
+  }
+  return run;
+}
+
+/**
  * The journal so far, for the account card: habits that are active today, days
  * with anything logged, and logs in the 7 days that end today.
  */
@@ -50,20 +64,24 @@ export function journalStats(
   entries: HabitEntry[],
   subtasksByHabit: Record<string, Subtask[]>,
   todayISO: ISODate,
-): { habits: number; daysLogged: number; lastWeek: number } {
+): { habits: number; daysLogged: number; lastWeek: number; today: number; streak: number } {
   const byId = new Map(habits.map((habit) => [habit.id, habit]));
   const days = new Set<ISODate>();
   let lastWeek = 0;
+  let today = 0;
   for (const entry of entries) {
     const habit = byId.get(entry.habit_id);
     if (!habit || !didAnything(habit, entry, subtasksByHabit[habit.id] ?? [])) continue;
     days.add(entry.date);
+    if (entry.date === todayISO) today += 1;
     if (entry.date <= todayISO && daysBetween(entry.date, todayISO) < 7) lastWeek += 1;
   }
   return {
     habits: habits.filter((habit) => isActiveOn(habit, todayISO)).length,
     daysLogged: days.size,
     lastWeek,
+    today,
+    streak: logStreak(days, todayISO),
   };
 }
 

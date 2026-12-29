@@ -91,7 +91,7 @@ export function isEntryOp(op: Op): op is EntryOp {
 export function photoKey(path: string): string | null {
   const [, folder, file] = path.split("/");
   const date = file?.slice(0, 10) ?? "";
-  if (!folder || folder === "habits" || folder === "subtasks" || folder === "items") return null;
+  if (!folder || folder === "habits" || folder === "subtasks" || folder === "items" || folder === "profile") return null;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || file[10] !== "-") return null;
   return entryKey(folder, date);
 }

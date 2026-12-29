@@ -6,6 +6,7 @@
  *
  * This is a development/demo backend. Configure Supabase for anything real.
  */
+import { normalizeProfile, type Profile } from "@/lib/profile";
 import type { ISODate } from "@/lib/dates";
 import { exerciseKey, normalizeEntry, normalizeHabit } from "./normalize";
 import { photoPath } from "./photoPath";
@@ -27,7 +28,7 @@ const SESSION_KEY = "habit-journal/session";
 const DB_NAME = "habit-journal-photos";
 const DB_STORE = "photos";
 
-type Account = { id: string; email: string; password: string };
+type Account = { id: string; email: string; password: string; profile?: Profile };
 type Db = {
   accounts: Account[];
   habits: Habit[];
@@ -142,6 +143,21 @@ export const localStore: RemoteStore = {
 
   async signOut() {
     window.localStorage.removeItem(SESSION_KEY);
+  },
+
+  async getProfile() {
+    const id = typeof window === "undefined" ? null : window.localStorage.getItem(SESSION_KEY);
+    return normalizeProfile(read().accounts.find((a) => a.id === id)?.profile);
+  },
+
+  async updateProfile(profile) {
+    const userId = currentUserId();
+    const db = read();
+    const account = db.accounts.find((a) => a.id === userId);
+    if (!account) throw new StoreError("You are signed out. Sign in again to continue.");
+    account.profile = normalizeProfile(profile);
+    write(db);
+    return account.profile;
   },
 
   async listHabits() {

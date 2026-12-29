@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HabitEntry } from "./data/types";
-import { blockUnit, dayLog, journalStats, logFractions, smoothPath } from "./dayLog";
+import { blockUnit, dayLog, journalStats, logFractions, logStreak, smoothPath } from "./dayLog";
 import { gym, gymSplits, makeEntry, meditate, read, stretch, swim } from "./testFixtures";
 
 const DAY = "2026-12-28"; // a Monday
@@ -87,6 +87,20 @@ describe("journalStats", () => {
       makeEntry("meditate", "2026-12-20", { note: "nothing done" }),
     ];
     const habits = [meditate, read, { ...swim, archived_on: "2026-12-01" }];
-    expect(journalStats(habits, entries, {}, "2026-12-28")).toEqual({ habits: 2, daysLogged: 3, lastWeek: 3 });
+    expect(journalStats(habits, entries, {}, "2026-12-28")).toEqual({
+      habits: 2,
+      daysLogged: 3,
+      lastWeek: 3,
+      today: 2,
+      streak: 1,
+    });
+  });
+
+  it("counts a streak up to today, and keeps yesterday's run while today is empty", () => {
+    const run = new Set(["2026-12-26", "2026-12-27", "2026-12-28"]);
+    expect(logStreak(run, "2026-12-28")).toBe(3);
+    expect(logStreak(run, "2026-12-29")).toBe(3);
+    expect(logStreak(run, "2026-12-30")).toBe(0);
+    expect(logStreak(new Set(), "2026-12-28")).toBe(0);
   });
 });

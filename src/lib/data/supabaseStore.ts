@@ -1,3 +1,4 @@
+import { EMPTY_PROFILE, normalizeProfile, type Profile } from "@/lib/profile";
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { thumbPath } from "@/lib/thumbs";
 import { isNetworkError } from "@/lib/pwa/offlineGate";
@@ -59,6 +60,27 @@ async function requireUserId(asUser?: string): Promise<string> {
  * means "no cached user" (the sign-in form), never a crash. With `strict`, it
  * throws instead: a sign-out must not take "could not read" for "nobody".
  */
+type StoredUser = { id?: unknown; email?: unknown; user_metadata?: unknown };
+
+/** Where the profile lives in the account's metadata: one key, so it never meets a field of Supabase's own. */
+const PROFILE_KEY = "habit_journal_profile";
+
+/** The profile in the session stored on this device. updateUser rewrites that session, so it is current. */
+async function readStoredProfile(auth: unknown): Promise<Profile> {
+  try {
+    const { storage, storageKey } = auth as {
+      storage: { getItem(key: string): string | null | Promise<string | null> };
+      storageKey: string;
+    };
+    const raw = await storage.getItem(storageKey);
+    const meta = raw ? (JSON.parse(raw) as { user?: StoredUser }).user?.user_metadata : undefined;
+    return normalizeProfile((meta as Record<string, unknown> | undefined)?.[PROFILE_KEY]);
+  } catch (error) {
+    console.warn("Could not read the saved profile", error);
+    return EMPTY_PROFILE;
+  }
+}
+
 export async function readStoredUser(auth: unknown, { strict = false } = {}): Promise<SessionUser | null> {
   try {
     const { storage, storageKey } = auth as {
@@ -66,7 +88,7 @@ export async function readStoredUser(auth: unknown, { strict = false } = {}): Pr
       storageKey: string;
     };
     const raw = await storage.getItem(storageKey);
-    const user = raw ? (JSON.parse(raw) as { user?: { id?: unknown; email?: unknown } }).user : undefined;
+    const user = raw ? (JSON.parse(raw) as { user?: StoredUser }).user : undefined;
     if (!user || typeof user.id !== "string") return null;
     return { id: user.id, email: typeof user.email === "string" ? user.email : null };
   } catch (error) {
@@ -124,6 +146,17 @@ export const supabaseStore: RemoteStore = {
     if (error) fail("Could not create the account", error);
     // Null when the project requires email confirmation before a session exists.
     return data.user && data.session ? { id: data.user.id, email: data.user.email ?? null } : null;
+  },
+
+  async getProfile() {
+    return readStoredProfile(supabaseClient().auth);
+  },
+
+  async updateProfile(profile) {
+    const next = normalizeProfile(profile);
+    const { data, error } = await supabaseClient().auth.updateUser({ data: { [PROFILE_KEY]: next } });
+    if (error || !data.user) fail("Could not save the profile", error);
+    return normalizeProfile(data.user.user_metadata?.[PROFILE_KEY]);
   },
 
   async signOut() {

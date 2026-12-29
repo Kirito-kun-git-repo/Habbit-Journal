@@ -26,6 +26,8 @@ import { TodayView } from "@/components/today/TodayView";
 import { WeeklyView } from "@/components/weekly/WeeklyView";
 import { isDemoBackend, offlineStore, store, type Habit, type HabitItem, type SessionUser } from "@/lib/data";
 import { journalStats } from "@/lib/dayLog";
+import { useProfile } from "@/lib/hooks/useProfile";
+import { ProfileDialog } from "@/components/profile/ProfileDialog";
 import { phoneStart, stepTarget } from "@/lib/dayStrip";
 import {
   addDays,
@@ -90,6 +92,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     return () => window.removeEventListener("appinstalled", onInstalled);
   }, [notify]);
   const data = useHabitData(user.id, onError);
+  const { profile, change: changeProfile, flush: flushProfile, state: profileState } = useProfile(user.id, onError);
+  const [profileOpen, setProfileOpen] = useState(false);
   useSync(user.id, data.habits);
   const [syncOpen, setSyncOpen] = useState(false);
   // Stable closers: Modal moves focus each time its onClose changes, and sync events re-render this often.
@@ -477,6 +481,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
           onGridModeChange={setGridMode}
           onManageHabits={() => setManagerOpen(true)}
           email={user.email}
+          profile={profile}
+          onEditProfile={() => setProfileOpen(true)}
           onSignOut={() => void handleSignOut()}
           syncBadge={<SyncBadge phone={isPhone} onOpen={() => setSyncOpen(true)} />}
         />
@@ -522,6 +528,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
                 onQuick={handleQuick}
                 onOpen={openCell}
                 onStepDay={stepDay}
+                name={profile.name}
               />
             </div>
           ) : isPhoneGrid ? (
@@ -626,6 +633,18 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
           <ItemPicker habit={picking.habit} date={picking.date} onPick={pickItem} onClose={closePicker} />
         )}
 
+        {profileOpen && (
+          <ProfileDialog
+            profile={profile}
+            email={user.email}
+            state={profileState}
+            onChange={changeProfile}
+            onClose={() => {
+              void flushProfile();
+              setProfileOpen(false);
+            }}
+          />
+        )}
         <HabitManager
           open={managerOpen}
           habits={data.habits}
@@ -684,6 +703,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
               }}
               stats={moreStats}
               email={user.email}
+              profile={profile}
+              onEditProfile={() => setProfileOpen(true)}
               onSignOut={() => {
                 // Both sheets sit at the same layer, and the dialog would open under this one.
                 setMoreOpen(false);

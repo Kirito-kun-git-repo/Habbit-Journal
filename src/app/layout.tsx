@@ -35,6 +35,9 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // The page itself does not zoom on a phone; a photo zooms in its own viewer.
+  maximumScale: 1,
+  userScalable: false,
   // Draw under the notch and the gesture bar. The header, the tab bar and
   // full-height sheets pad themselves back out with env(safe-area-inset-*).
   viewportFit: "cover",
