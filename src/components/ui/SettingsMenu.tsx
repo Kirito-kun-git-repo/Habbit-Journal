@@ -5,12 +5,19 @@ import { InstallRow } from "@/components/pwa/InstallRow";
 import { IosInstallSheet } from "@/components/pwa/IosInstallSheet";
 import { RestTimerSetting } from "./RestTimerSetting";
 import {
+  CHART_STYLES,
+  CHART_STYLE_LABELS,
+  DESKTOP_NAME_FADE,
   FONTS,
   FONT_LABELS,
+  NAME_FADES,
+  NAME_FADE_LABELS,
   THEMES,
   THEME_LABELS,
   useSettings,
+  type ChartStyle,
   type FontKey,
+  type NameFade,
   type ThemeKey,
 } from "@/lib/store/settings";
 
@@ -72,9 +79,9 @@ export function SettingsMenu() {
         <div
           role="dialog"
           aria-label="Appearance"
-          className="anim-rise absolute right-0 z-50 mt-1.5 w-60 rounded-md border border-line bg-surface p-3 shadow-[0_6px_24px_rgba(0,0,0,0.14)]"
+          className="anim-rise absolute right-0 z-50 mt-1.5 max-h-[calc(100dvh-5rem)] w-64 overflow-y-auto rounded-md border border-line bg-surface p-3 shadow-[0_6px_24px_rgba(0,0,0,0.14)]"
         >
-          <LookOptions />
+          <LookOptions defaultFade={DESKTOP_NAME_FADE} />
           <RestTimerSetting />
           <InstallRow
             className="pt-4"
@@ -95,8 +102,9 @@ export function SettingsMenu() {
  * desktop; the More sheet shows them on phones, where each row grows to a
  * 44px target.
  */
-export function LookOptions() {
-  const { theme, font, setTheme, setFont } = useSettings();
+export function LookOptions({ defaultFade }: { defaultFade: NameFade }) {
+  const { theme, font, chartStyle, nameFade, setTheme, setFont, setChartStyle, setNameFade } = useSettings();
+  const fade = nameFade ?? defaultFade;
 
   return (
     <>
@@ -129,6 +137,56 @@ export function LookOptions() {
       </div>
 
       <p className="pb-2 pt-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
+        Grid chart
+      </p>
+      <div className="grid grid-cols-2 gap-1.5">
+        {CHART_STYLES.map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={chartStyle === key}
+            onClick={() => setChartStyle(key)}
+            className={`flex flex-col items-center gap-1.5 rounded-sm border px-1.5 py-2 text-[12.5px] leading-tight transition-colors duration-150 max-md:min-h-11 ${
+              chartStyle === key
+                ? "border-accent bg-accent-tint text-ink"
+                : "border-line-strong text-ink-soft hover:bg-sunken"
+            }`}
+          >
+            <ChartGlyph style={key} />
+            {CHART_STYLE_LABELS[key]}
+          </button>
+        ))}
+      </div>
+
+      <p className="pb-2 pt-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
+        Habit photo fades to
+      </p>
+      <div className="grid grid-cols-4 gap-1.5">
+        {NAME_FADES.map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={fade === key}
+            onClick={() => setNameFade(key)}
+            className={`flex flex-col items-center gap-1.5 rounded-sm border px-1 py-2 text-[12.5px] leading-tight transition-colors duration-150 max-md:min-h-11 ${
+              fade === key
+                ? "border-accent bg-accent-tint text-ink"
+                : "border-line-strong text-ink-soft hover:bg-sunken"
+            }`}
+          >
+            <span
+              className="h-6 w-8 rounded-[5px] border border-line"
+              style={{
+                background: `linear-gradient(${FADE_ANGLE[key]}deg, var(--color-line-strong) 15%, var(--color-accent) 75%)`,
+              }}
+              aria-hidden="true"
+            />
+            {NAME_FADE_LABELS[key]}
+          </button>
+        ))}
+      </div>
+
+      <p className="pb-2 pt-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
         Typeface
       </p>
       <div className="space-y-1">
@@ -151,5 +209,38 @@ export function LookOptions() {
         ))}
       </div>
     </>
+  );
+}
+
+const FADE_ANGLE: Record<NameFade, number> = { bottom: 180, top: 0, left: 270, right: 90 };
+
+/** A small drawing of a chart style: three stacks of blocks and the trend line. */
+function ChartGlyph({ style }: { style: ChartStyle }) {
+  const bands = style === "bands";
+  const stacks = [2, 1, 3];
+  const base = 30;
+  return (
+    <svg viewBox="0 0 48 32" className="h-8 w-12" aria-hidden="true">
+      {stacks.map((count, i) =>
+        Array.from({ length: count }, (_, k) => (
+          <rect
+            key={`${i}-${k}`}
+            x={4 + i * 15}
+            y={base - 5 - k * (bands ? 5 : 7)}
+            width="10"
+            height={bands ? 3.5 : 5}
+            rx="1.5"
+            fill={["#F43F5E", "#3B82F6", "#22C55E"][k]}
+          />
+        )),
+      )}
+      <path
+        d={bands ? "M9,7 C16,7 16,10 24,10 C32,10 32,3 39,3" : "M9,16 C16,16 16,23 24,23 C32,23 32,9 39,9"}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }
