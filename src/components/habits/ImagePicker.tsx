@@ -7,6 +7,7 @@ import { CloseIcon, ImageIcon } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/Toast";
 import { store } from "@/lib/data";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
+import { prepareUpload } from "@/lib/imageResize";
 
 /**
  * The little square that stands in for a habit or subtask. Uploads immediately
@@ -41,7 +42,7 @@ export function ImagePicker({
     }
     setBusy(true);
     try {
-      const uploaded = await store.uploadIcon(file, kind);
+      const uploaded = await store.uploadIcon(await prepareUpload(file), kind);
       // Drop whatever it replaced so the bucket doesn't fill with orphans.
       if (path) await store.removePhoto(path).catch(() => {});
       onChange(uploaded);
@@ -96,7 +97,7 @@ export function ImagePicker({
       {busy ? (
         <span className="skeleton h-full w-full" />
       ) : path ? (
-        <EntryPhoto path={path} alt="" className="h-full w-full" />
+        <EntryPhoto path={path} alt="" size="thumb" className="h-full w-full" />
       ) : (
         <ImageIcon className="h-[16px] w-[16px] text-muted" />
       )}

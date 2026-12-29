@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { store } from "@/lib/data";
 import { useOnline } from "@/lib/hooks/useOnline";
+import { readyThumb, thumbUrl } from "@/lib/photoCache";
 
 // Signed URLs are valid for an hour; resolving each path once per session keeps
 // the journal from re-signing the same photo on every render. A miss is not
@@ -27,9 +28,16 @@ export function EntryPhoto({
   className = "",
   fit = "cover",
   lazy = false,
+  size = "full",
   fallback,
   onSize,
 }: {
+  /**
+   * "thumb" loads a small copy, kept on this device: for a cell, a tile or a
+   * badge. "full" loads the photo itself, and shows the small copy while it
+   * comes when this session has one.
+   */
+  size?: "thumb" | "full";
   path: string;
   alt: string;
   className?: string;
@@ -50,9 +58,10 @@ export function EntryPhoto({
 
   useEffect(() => {
     let cancelled = false;
-    setUrl(null);
+    // The small copy stands in while the photo itself loads.
+    setUrl(size === "full" ? readyThumb(path) : null);
     setFailed(false);
-    void resolve(path).then((value) => {
+    void (size === "thumb" ? thumbUrl(path) : resolve(path)).then((value) => {
       if (cancelled) return;
       if (value) setUrl(value);
       else {
@@ -63,7 +72,7 @@ export function EntryPhoto({
     return () => {
       cancelled = true;
     };
-  }, [path, attempt]);
+  }, [path, attempt, size]);
 
   useEffect(() => {
     if (online && missedOffline.current) {
@@ -84,7 +93,8 @@ export function EntryPhoto({
     );
   }
 
-  if (!url) return <div className={`skeleton ${className}`} aria-hidden="true" />;
+  // A small copy sits on its habit's colour: that colour is its placeholder.
+  if (!url) return <div className={`${size === "thumb" ? "" : "skeleton"} ${className}`} aria-hidden="true" />;
 
   return (
     // eslint-disable-next-line @next/next/no-img-element
@@ -98,6 +108,7 @@ export function EntryPhoto({
           : undefined
       }
       onError={() => setFailed(true)}
+      style={size === "thumb" ? { animation: "fade-in 220ms ease-out" } : undefined}
       className={`${fit === "cover" ? "object-cover" : "object-contain"} ${className}`}
     />
   );

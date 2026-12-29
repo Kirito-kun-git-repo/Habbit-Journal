@@ -349,7 +349,7 @@ function HabitTile({
   const ringOn = photo && ringTurn > 0 ? "on" : undefined;
   const backdrop = photo && (
     <span className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit]" aria-hidden="true">
-      <EntryPhoto path={photo} alt="" className="h-full w-full" fallback={<span />} />
+      <EntryPhoto path={photo} alt="" size="thumb" className="h-full w-full" fallback={<span />} />
       <span className="absolute inset-0 bg-[linear-gradient(180deg,rgba(15,12,10,0.3)_0%,rgba(15,12,10,0)_36%,rgba(15,12,10,0.82)_100%)]" />
     </span>
   );

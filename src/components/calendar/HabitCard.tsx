@@ -122,6 +122,7 @@ export function HabitCard({
             <EntryPhoto
               path={habit.image_path}
               alt=""
+              size="thumb"
               className="h-full w-full scale-[1.35] opacity-55 blur-[28px] saturate-[1.25]"
               fallback={<span />}
             />

@@ -23,6 +23,7 @@ import type { View } from "@/lib/offline/ops";
 import { classifyError } from "@/lib/offline/sync";
 import { applyQuick, draftFromEntry, emptyDraft, type QuickChange } from "@/lib/quick";
 import { archiveDate } from "@/lib/schedule";
+import { prepareUpload } from "@/lib/imageResize";
 
 export type EntryMap = Record<string, Record<ISODate, HabitEntry>>;
 
@@ -740,7 +741,7 @@ export function useHabitData(userId: string, onError: (message: string) => void)
       let path: string | null = null;
       if (file) {
         try {
-          path = await store.uploadIcon(file, "items");
+          path = await store.uploadIcon(await prepareUpload(file), "items");
         } catch (error) {
           onError(errorMessage(error, "Could not upload the cover."));
           return;

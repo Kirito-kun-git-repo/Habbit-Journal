@@ -37,7 +37,7 @@ export function HabitBadge({
   }
 
   const image = (
-    <EntryPhoto path={imagePath} alt={label ?? ""} className="h-full w-full" />
+    <EntryPhoto path={imagePath} alt={label ?? ""} size="thumb" className="h-full w-full" />
   );
   const style = { width: size, height: size, boxShadow: `0 0 0 1.5px ${hex}` };
 

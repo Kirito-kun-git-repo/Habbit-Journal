@@ -19,7 +19,7 @@ export function ItemCover({ path, width }: { path: string | null | undefined; wi
       className="block shrink-0 overflow-hidden rounded-xs border border-line bg-sunken"
       style={{ width, height: height(width) }}
     >
-      <EntryPhoto path={path} alt="" className="h-full w-full" fallback={null} />
+      <EntryPhoto path={path} alt="" size="thumb" className="h-full w-full" fallback={null} />
     </span>
   );
 }
@@ -102,7 +102,7 @@ export function CoverTile({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={preview} alt="" className="h-full w-full object-cover" />
         ) : path ? (
-          <EntryPhoto path={path} alt="" className="h-full w-full" fallback={icon} />
+          <EntryPhoto path={path} alt="" size="thumb" className="h-full w-full" fallback={icon} />
         ) : (
           icon
         )}

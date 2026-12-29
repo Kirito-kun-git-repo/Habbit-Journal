@@ -76,7 +76,7 @@ export function PhotoGallery({
                   aria-label="View this photo full size"
                   className="block w-full cursor-zoom-in overflow-hidden rounded-sm border border-line bg-sunken"
                 >
-                  <EntryPhoto path={path} alt="Photo attached to this entry" className="h-32 w-full" />
+                  <EntryPhoto path={path} alt="Photo attached to this entry" size="thumb" className="h-32 w-full" />
                 </button>
                 <button
                   type="button"
