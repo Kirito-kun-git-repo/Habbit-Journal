@@ -26,7 +26,7 @@ import { TodayView } from "@/components/today/TodayView";
 import { WeeklyView } from "@/components/weekly/WeeklyView";
 import { isDemoBackend, offlineStore, store, type Habit, type HabitItem, type SessionUser } from "@/lib/data";
 import { journalStats } from "@/lib/dayLog";
-import { stepTarget } from "@/lib/dayStrip";
+import { phoneStart, stepTarget } from "@/lib/dayStrip";
 import {
   addDays,
   addMonths,
@@ -105,6 +105,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   const hasWorkouts = data.habits.some((h) => h.tracking === "workout");
   const hiddenViews = hasWorkouts ? NONE_HIDDEN : LIFTS_HIDDEN;
   const isPhone = useIsPhone();
+  const phoneDays = Number(useSettings((s) => s.phoneDays));
   // A phone opens on the Grid, whatever view it was left on: the Grid is its
   // home. Until the saved view is set to it, show it anyway, so no other view flashes.
   const [opened, setOpened] = useState(false);
@@ -336,10 +337,10 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
         : isWeekly
           ? (isPhone ? formatWeekShort : formatWeekRange)(weekStartISO)
           : isPhoneGrid
-            ? formatWeekShort(anchor)
+            ? formatWeekShort(anchor, phoneDays)
             : formatMonth(anchorYear, anchorMonth);
   // How far the header arrows move, for their labels.
-  const stepUnit = isDayView ? "day" : isWeekly ? "week" : isPhoneGrid ? "7 days" : "month";
+  const stepUnit = isDayView ? "day" : isWeekly ? "week" : isPhoneGrid ? `${phoneDays} days` : "month";
 
   const step = (delta: -1 | 1) => {
     if (isDayView) {
@@ -351,7 +352,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
       return;
     }
     if (isPhoneGrid) {
-      goToDate(stepTarget(anchor, delta));
+      goToDate(stepTarget(anchor, delta, phoneDays));
       return;
     }
     const next = addMonths(anchorYear, anchorMonth, delta);
@@ -368,7 +369,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     const now = today();
     setDayISO(now);
     setWeekStartISO(weekStart(now));
-    if (isPhoneGrid) goToDate(weekStart(now));
+    if (isPhoneGrid) goToDate(phoneStart(now, weekStart(now), phoneDays));
     else if (view === "grid") goToDate(now, "center");
     else setAnchor(startOfMonth(now));
   };
@@ -426,15 +427,16 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
   // remounts at scrollLeft 0 whenever you come back to it from another tab, or
   // when the window crosses the phone width. A layout effect, so neither the
   // first days of the strip nor a stale header label is painted first.
-  const openedGrid = useRef<"phone" | "desktop" | null>(null);
+  const openedGrid = useRef<string | null>(null);
   useLayoutEffect(() => {
     if (view !== "grid") {
       openedGrid.current = null;
       return;
     }
-    const layout = isPhone ? "phone" : "desktop";
+    const layout = isPhone ? `phone-${phoneDays}` : "desktop";
     if (openedGrid.current === layout) return;
-    const monday = weekStart(today());
+    // The phone's first day: this week's Monday, or the days that end on today.
+    const monday = phoneStart(today(), weekStart(today()), phoneDays);
     // The phone header names this week from the start, skeleton included.
     if (isPhone) setAnchor(monday);
     if (data.loading || data.habits.length === 0) return;
@@ -443,7 +445,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
       if (isPhone) gridApi.current?.scrollToDate(monday, "auto");
       else gridApi.current?.scrollToDate(today(), "auto", "center");
     });
-  }, [view, isPhone, data.loading, data.habits.length]);
+  }, [view, isPhone, phoneDays, data.loading, data.habits.length]);
 
   const noHabits = !data.loading && data.habits.length === 0;
 

@@ -5,7 +5,7 @@ import { useItems } from "@/components/items/ItemsContext";
 import type { Exercise, Habit, Subtask } from "@/lib/data";
 import { addDays, dayOfMonth, isWeekend, today, weekdayShort, weekStart, type ISODate } from "@/lib/dates";
 import { dayLog, type DayLog } from "@/lib/dayLog";
-import { PHONE_DAYS } from "@/lib/dayStrip";
+import { phoneStart } from "@/lib/dayStrip";
 import { useDayScroller, type GridApi } from "@/lib/hooks/useDayScroller";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
 import { haptic } from "@/lib/haptics";
@@ -35,9 +35,9 @@ const HABIT_COL = 100;
  * scroller is a size container, so `100cqw` is its width and the sum holds at
  * any phone width.
  */
-const DAY_COL = `calc((100cqw - ${HABIT_COL}px) / ${PHONE_DAYS})`;
-/** About a seventh of a 390 px phone, for the moment before a day column is laid out. */
-const FALLBACK_COL = 41;
+const dayCol = (count: number) => `calc((100cqw - ${HABIT_COL}px) / ${count})`;
+/** A day column on a 390 px phone, for the moment before one is laid out. */
+const fallbackCol = (count: number) => Math.round(290 / count);
 /** The dock's height for each chart style. "bands" needs room for its line band. */
 const CHART_HEIGHT = { overlay: 112, bands: 132 } as const;
 
@@ -80,12 +80,14 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
   // As on the desktop, a row shows while the leftmost day is active. Here rows
   // change only at rest: a change of layout in the middle of a snap could
   // disturb it. The strip opens on this week's Monday.
-  const [restDay, setRestDay] = useState<ISODate>(() => weekStart(todayISO));
+  const phoneDays = Number(useSettings((s) => s.phoneDays));
+  const DAY_COL = dayCol(phoneDays);
+  const [restDay, setRestDay] = useState<ISODate>(() => phoneStart(todayISO, weekStart(todayISO), phoneDays));
   const rows = useMemo(() => habits.filter((habit) => isActiveOn(habit, restDay)), [habits, restDay]);
   const scroller = useDayScroller({
     apiRef,
     days,
-    fallbackWidth: FALLBACK_COL,
+    fallbackWidth: fallbackCol(phoneDays),
     snaps: true,
     onVisibleDateChange,
     onNeedMore,

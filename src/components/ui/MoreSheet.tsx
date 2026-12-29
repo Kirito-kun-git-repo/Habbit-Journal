@@ -85,7 +85,7 @@ export function MoreSheet({
   const inBar = barViews(hasWorkouts);
   const views = SHEET_VIEWS.filter((key) => !inBar.includes(key));
 
-  const look = useLookSections(PHONE_NAME_FADE);
+  const look = useLookSections(PHONE_NAME_FADE, true);
   // One Look row is open at a time; each closed row shows its choice.
   const [openLook, setOpenLook] = useState<string | null>(null);
   const switchRow = (title: string, hint: string, letter: string, color: string, on: boolean, set: (on: boolean) => void) => (

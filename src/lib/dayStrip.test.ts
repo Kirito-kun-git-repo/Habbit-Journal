@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   EDGE_PX,
   PHONE_DAYS,
+  phoneStart,
   REST_EDGE_PX,
   nearEdge,
   scrollLeftFor,
@@ -105,5 +106,23 @@ describe("stepTarget", () => {
     expect(stepTarget("2026-11-28", 1)).toBe("2026-12-05");
     expect(stepTarget("2026-12-28", 1)).toBe("2027-01-04");
     expect(stepTarget("2027-01-02", -1)).toBe("2026-12-26");
+  });
+});
+
+describe("phoneStart and stepTarget with fewer days", () => {
+  it("opens the whole week on its Monday", () => {
+    expect(phoneStart("2026-12-30", "2026-12-28", 7)).toBe("2026-12-28");
+  });
+
+  it("ends fewer days on today", () => {
+    expect(phoneStart("2026-12-30", "2026-12-28", 3)).toBe("2026-12-28");
+    expect(phoneStart("2026-12-28", "2026-12-28", 3)).toBe("2026-12-26");
+    expect(phoneStart("2026-12-30", "2026-12-28", 5)).toBe("2026-12-26");
+  });
+
+  it("steps one screen of days", () => {
+    expect(stepTarget("2026-12-28", -1, 3)).toBe("2026-12-25");
+    expect(stepTarget("2026-12-28", 1, 5)).toBe("2027-01-02");
+    expect(stepTarget("2026-12-28", 1)).toBe("2027-01-04");
   });
 });
