@@ -157,7 +157,7 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
       <div
         ref={scroller}
         onClickCapture={move.onClickCapture}
-        className="@container h-full snap-x snap-mandatory overflow-auto overscroll-x-contain quiet-scroll [touch-action:pan-x_pan-y_pinch-zoom]"
+        className="@container h-full snap-x snap-mandatory overflow-auto overscroll-x-contain quiet-scroll [touch-action:pan-x_pan-y]"
         style={{ scrollPaddingLeft: HABIT_COL }}
       >
         <div

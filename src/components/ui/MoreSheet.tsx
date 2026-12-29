@@ -1,5 +1,7 @@
 "use client";
 
+import { ProfileHeader } from "@/components/profile/ProfileHeader";
+import type { Profile } from "@/lib/profile";
 import { useCallback, useId, useState } from "react";
 import { InstallRow } from "@/components/pwa/InstallRow";
 import { IosInstallSheet } from "@/components/pwa/IosInstallSheet";
@@ -16,7 +18,7 @@ const GROUP = "overflow-hidden rounded-[18px] border border-line bg-surface [&>*
 const ROW = "flex min-h-[54px] w-full items-center gap-3 px-3.5 py-2 text-left transition-colors duration-150 hover:bg-sunken";
 
 /** The numbers on the account card. */
-export type MoreStats = { habits: number; daysLogged: number; lastWeek: number };
+export type MoreStats = { habits: number; daysLogged: number; lastWeek: number; today: number; streak: number };
 
 /** A row's badge: a letter on a colour. */
 function Badge({ letter, color }: { letter: string; color: string }) {
@@ -61,6 +63,8 @@ export function MoreSheet({
   hasWorkouts,
   onManageHabits,
   email,
+  profile,
+  onEditProfile,
   onSignOut,
   stats,
 }: {
@@ -72,6 +76,9 @@ export function MoreSheet({
   hasWorkouts: boolean;
   onManageHabits: () => void;
   email: string | null;
+  profile: Profile;
+  /** Opens the profile editor. */
+  onEditProfile: () => void;
   onSignOut: () => void;
 }) {
   const titleId = useId();
@@ -124,46 +131,14 @@ export function MoreSheet({
           </div>
 
           <div className="space-y-5 px-4 pb-5 pt-1">
-            {/* The account, with three numbers of the journal so far. */}
-            <section
-              aria-label="Account"
-              data-more-account
-              className="rounded-[22px] bg-[linear-gradient(135deg,#2a2522,#1f1c19)] p-4 text-white"
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full bg-accent text-[19px] font-extrabold uppercase"
-                >
-                  {(email ?? "?").charAt(0)}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15.5px] font-bold">{email ?? "Signed in"}</p>
-                  <p className="text-[12.5px] font-medium text-white/60">Your journal</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={onSignOut}
-                  className="flex h-10 shrink-0 items-center rounded-full bg-white/10 px-3.5 text-[13.5px] font-semibold transition-colors duration-150 hover:bg-white/20"
-                >
-                  Sign out
-                </button>
-              </div>
-              <dl className="mt-3.5 grid grid-cols-3 gap-2 text-center">
-                {(
-                  [
-                    [stats.habits, stats.habits === 1 ? "habit" : "habits"],
-                    [stats.daysLogged, "days logged"],
-                    [stats.lastWeek, "logs, last 7 days"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <div key={label} className="rounded-[12px] bg-white/[0.08] px-1 py-2">
-                    <dd className="tabular text-[18px] font-extrabold leading-tight">{value}</dd>
-                    <dt className="text-[10.5px] font-medium text-white/60">{label}</dt>
-                  </div>
-                ))}
-              </dl>
-            </section>
+            {/* Who this is, how today goes, and three numbers of the journal so far. */}
+            <ProfileHeader
+              profile={profile}
+              email={email}
+              stats={stats}
+              onEdit={onEditProfile}
+              onSignOut={onSignOut}
+            />
 
             <section>
               <h3 className={HEADING}>Views</h3>

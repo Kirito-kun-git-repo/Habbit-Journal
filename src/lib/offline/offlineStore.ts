@@ -222,6 +222,9 @@ export function createOfflineStore(remote: RemoteStore, options: OfflineStoreOpt
     getCachedUser: (options) => remote.getCachedUser(options),
     signIn: (email, password) => remote.signIn(email, password),
     signUp: (email, password) => remote.signUp(email, password),
+    getProfile: () => remote.getProfile(),
+    // The account lives on the server: a change to it needs a connection, like a new habit.
+    updateProfile: (profile) => setup(() => remote.updateProfile(profile)),
     async signOut() {
       const user = await remote.getCachedUser();
       try {

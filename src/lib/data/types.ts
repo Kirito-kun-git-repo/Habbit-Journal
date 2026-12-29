@@ -1,3 +1,4 @@
+import type { Profile } from "@/lib/profile";
 import type { ISODate } from "@/lib/dates";
 
 export type Schedule = "daily" | "weekly" | "weekdays";
@@ -130,7 +131,7 @@ export type EntryDraft = {
 };
 
 /** The folder an identifying image goes in. */
-export type IconKind = "habits" | "subtasks" | "items";
+export type IconKind = "habits" | "subtasks" | "items" | "profile";
 
 export type SessionUser = { id: string; email: string | null };
 
@@ -152,6 +153,10 @@ export interface HabitStore {
   signIn(email: string, password: string): Promise<SessionUser>;
   signUp(email: string, password: string): Promise<SessionUser | null>;
   signOut(): Promise<void>;
+  /** The signed-in user's name, quote and picture, as this device last knew them: no request. */
+  getProfile(): Promise<Profile>;
+  /** Saves the whole profile on the account, and gives back what was stored. Needs a connection. */
+  updateProfile(profile: Profile): Promise<Profile>;
 
   listHabits(): Promise<Habit[]>;
   /** Without settings, the habit is due daily and takes a single tick. */

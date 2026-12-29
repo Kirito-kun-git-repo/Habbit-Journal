@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { CloseIcon } from "@/components/ui/icons";
+import { Lightbox } from "@/components/ui/Lightbox";
 import { Modal } from "@/components/ui/Modal";
 import { DESCRIPTION_MAX, type Habit, type HabitEntry, type Subtask } from "@/lib/data";
 import { habitColor } from "@/lib/colors";
@@ -98,7 +99,14 @@ export function HabitCard({
     },
     [onClose],
   );
-  const close = useCallback(() => leave(), [leave]);
+  // Escape and the backdrop close the full-size photo first, then the card.
+  const [zoomed, setZoomed] = useState(false);
+  const zoomedRef = useRef(zoomed);
+  zoomedRef.current = zoomed;
+  const close = useCallback(() => {
+    if (zoomedRef.current) setZoomed(false);
+    else leave();
+  }, [leave]);
 
   const streakWord = `${stats.unit}${stats.streak === 1 ? "" : "s"}`;
   const tiles = [
@@ -111,6 +119,7 @@ export function HabitCard({
   ];
 
   return (
+    <>
     <Modal open onClose={close} labelledBy={titleId} variant="center" origin={origin} closing={closing}>
       <div
         className="soft no-scrollbar relative isolate max-h-[calc(100dvh-24px)] w-full overflow-y-auto rounded-[26px] bg-[#1f1c19] text-white"
@@ -140,7 +149,7 @@ export function HabitCard({
 
         <button
           type="button"
-          onClick={close}
+          onClick={() => leave()}
           aria-label="Close"
           data-autofocus
           className="absolute right-[22px] top-[22px] z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition active:scale-90"
@@ -156,6 +165,17 @@ export function HabitCard({
             <>
               <EntryPhoto path={habit.image_path} alt="" className="absolute inset-0 h-full w-full" fallback={<span />} />
               <span className="absolute inset-0 bg-[linear-gradient(180deg,transparent_45%,rgba(15,12,10,0.82))]" />
+              {/* The whole photo is the button: a tap shows it full size, as on a day's card. */}
+              <button
+                type="button"
+                onClick={() => {
+                  haptic("open");
+                  setZoomed(true);
+                }}
+                aria-label={`Open the photo of ${habit.name}`}
+                data-card-photo
+                className="absolute inset-0 cursor-zoom-in"
+              />
             </>
           ) : (
             <span
@@ -166,7 +186,7 @@ export function HabitCard({
               {habit.name.trim().charAt(0).toUpperCase()}
             </span>
           )}
-          <div className="relative min-w-0 px-4 pb-[13px]" style={habit.image_path ? undefined : { color: inkOn(color) }}>
+          <div className="pointer-events-none relative min-w-0 px-4 pb-[13px]" style={habit.image_path ? undefined : { color: inkOn(color) }}>
             <h2 id={titleId} className="text-[28px] font-extrabold leading-[1.1] tracking-[-0.03em]">
               {habit.name}
             </h2>
@@ -255,5 +275,8 @@ export function HabitCard({
         </div>
       </div>
     </Modal>
+      {/* Beside the card, not inside it: the card would become the box a fixed layer fills. */}
+      <Lightbox path={zoomed ? habit.image_path : null} caption={habit.name} onClose={() => setZoomed(false)} />
+    </>
   );
 }
