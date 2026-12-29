@@ -84,6 +84,9 @@ export function Modal({
     )?.focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // With one dialog over another, the keys belong to the one on top: the last in the page.
+      const panels = document.querySelectorAll("[data-modal-panel]");
+      if (panel && panels[panels.length - 1] !== panel) return;
       if (event.key === "Escape") {
         // An open combobox closes its own list first; the next Escape gets here.
         const target = event.target as Element | null;
@@ -149,6 +152,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
+        data-modal-panel=""
         data-drawer={variant === "drawer" ? "" : undefined}
         className={center ? `${closing ? "anim-pop-out" : "anim-pop"} ${layout.panel}` : layout.panel}
         style={from}

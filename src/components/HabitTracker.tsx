@@ -633,18 +633,6 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
           <ItemPicker habit={picking.habit} date={picking.date} onPick={pickItem} onClose={closePicker} />
         )}
 
-        {profileOpen && (
-          <ProfileDialog
-            profile={profile}
-            email={user.email}
-            state={profileState}
-            onChange={changeProfile}
-            onClose={() => {
-              void flushProfile();
-              setProfileOpen(false);
-            }}
-          />
-        )}
         <HabitManager
           open={managerOpen}
           habits={data.habits}
@@ -712,6 +700,19 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
               }}
             />
           </>
+        )}
+        {/* Last in the page, so it opens on top of the More page it is reached from. */}
+        {profileOpen && (
+          <ProfileDialog
+            profile={profile}
+            email={user.email}
+            state={profileState}
+            onChange={changeProfile}
+            onClose={() => {
+              void flushProfile();
+              setProfileOpen(false);
+            }}
+          />
         )}
       </div>
     </ItemsProvider>

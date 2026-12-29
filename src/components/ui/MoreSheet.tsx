@@ -114,9 +114,11 @@ export function MoreSheet({
 
   return (
     <>
-      <Modal open={open} onClose={onClose} labelledBy={titleId}>
-        <div className="soft pb-safe">
-          <div className="flex items-center justify-between gap-3 py-1.5 pl-5 pr-2.5">
+      {/* The whole screen, as a page of its own: the header stays put inside
+          the safe areas and only the body scrolls. */}
+      <Modal open={open} onClose={onClose} labelledBy={titleId} variant="full">
+        <div className="soft flex min-h-0 flex-1 flex-col pt-safe pb-safe" data-more-page>
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line py-1.5 pl-5 pr-2.5">
             <h2 id={titleId} className="text-[20px] font-extrabold tracking-[-0.025em] text-ink">
               More
             </h2>
@@ -130,7 +132,7 @@ export function MoreSheet({
             </button>
           </div>
 
-          <div className="space-y-5 px-4 pb-5 pt-1">
+          <div className="quiet-scroll min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 pb-6 pt-4">
             {/* Who this is, how today goes, and three numbers of the journal so far. */}
             <ProfileHeader
               profile={profile}
