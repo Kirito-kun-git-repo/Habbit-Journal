@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { validateImage } from "@/components/entries/PhotoUploader";
 import { CheckIcon, CloseIcon, ImageIcon, TrashIcon } from "@/components/ui/icons";
 import { Lightbox } from "@/components/ui/Lightbox";
@@ -41,6 +41,17 @@ export function ProfileDialog({
   const zoomedRef = useRef(zoomed);
   zoomedRef.current = zoomed;
 
+  // One function for the dialog's whole life. Modal moves the focus to its
+  // first control each time it gets a new onClose, and a new one on every
+  // keystroke took the focus out of the field and shut the phone's keypad.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const close = useCallback(() => {
+    // Escape and the backdrop close the full-size picture first.
+    if (zoomedRef.current) setZoomed(false);
+    else onCloseRef.current();
+  }, []);
+
   const pick = async (file: File | undefined) => {
     if (!file) return;
     const problem = validateImage(file);
@@ -71,11 +82,7 @@ export function ProfileDialog({
     <>
       <Modal
         open
-        onClose={() => {
-          // Escape and the backdrop close the full-size picture first.
-          if (zoomedRef.current) setZoomed(false);
-          else onClose();
-        }}
+        onClose={close}
         labelledBy={titleId}
         variant="center"
       >
@@ -96,7 +103,7 @@ export function ProfileDialog({
               )}
               <button
                 type="button"
-                onClick={onClose}
+                onClick={() => onCloseRef.current()}
                 aria-label="Close"
                 className="flex h-10 w-10 items-center justify-center rounded-full text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink"
               >
