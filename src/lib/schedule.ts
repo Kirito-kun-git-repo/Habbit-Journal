@@ -71,15 +71,25 @@ function tickedSubtasks(entry: HabitEntry | undefined, subtasks: Subtask[]): Sub
  */
 export function dayProgressFor(habit: Habit, entry: HabitEntry | undefined, subtasks: Subtask[]): DayProgress {
   if (habit.tracking !== "amount") return dayProgress(entry, subtasks);
-  const done = entry?.amount ?? 0;
+  const done = loggedAmount(entry);
   const total = habit.target ?? 1;
   return { fraction: Math.min(done / total, 1), done, total, complete: done >= total };
+}
+
+/**
+ * What a day adds to an amount habit. A day ticked while the habit was still a
+ * tick habit has no number: it counts as 1, so a change to "a number" loses no day.
+ * A save from the amount editor always stores a number, or takes the tick away.
+ */
+export function loggedAmount(entry: Pick<HabitEntry, "amount" | "completed"> | undefined): number {
+  if (!entry) return 0;
+  return entry.amount ?? (entry.completed ? 1 : 0);
 }
 
 /** Whether anything that counts toward the habit was logged that day. */
 export function didAnything(habit: Habit, entry: HabitEntry | undefined, subtasks: Subtask[]): boolean {
   if (!entry) return false;
-  if (habit.tracking === "amount") return (entry.amount ?? 0) > 0;
+  if (habit.tracking === "amount") return loggedAmount(entry) > 0;
   if (subtasks.length > 0) return tickedSubtasks(entry, subtasks).length > 0;
   return entry.completed;
 }
@@ -102,7 +112,7 @@ export function weekProgress(
 
   if (habit.tracking === "amount") {
     // Rounded to the 2 dp formatAmount shows, so 0.6 + 0.7 + 0.7 is 2, not 1.9999999999999998.
-    done = Math.round(days.reduce((sum, date) => sum + (lookup(date)?.amount ?? 0), 0) * 100) / 100;
+    done = Math.round(days.reduce((sum, date) => sum + loggedAmount(lookup(date)), 0) * 100) / 100;
     total = habit.target ?? 1;
   } else if (subtasks.length > 0) {
     // Distinct subtasks: Chest on Monday and again on Thursday is still one.
