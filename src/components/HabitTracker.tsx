@@ -25,6 +25,7 @@ import { VIEWS, type ViewKey } from "@/components/ui/ViewSwitcher";
 import { TodayView } from "@/components/today/TodayView";
 import { WeeklyView } from "@/components/weekly/WeeklyView";
 import { isDemoBackend, offlineStore, store, type Habit, type HabitItem, type SessionUser } from "@/lib/data";
+import { journalStats } from "@/lib/dayLog";
 import { stepTarget } from "@/lib/dayStrip";
 import {
   addDays,
@@ -144,6 +145,10 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
     setDayISO((current) => (current === before ? now : current));
     setWeekStartISO((current) => (current === weekStart(before) ? weekStart(now) : current));
   });
+  const moreStats = useMemo(
+    () => journalStats(data.habits, data.entryList, data.subtasksByHabit, todayISO),
+    [data.habits, data.entryList, data.subtasksByHabit, todayISO],
+  );
   // One day back or forward: the header arrows, and a swipe on the Today list.
   // It stops at today: nothing can be logged on a later day.
   const stepDay = useCallback(
@@ -673,6 +678,7 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
                 setMoreOpen(false);
                 setManagerOpen(true);
               }}
+              stats={moreStats}
               email={user.email}
               onSignOut={() => {
                 // Both sheets sit at the same layer, and the dialog would open under this one.

@@ -10,6 +10,8 @@ import { HabitBadge } from "@/components/habits/HabitBadge";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
 import { itemLines, usesList } from "@/lib/items";
+import { useSettings } from "@/lib/store/settings";
+import { inkOn } from "@/lib/todayTiles";
 import { workoutSummary } from "@/lib/workout";
 import { formatAmount } from "@/lib/schedule";
 
@@ -84,8 +86,11 @@ export function JournalView({
   subtasksByHabit: Record<string, Subtask[]>;
   onOpenEntry: (habitId: string, date: ISODate) => void;
 }) {
-  const [habitFilter, setHabitFilter] = useState<string>("all");
+  // "all", "photos", "notes", or a habit's id.
+  const [filter, setFilter] = useState<string>("all");
   const { itemsByHabit } = useItems();
+  const layout = useSettings((s) => s.journalLayout);
+  const habitFilter = filter === "photos" || filter === "notes" ? "all" : filter;
 
   const grouped = useMemo(() => {
     const byId = new Map(habits.map((h) => [h.id, h]));
@@ -101,7 +106,7 @@ export function JournalView({
 
     // Written entries get a card. Bare completions collapse into one line so a
     // productive day doesn't bury the days that were actually written about.
-    const byDate = new Map<ISODate, { written: JournalEntry[]; alsoDone: string[] }>();
+    const byDate = new Map<ISODate, JournalDay>();
     for (const entry of relevant) {
       const habit = byId.get(entry.habit_id);
       if (!habit) continue;
@@ -111,7 +116,10 @@ export function JournalView({
       };
       // Sets of a deleted split alone make no card and no "Completed" line.
       if (!showsCard(item) && !entry.completed) continue;
-      const day = byDate.get(entry.date) ?? { written: [], alsoDone: [] };
+      if (filter === "photos" && entryPhotoPaths(entry).length === 0) continue;
+      if (filter === "notes" && !entry.note?.trim()) continue;
+      const day = byDate.get(entry.date) ?? { written: [], alsoDone: [], colors: [] };
+      day.colors.push(habitColor(habit.color));
       if (showsCard(item)) day.written.push(item);
       else {
         const amount = item.itemLines.join(", ") || amountText(item);
@@ -120,68 +128,222 @@ export function JournalView({
       byDate.set(entry.date, day);
     }
     return [...byDate.entries()];
-  }, [entries, habitFilter, habits, itemsByHabit, subtasksByHabit]);
+  }, [entries, filter, habitFilter, habits, itemsByHabit, subtasksByHabit]);
+
+  const chips: [string, string][] = [
+    ["all", "All"],
+    ["photos", "Photos"],
+    ["notes", "Notes"],
+    ...[...habits.filter((h) => !h.archived_on), ...habits.filter((h) => h.archived_on)].map(
+      (habit): [string, string] => [habit.id, habit.archived_on ? `${habit.name} (archived)` : habit.name],
+    ),
+  ];
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
-      {/* On a phone the filter takes the full width, above the count. */}
-      <div className="flex flex-col-reverse gap-3 pb-5 md:flex-row md:items-center md:justify-between md:gap-4">
-        <p className="text-[14px] text-muted">
-          {grouped.length === 0
-            ? "Nothing logged yet."
-            : `${grouped.length} ${grouped.length === 1 ? "day" : "days"} logged`}
-        </p>
-        <label className="flex w-full items-center gap-2 text-[14px] text-muted md:w-auto">
-          <span className="sr-only sm:not-sr-only">Habit</span>
-          <select
-            value={habitFilter}
-            onChange={(event) => setHabitFilter(event.target.value)}
-            aria-label="Filter by habit"
-            className="h-11 w-full rounded-sm border border-line-strong bg-surface px-2 text-[16px] text-ink transition-colors duration-150 hover:bg-sunken md:h-8 md:w-auto md:text-[14px]"
+    <div className="soft mx-auto w-full max-w-2xl px-4 py-5 sm:px-6 sm:py-8">
+      <div role="group" aria-label="Filter" className="quiet-scroll -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-2">
+        {chips.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={filter === key}
+            onClick={() => setFilter(key)}
+            className={`h-9 shrink-0 rounded-full px-3.5 text-[13.5px] font-semibold transition-colors duration-150 ${
+              filter === key ? "bg-ink text-page" : "border border-line bg-surface text-ink-soft hover:bg-sunken"
+            }`}
           >
-            <option value="all">All habits</option>
-            {[...habits.filter((h) => !h.archived_on), ...habits.filter((h) => h.archived_on)].map((habit) => (
-              <option key={habit.id} value={habit.id}>
-                {habit.archived_on ? `${habit.name} (archived)` : habit.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            {label}
+          </button>
+        ))}
       </div>
+      <p className="pb-4 pt-1 text-[13.5px] text-muted">
+        {grouped.length === 0
+          ? filter === "all"
+            ? "Nothing logged yet."
+            : "Nothing here for this filter."
+          : `${grouped.length} ${grouped.length === 1 ? "day" : "days"} logged`}
+      </p>
 
       {grouped.length === 0 ? (
-        <p className="rounded-md border border-dashed border-line-strong px-5 py-10 text-center text-[15px] text-muted">
+        <p className="rounded-[18px] border border-dashed border-line-strong px-5 py-10 text-center text-[15px] text-muted">
           Completed days, notes, and photos will collect here.
         </p>
       ) : (
-        <ol className="space-y-9">
+        <ol className="space-y-3">
           {grouped.map(([date, day]) => (
-            <li key={date}>
-              <h3 className="sticky top-0 z-10 -mx-1 bg-page/95 px-1 pb-2 pt-1 text-[15px] font-semibold tracking-[-0.01em] text-ink backdrop-blur-sm">
-                {formatLongDate(date)}
-              </h3>
-              <div className="space-y-3 border-l border-line pl-4">
-                {day.written.length > 0 && (
-                  <ul className="space-y-3">
-                    {day.written.map((entry) => (
-                      <li key={entry.id}>
-                        <JournalCard entry={entry} onOpen={onOpenEntry} />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {day.alsoDone.length > 0 && (
-                  <p className="text-[14px] leading-relaxed text-muted">
-                    {day.written.length > 0 ? "Also completed" : "Completed"}:{" "}
-                    <span className="text-ink-soft">{day.alsoDone.join(", ")}</span>
-                  </p>
-                )}
+            <li key={date} data-journal-day={date} className="rounded-[18px] border border-line bg-surface p-3.5">
+              <div className="flex items-baseline justify-between gap-3">
+                <h3 className="text-[15.5px] font-bold tracking-[-0.01em] text-ink">{formatLongDate(date)}</h3>
+                <span className="tabular shrink-0 text-[12.5px] font-medium text-muted">
+                  {day.colors.length} {day.colors.length === 1 ? "habit" : "habits"}
+                </span>
               </div>
+              {/* One bar for each habit logged that day, in its colour. */}
+              <div className="mt-2 flex gap-1" aria-hidden="true">
+                {day.colors.map((color, index) => (
+                  <span key={index} className="h-1.5 flex-1 rounded-full" style={{ backgroundColor: color }} />
+                ))}
+              </div>
+
+              {layout === "timeline" ? (
+                <DayTimeline day={day} onOpen={onOpenEntry} />
+              ) : (
+                <DayCompact day={day} onOpen={onOpenEntry} />
+              )}
+
+              {day.alsoDone.length > 0 && (
+                <p className="mt-3 text-[13.5px] leading-relaxed text-muted">
+                  {day.written.length > 0 ? "Also completed" : "Completed"}:{" "}
+                  <span className="text-ink-soft">{day.alsoDone.join(", ")}</span>
+                </p>
+              )}
             </li>
           ))}
         </ol>
       )}
     </div>
+  );
+}
+
+type JournalDay = {
+  written: JournalEntry[];
+  alsoDone: string[];
+  /** The colour of each habit logged that day, written about or not. */
+  colors: string[];
+};
+
+/** What the entry counted, on the right of its name: "3 questions", or "Completed". */
+function metaText(entry: JournalEntry): string {
+  return amountText(entry) ?? (entry.completed ? "Completed" : "Logged");
+}
+
+/** The lines under an entry's name: its books or topics, and its workout. */
+function EntryLines({ entry }: { entry: JournalEntry }) {
+  if (entry.itemLines.length === 0 && entry.workoutLines.length === 0) return null;
+  return (
+    <ul className="tabular mt-1 space-y-0.5 text-[13.5px] text-ink-soft">
+      {entry.itemLines.map((line, index) => (
+        // By place: two removed items with the same count read the same.
+        <li key={`i${index}`} className="flex items-center gap-2">
+          <ItemCover path={entry.itemCovers[index]} width={26} />
+          {line}
+        </li>
+      ))}
+      {entry.workoutLines.map((line, index) => (
+        <li key={`w${index}`}>{line}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** The day's entries on a line, a dot in each habit's colour, with large photos and whole notes. */
+function DayTimeline({ day, onOpen }: { day: JournalDay; onOpen: (habitId: string, date: ISODate) => void }) {
+  if (day.written.length === 0) return null;
+  return (
+    <ul className="ml-[5px] mt-3.5 space-y-3.5 border-l-2 border-line pl-4">
+      {day.written.map((entry) => {
+        const color = habitColor(entry.habitColor);
+        const photos = entryPhotoPaths(entry);
+        return (
+          <li key={entry.id} className="relative">
+            <span
+              aria-hidden="true"
+              className="absolute -left-[23px] top-[5px] h-[10px] w-[10px] rounded-full ring-[3px] ring-surface"
+              style={{ backgroundColor: color }}
+            />
+            <button
+              type="button"
+              onClick={() => onOpen(entry.habit_id, entry.date)}
+              className="block w-full rounded-[12px] text-left transition-opacity duration-150 hover:opacity-85"
+            >
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="truncate text-[15px] font-bold" style={{ color: `color-mix(in srgb, ${color} 80%, var(--color-ink))` }}>
+                  {entry.habitName}
+                </span>
+                <span className="tabular shrink-0 text-[12.5px] font-medium text-muted">{metaText(entry)}</span>
+              </span>
+              <EntryLines entry={entry} />
+              {photos.length > 0 && (
+                <span className={`mt-2 grid gap-1.5 ${photos.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
+                  {photos.map((path) => (
+                    <EntryPhoto
+                      key={path}
+                      path={path}
+                      alt={`${entry.habitName} photo`}
+                      lazy
+                      className={`w-full rounded-[14px] ${photos.length === 1 ? "h-44 sm:h-60" : "h-28 sm:h-40"}`}
+                    />
+                  ))}
+                </span>
+              )}
+              {entry.note?.trim() && (
+                <NoteMarkdown text={entry.note} className="mt-2 text-[14px] leading-relaxed text-ink-soft" />
+              )}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The day's photos side by side with a habit tag, then one short row for each entry. */
+function DayCompact({ day, onOpen }: { day: JournalDay; onOpen: (habitId: string, date: ISODate) => void }) {
+  if (day.written.length === 0) return null;
+  const photos = day.written.flatMap((entry) => entryPhotoPaths(entry).map((path) => ({ path, entry })));
+  return (
+    <>
+      {photos.length > 0 && (
+        <div className="quiet-scroll -mx-3.5 mt-3 flex gap-1.5 overflow-x-auto px-3.5">
+          {photos.map(({ path, entry }) => (
+            <button
+              key={path}
+              type="button"
+              onClick={() => onOpen(entry.habit_id, entry.date)}
+              aria-label={`${entry.habitName} photo`}
+              className="relative shrink-0"
+            >
+              <EntryPhoto path={path} alt="" lazy className="h-[122px] w-[122px] rounded-[14px]" />
+              <span
+                className="absolute bottom-1.5 left-1.5 max-w-[108px] truncate rounded-full px-2 py-[2px] text-[10.5px] font-bold"
+                style={{ backgroundColor: habitColor(entry.habitColor), color: inkOn(habitColor(entry.habitColor)) }}
+              >
+                {entry.habitName}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      <ul className="mt-2.5">
+        {day.written.map((entry) => (
+          <li key={entry.id} className="border-t border-line first:border-t-0">
+            <button
+              type="button"
+              onClick={() => onOpen(entry.habit_id, entry.date)}
+              className="flex w-full items-start gap-2.5 py-2 text-left transition-opacity duration-150 hover:opacity-80"
+            >
+              <span
+                aria-hidden="true"
+                className="mt-[6px] h-[9px] w-[9px] shrink-0 rounded-full"
+                style={{ backgroundColor: habitColor(entry.habitColor) }}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="truncate text-[14px] font-semibold text-ink">{entry.habitName}</span>
+                  <span className="tabular shrink-0 text-[12.5px] font-medium text-muted">{metaText(entry)}</span>
+                </span>
+                {entry.workoutLines.length > 0 && (
+                  <span className="tabular block truncate text-[13px] text-ink-soft">{entry.workoutLines[0]}</span>
+                )}
+                {entry.note?.trim() && (
+                  <span className="line-clamp-2 block text-[13px] leading-snug text-ink-soft">{entry.note}</span>
+                )}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

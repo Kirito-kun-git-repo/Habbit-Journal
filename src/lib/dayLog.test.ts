@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HabitEntry } from "./data/types";
-import { blockUnit, dayLog, logFractions, smoothPath } from "./dayLog";
+import { blockUnit, dayLog, journalStats, logFractions, smoothPath } from "./dayLog";
 import { gym, gymSplits, makeEntry, meditate, read, stretch, swim } from "./testFixtures";
 
 const DAY = "2026-12-28"; // a Monday
@@ -74,5 +74,19 @@ describe("smoothPath", () => {
   it("joins the points with level curves", () => {
     expect(smoothPath([[0.5, 10], [1.5, 30]])).toBe("M0.5,10 C1,10 1,30 1.5,30");
     expect(smoothPath([])).toBe("");
+  });
+});
+
+describe("journalStats", () => {
+  it("counts active habits, days with a log, and logs of the last 7 days", () => {
+    const entries = [
+      makeEntry("meditate", "2026-12-28", { completed: true }),
+      makeEntry("read", "2026-12-28", { amount: 5 }),
+      makeEntry("meditate", "2026-12-22", { completed: true }),
+      makeEntry("meditate", "2026-12-21", { completed: true }),
+      makeEntry("meditate", "2026-12-20", { note: "nothing done" }),
+    ];
+    const habits = [meditate, read, { ...swim, archived_on: "2026-12-01" }];
+    expect(journalStats(habits, entries, {}, "2026-12-28")).toEqual({ habits: 2, daysLogged: 3, lastWeek: 3 });
   });
 });
