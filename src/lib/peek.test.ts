@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Exercise, HabitItem } from "@/lib/data/types";
-import { opensPeek, peekPictures, peekSummary, peekWorkout } from "./peek";
+import { peekPictures, peekSummary, peekWorkout } from "./peek";
 import { makeEntry, makeHabit, makeSubtasks } from "./testFixtures";
 
 const DAY = "2026-12-28";
@@ -21,26 +21,6 @@ const book: HabitItem = {
   created_at: "x",
   updated_at: "x",
 };
-
-describe("opensPeek", () => {
-  it("lets a plain tick habit tick in place while its day has nothing to look at", () => {
-    expect(opensPeek(leetcode, undefined, 0)).toBe(false);
-    expect(opensPeek(leetcode, makeEntry("leet", DAY, { completed: true }), 0)).toBe(false);
-    expect(opensPeek(leetcode, makeEntry("leet", DAY, { completed: true, note: "   " }), 0)).toBe(false);
-  });
-
-  it("opens a plain tick habit whose day has a photo or a note", () => {
-    expect(opensPeek(leetcode, makeEntry("leet", DAY, { photo_paths: ["a.png"] }), 0)).toBe(true);
-    expect(opensPeek(leetcode, makeEntry("leet", DAY, { subtask_photos: { gone: "b.png" } }), 0)).toBe(true);
-    expect(opensPeek(leetcode, makeEntry("leet", DAY, { note: "STL containers" }), 0)).toBe(true);
-  });
-
-  it("always opens a habit with splits, an amount or a workout", () => {
-    expect(opensPeek(leetcode, undefined, 2)).toBe(true);
-    expect(opensPeek(reading, undefined, 0)).toBe(true);
-    expect(opensPeek(gym, undefined, 0)).toBe(true);
-  });
-});
 
 describe("peekPictures", () => {
   it("lists the day's photos, split photos last", () => {

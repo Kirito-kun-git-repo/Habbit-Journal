@@ -12,7 +12,6 @@ import { haptic } from "@/lib/haptics";
 import { useMoveEntry } from "@/lib/hooks/useMoveEntry";
 import { dayCover, itemNames } from "@/lib/items";
 import { canMoveTo, moveMark } from "@/lib/moves";
-import { opensPeek } from "@/lib/peek";
 import { PHONE_NAME_FADE, useSettings } from "@/lib/store/settings";
 import type { QuickChange } from "@/lib/quick";
 import {
@@ -102,18 +101,13 @@ export const PhoneGrid = forwardRef<GridApi, Props>(function PhoneGrid(
   const closeCard = useCallback(() => setCard(null), []);
   const cardHabit = card ? habits.find((h) => h.id === card.habitId) : undefined;
 
-  // A plain tick habit toggles in place; anything with more to say, or a photo
-  // or a note to show, opens the dialog.
-  const onActivate = useCallback(
-    (habit: Habit, date: ISODate, anchor: DOMRect) => {
-      const opens = opensPeek(habit, entryMap[habit.id]?.[date], (subtasksByHabit[habit.id] ?? []).length);
-      if (!opens) return onQuick(habit, date, { kind: "toggle" });
-      // A touch back for the tap; the dialog grows out of the middle of the cell.
-      haptic("open");
-      setQuick({ habitId: habit.id, date, origin: { x: anchor.left + anchor.width / 2, y: anchor.top + anchor.height / 2 } });
-    },
-    [entryMap, onQuick, subtasksByHabit],
-  );
+  // Every cell opens its card, a plain tick habit too: a tap by mistake
+  // must never take a day's tick away. The card has the tick.
+  const onActivate = useCallback((habit: Habit, date: ISODate, anchor: DOMRect) => {
+    // A touch back for the tap; the dialog grows out of the middle of the cell.
+    haptic("open");
+    setQuick({ habitId: habit.id, date, origin: { x: anchor.left + anchor.width / 2, y: anchor.top + anchor.height / 2 } });
+  }, []);
 
   // --- drag an entry to another day -----------------------------------------
   const canDrop = useCallback(

@@ -15,16 +15,6 @@ import { countText, itemNames, usesList } from "@/lib/items";
  */
 export const TALL_RATIO = 1.3;
 
-/**
- * Whether a tap on the cell opens the dialog. A plain tick habit ticks in
- * place, until its day has a photo or a note: then the tap is to look at them.
- */
-export function opensPeek(habit: Habit, entry: HabitEntry | undefined, subtaskCount: number): boolean {
-  const plain = habit.tracking === "check" && subtaskCount === 0;
-  if (!plain) return true;
-  return Boolean(entry && (entryPhotoPaths(entry).length > 0 || entry.note?.trim()));
-}
-
 /** The day's own photos, or the cover of its book when it has none: what the grid cell draws first. */
 export function peekPictures(entry: HabitEntry | undefined, cover?: string): string[] {
   const photos = entry ? entryPhotoPaths(entry) : [];

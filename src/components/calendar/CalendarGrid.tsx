@@ -2,7 +2,6 @@
 
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Exercise, Habit, Subtask } from "@/lib/data";
-import { opensPeek } from "@/lib/peek";
 import { useItems } from "@/components/items/ItemsContext";
 import { useDayScroller, type GridApi } from "@/lib/hooks/useDayScroller";
 import type { EntryMap } from "@/lib/hooks/useHabitData";
@@ -153,9 +152,7 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
   );
 
   // --- one-tap ticks -------------------------------------------------------
-  // A plain tick habit toggles in place. Anything with more to say (subtasks,
-  // an amount, a workout), and any day with a photo or a note, opens the day
-  // dialog: the same card as on the phone.
+  // The day card that is open, and the point it grows out of.
   const [quick, setQuick] = useState<{ habitId: string; date: ISODate; origin: { x: number; y: number } } | null>(
     null,
   );
@@ -165,15 +162,12 @@ export const CalendarGrid = forwardRef<GridApi, Props>(function CalendarGrid(
   const closeCard = useCallback(() => setCard(null), []);
   const cardHabit = card ? habits.find((h) => h.id === card.habitId) : undefined;
 
-  const onActivate = useCallback(
-    (habit: Habit, date: ISODate, rect: DOMRect) => {
-      const opens = opensPeek(habit, entryMap[habit.id]?.[date], (subtasksByHabit[habit.id] ?? []).length);
-      if (!opens) return onQuick(habit, date, { kind: "toggle" });
-      // The dialog grows out of the middle of the cell.
-      setQuick({ habitId: habit.id, date, origin: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } });
-    },
-    [entryMap, onQuick, subtasksByHabit],
-  );
+  // Every cell opens its card, a plain tick habit too: a click by mistake
+  // must never take a day's tick away. The card has the tick.
+  const onActivate = useCallback((habit: Habit, date: ISODate, rect: DOMRect) => {
+    // The dialog grows out of the middle of the cell.
+    setQuick({ habitId: habit.id, date, origin: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } });
+  }, []);
 
   const quickHabit = quick ? rows.find((h) => h.id === quick.habitId) : undefined;
 
