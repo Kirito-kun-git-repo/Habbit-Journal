@@ -253,7 +253,7 @@ export type DayTotal = { fraction: number; done: number; due: number; segments: 
  * How much of one day got done, over the habits due that day. Each due habit
  * owns 1/due of the bar, scaled by its own fraction, so the stack height is the
  * day's completion and each band shows who earned it. Weekly habits are never
- * due on a day, so they never appear here; a day with nothing due has no bar.
+ * due on a day, so they never appear here. The Today view uses this.
  */
 export function dayTotal(
   habits: Habit[],
@@ -277,11 +277,6 @@ export function dayTotal(
     }
   }
   return { fraction: sum / due.length, done, due: due.length, segments };
-}
-
-/** The fraction of each day up to today that had something due, in the order of `days`. */
-export function dueFractions(days: ISODate[], totals: Record<ISODate, DayTotal>, todayISO: ISODate): number[] {
-  return days.filter((date) => date <= todayISO && (totals[date]?.due ?? 0) > 0).map((date) => totals[date].fraction);
 }
 
 /**
