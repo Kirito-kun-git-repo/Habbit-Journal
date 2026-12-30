@@ -25,6 +25,21 @@ describe("navigations", () => {
     expect(await (await worker.savedShell())?.text()).toBe("<p>v1</p>");
   });
 
+  it("answer another page, such as the guide, from the network and keep the saved app page", async () => {
+    await saveShell("<p>app</p>");
+    reply = async () => html("<p>guide</p>");
+    const guide = worker.navigate("/guide");
+    expect(await (await guide.answer).text()).toBe("<p>guide</p>");
+    await guide.background;
+    expect(await (await worker.savedShell())?.text()).toBe("<p>app</p>");
+  });
+
+  it("never open the saved app page in place of another page", async () => {
+    await saveShell("<p>app</p>");
+    reply = async () => html("<p>down</p>", 503);
+    expect(await (await worker.navigate("/guide").answer).text()).toBe("<p>down</p>");
+  });
+
   it("open the saved page when the server answers with an error", async () => {
     await saveShell();
     reply = async () => html("<p>down</p>", 503);

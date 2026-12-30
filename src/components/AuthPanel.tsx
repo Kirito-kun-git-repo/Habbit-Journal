@@ -91,6 +91,13 @@ export function AuthPanel({ onAuthenticated }: { onAuthenticated: (user: Session
           </button>
         </p>
 
+        <p className="mt-2 text-[14px] text-muted">
+          New here?{" "}
+          <a href="/guide" className="font-medium text-accent underline-offset-2 hover:underline">
+            See how it works
+          </a>
+        </p>
+
         {isDemoBackend && (
           <p className="mt-8 rounded-sm border border-line bg-surface px-3.5 py-3 text-[13.5px] leading-relaxed text-muted">
             Supabase isn’t configured, so accounts and entries live in this browser only. Add{" "}
