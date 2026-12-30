@@ -175,6 +175,17 @@ export function MoreSheet({
               </div>
             </section>
 
+            <section>
+              <h3 className={HEADING}>Help</h3>
+              <div className={GROUP}>
+                <a href="/guide" className={ROW}>
+                  <Badge letter="G" color="#14b8a6" />
+                  <RowText title="Guide" hint="What the app can do, with examples" />
+                  <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted" />
+                </a>
+              </div>
+            </section>
+
             <section aria-label="Look">
               <h3 className={HEADING}>Look</h3>
               <div className={GROUP}>

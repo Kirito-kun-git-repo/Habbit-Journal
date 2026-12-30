@@ -149,6 +149,12 @@ async function networkOrShell(network) {
 // Navigations go to the network first, so an online launch always gets the
 // newest page. Every good answer replaces the saved page.
 function handleNavigation(event) {
+  // Only "/" is the app. Another page, such as /guide, comes from the network
+  // as it is: it must never replace the saved app page, nor be replaced by it.
+  if (new URL(event.request.url).pathname !== "/") {
+    event.respondWith(fetch(event.request));
+    return;
+  }
   const network = fetch(event.request).then((response) => {
     const type = response.headers.get("content-type") || "";
     // Copied before the page can read the body. Only the app's own HTML is
