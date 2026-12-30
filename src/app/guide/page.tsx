@@ -134,13 +134,14 @@ const DAY: { shot: ShotName; title: string; text: string }[] = [
   { shot: "entry-read", title: "What it counted for", text: "Choose the book or topic, and mark it finished." },
 ];
 
-const VIEWS: { shot: ShotName; title: string; text: string }[] = [
-  { shot: "desktop-today", title: "Today", text: "What is due now, as picture tiles. Tick, add a number or open the day. The ring shows how much of today is done." },
-  { shot: "desktop-grid", title: "Grid", text: "Every habit against every day. A cell shows a tick, a number, a split or a photo. The chart below counts what each day logged." },
-  { shot: "desktop-journal", title: "Journal", text: "The same days as a story: photos, notes and numbers in order. Filter by photos, by notes or by one habit." },
-  { shot: "desktop-weekly", title: "Weekly", text: "One Monday-to-Sunday week on one screen, with the result of each weekly habit at the end of its row." },
-  { shot: "desktop-consistency", title: "Consistency", text: "A month for each habit: how much of it was done, the streak now and the best streak." },
-  { shot: "desktop-lifts", title: "Lifts", text: "For workouts: the week's volume, and the best set, last sets and trend of every exercise." },
+/** `shot` is the desktop screen; `phone` is the same view on a phone, shown on narrow screens. */
+const VIEWS: { shot: ShotName; phone: ShotName; title: string; text: string }[] = [
+  { shot: "desktop-today", phone: "phone-today", title: "Today", text: "What is due now, as picture tiles. Tick, add a number or open the day. The ring shows how much of today is done." },
+  { shot: "desktop-grid", phone: "phone-grid", title: "Grid", text: "Every habit against every day. A cell shows a tick, a number, a split or a photo. The chart below counts what each day logged." },
+  { shot: "desktop-journal", phone: "phone-journal", title: "Journal", text: "The same days as a story: photos, notes and numbers in order. Filter by photos, by notes or by one habit." },
+  { shot: "desktop-weekly", phone: "phone-weekly", title: "Weekly", text: "One Monday-to-Sunday week on one screen, with the result of each weekly habit at the end of its row." },
+  { shot: "desktop-consistency", phone: "phone-consistency", title: "Consistency", text: "A month for each habit: how much of it was done, the streak now and the best streak." },
+  { shot: "desktop-lifts", phone: "phone-lifts", title: "Lifts", text: "For workouts: the week's volume, and the best set, last sets and trend of every exercise." },
 ];
 
 const CUSTOM: { title: string; text: string }[] = [
@@ -310,11 +311,23 @@ export default function GuidePage() {
             title="Six ways to look at the same days"
             text="You log once. Each view answers a different question: what is left today, how the month went, what you wrote, how the lifts move."
           />
-          <ul className="mt-9 grid gap-x-5 gap-y-9 md:grid-cols-2">
+          {/* A desktop screen is too small to read on a phone, so a phone gets the phone's own screens. */}
+          <ul className="-mx-5 mt-9 flex snap-x scroll-px-5 gap-4 overflow-x-auto px-5 pb-3 quiet-scroll md:hidden">
+            {VIEWS.map((view) => (
+              <li key={view.title} className="w-[240px] shrink-0 snap-start">
+                <div className={`${FRAME} rounded-[24px]`}>
+                  <Shot name={view.phone} alt={`The ${view.title} view on a phone`} sizes="240px" className="h-auto w-full" />
+                </div>
+                <h3 className="mt-3 text-[16px] font-semibold tracking-[-0.01em] text-ink">{view.title}</h3>
+                <p className="mt-1 text-[13.5px] leading-relaxed text-ink-soft">{view.text}</p>
+              </li>
+            ))}
+          </ul>
+          <ul className="mt-9 hidden gap-x-5 gap-y-9 md:grid md:grid-cols-2">
             {VIEWS.map((view) => (
               <li key={view.title}>
                 <div className={FRAME}>
-                  <Shot name={view.shot} alt={`The ${view.title} view`} sizes="(min-width: 768px) 540px, 92vw" className="h-auto w-full" />
+                  <Shot name={view.shot} alt={`The ${view.title} view`} sizes="540px" className="h-auto w-full" />
                 </div>
                 <h3 className="mt-4 text-[18px] font-semibold tracking-[-0.01em] text-ink">{view.title}</h3>
                 <p className="mt-1 text-[14.5px] leading-relaxed text-ink-soft">{view.text}</p>
