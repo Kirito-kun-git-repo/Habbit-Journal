@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Exercise, HabitItem } from "@/lib/data/types";
-import { peekPictures, peekSummary, peekWorkout } from "./peek";
+import { peekPictures, peekSummary, peekWorkout, pictureIndex } from "./peek";
 import { makeEntry, makeHabit, makeSubtasks } from "./testFixtures";
 
 const DAY = "2026-12-28";
@@ -95,5 +95,17 @@ describe("peekSummary", () => {
   it("covers a day with nothing done", () => {
     expect(peekSummary(leetcode, undefined, [])).toBe("Nothing logged");
     expect(peekSummary(leetcode, makeEntry("leet", DAY, { photo_paths: ["a.png"] }), [])).toBe("Not done");
+  });
+});
+
+describe("pictureIndex", () => {
+  it("opens on the photo that was tapped", () => {
+    expect(pictureIndex(["a.jpg", "b.jpg", "c.jpg"], "c.jpg")).toBe(2);
+  });
+
+  it("opens on the first photo when the tap was on none of them", () => {
+    expect(pictureIndex(["a.jpg", "b.jpg"], undefined)).toBe(0);
+    expect(pictureIndex(["a.jpg", "b.jpg"], "gone.jpg")).toBe(0);
+    expect(pictureIndex([], "a.jpg")).toBe(0);
   });
 });

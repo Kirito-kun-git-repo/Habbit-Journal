@@ -571,6 +571,8 @@ export function HabitTracker({ user, onSignedOut }: { user: SessionUser; onSigne
                   habits={data.habits}
                   entries={data.entryList}
                   subtasksByHabit={data.subtasksByHabit}
+                  exercises={data.exercises}
+                  onQuick={handleQuick}
                   onOpenEntry={openCell}
                 />
               ) : view === "weekly" ? (

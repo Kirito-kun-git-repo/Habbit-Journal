@@ -1,17 +1,27 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type MouseEvent } from "react";
+import { CellDialog } from "@/components/calendar/CellDialog";
 import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { NoteMarkdown } from "@/components/entries/NoteMarkdown";
 import { ItemCover } from "@/components/items/ItemCover";
 import { useItems } from "@/components/items/ItemsContext";
-import { entryPhotoPaths, type EntryPart, type Habit, type HabitEntry, type HabitItem, type Subtask } from "@/lib/data";
+import {
+  entryPhotoPaths,
+  type EntryPart,
+  type Exercise,
+  type Habit,
+  type HabitEntry,
+  type HabitItem,
+  type Subtask,
+} from "@/lib/data";
 import { HabitBadge } from "@/components/habits/HabitBadge";
 import { habitColor } from "@/lib/colors";
 import { formatLongDate, type ISODate } from "@/lib/dates";
 import { PartList } from "@/components/entries/PartList";
 import { itemLines, usesList } from "@/lib/items";
 import { partTitle, usesParts } from "@/lib/parts";
+import type { QuickChange } from "@/lib/quick";
 import { useSettings } from "@/lib/store/settings";
 import { inkOn } from "@/lib/todayTiles";
 import { workoutSummary } from "@/lib/workout";
@@ -85,13 +95,32 @@ export function JournalView({
   habits,
   entries,
   subtasksByHabit,
+  exercises,
+  onQuick,
   onOpenEntry,
 }: {
   habits: Habit[];
   entries: HabitEntry[];
   subtasksByHabit: Record<string, Subtask[]>;
+  exercises: Exercise[];
+  onQuick: (habit: Habit, date: ISODate, change: QuickChange) => void;
+  /** The full entry, to edit: one button away, on the day's card. */
   onOpenEntry: (habitId: string, date: ISODate) => void;
 }) {
+  // The day card that is open, as in the Grid: the day to read, not the form to edit.
+  const [peek, setPeek] = useState<Peek | null>(null);
+  const closePeek = useCallback(() => setPeek(null), []);
+  const openPeek: OpenPeek = useCallback((entry, event, picture) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    // A click has its own point. The keyboard has none, so the card grows out of the middle.
+    const origin =
+      event.detail > 0
+        ? { x: event.clientX, y: event.clientY }
+        : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    setPeek({ habitId: entry.habit_id, date: entry.date, origin, picture });
+  }, []);
+  const peekHabit = peek ? habits.find((h) => h.id === peek.habitId) : undefined;
+
   // "all", "photos", "notes", or a habit's id.
   const [filter, setFilter] = useState<string>("all");
   const { itemsByHabit } = useItems();
@@ -194,9 +223,9 @@ export function JournalView({
               </div>
 
               {layout === "timeline" ? (
-                <DayTimeline day={day} onOpen={onOpenEntry} />
+                <DayTimeline day={day} onOpen={openPeek} />
               ) : (
-                <DayCompact day={day} onOpen={onOpenEntry} />
+                <DayCompact day={day} onOpen={openPeek} />
               )}
 
               {day.alsoDone.length > 0 && (
@@ -209,9 +238,29 @@ export function JournalView({
           ))}
         </ol>
       )}
+
+      {peek && peekHabit && (
+        <CellDialog
+          key={`${peek.habitId}|${peek.date}`}
+          habit={peekHabit}
+          date={peek.date}
+          entry={entries.find((e) => e.habit_id === peek.habitId && e.date === peek.date)}
+          subtasks={subtasksByHabit[peek.habitId] ?? []}
+          exercises={exercises}
+          origin={peek.origin}
+          picture={peek.picture}
+          onQuick={onQuick}
+          onOpen={onOpenEntry}
+          onClose={closePeek}
+        />
+      )}
     </div>
   );
 }
+
+type Peek = { habitId: string; date: ISODate; origin: { x: number; y: number }; picture?: string };
+/** Open the day's card from a click on an entry; `picture` is the photo that was clicked, if one was. */
+type OpenPeek = (entry: JournalEntry, event: MouseEvent<HTMLElement>, picture?: string) => void;
 
 type JournalDay = {
   written: JournalEntry[];
@@ -224,6 +273,11 @@ type JournalDay = {
 function dayPhotos(entry: JournalEntry): string[] {
   const onCards = new Set(entry.cards.map((part) => part.photo_path));
   return entryPhotoPaths(entry).filter((path) => !onCards.has(path));
+}
+
+/** The photo under a click on a whole entry, if the click was on one. */
+function tappedPhoto(event: MouseEvent<HTMLElement>): string | undefined {
+  return (event.target as HTMLElement).closest<HTMLElement>("[data-photo]")?.dataset.photo;
 }
 
 /** What the entry counted, on the right of its name: "3 questions", or "Completed". */
@@ -251,7 +305,7 @@ function EntryLines({ entry }: { entry: JournalEntry }) {
 }
 
 /** The day's entries on a line, a dot in each habit's colour, with large photos and whole notes. */
-function DayTimeline({ day, onOpen }: { day: JournalDay; onOpen: (habitId: string, date: ISODate) => void }) {
+function DayTimeline({ day, onOpen }: { day: JournalDay; onOpen: OpenPeek }) {
   if (day.written.length === 0) return null;
   return (
     <ul className="ml-[5px] mt-3.5 space-y-3.5 border-l-2 border-line pl-4">
@@ -268,7 +322,7 @@ function DayTimeline({ day, onOpen }: { day: JournalDay; onOpen: (habitId: strin
             />
             <button
               type="button"
-              onClick={() => onOpen(entry.habit_id, entry.date)}
+              onClick={(event) => onOpen(entry, event, tappedPhoto(event))}
               className="block w-full rounded-[12px] text-left transition-opacity duration-150 hover:opacity-85"
             >
               <span className="flex items-baseline justify-between gap-3">
@@ -282,13 +336,15 @@ function DayTimeline({ day, onOpen }: { day: JournalDay; onOpen: (habitId: strin
               {photos.length > 0 && (
                 <span className={`mt-2 grid gap-1.5 ${photos.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
                   {photos.map((path) => (
-                    <EntryPhoto
-                      key={path}
-                      path={path}
-                      alt={`${entry.habitName} photo`}
-                      lazy
-                      className={`w-full rounded-[14px] ${photos.length === 1 ? "h-44 sm:h-60" : "h-28 sm:h-40"}`}
-                    />
+                    // Named, so a click on the photo opens the card on that photo.
+                    <span key={path} data-photo={path} className="block">
+                      <EntryPhoto
+                        path={path}
+                        alt={`${entry.habitName} photo`}
+                        lazy
+                        className={`w-full rounded-[14px] ${photos.length === 1 ? "h-44 sm:h-60" : "h-28 sm:h-40"}`}
+                      />
+                    </span>
                   ))}
                 </span>
               )}
@@ -304,7 +360,7 @@ function DayTimeline({ day, onOpen }: { day: JournalDay; onOpen: (habitId: strin
 }
 
 /** The day's photos side by side with a habit tag, then one short row for each entry. */
-function DayCompact({ day, onOpen }: { day: JournalDay; onOpen: (habitId: string, date: ISODate) => void }) {
+function DayCompact({ day, onOpen }: { day: JournalDay; onOpen: OpenPeek }) {
   if (day.written.length === 0) return null;
   const photos = day.written.flatMap((entry) => entryPhotoPaths(entry).map((path) => ({ path, entry })));
   return (
@@ -315,7 +371,7 @@ function DayCompact({ day, onOpen }: { day: JournalDay; onOpen: (habitId: string
             <button
               key={path}
               type="button"
-              onClick={() => onOpen(entry.habit_id, entry.date)}
+              onClick={(event) => onOpen(entry, event, path)}
               aria-label={`${entry.habitName} photo`}
               className="relative shrink-0"
             >
@@ -335,7 +391,7 @@ function DayCompact({ day, onOpen }: { day: JournalDay; onOpen: (habitId: string
           <li key={entry.id} className="border-t border-line first:border-t-0">
             <button
               type="button"
-              onClick={() => onOpen(entry.habit_id, entry.date)}
+              onClick={(event) => onOpen(entry, event)}
               className="flex w-full items-start gap-2.5 py-2 text-left transition-opacity duration-150 hover:opacity-80"
             >
               <span
