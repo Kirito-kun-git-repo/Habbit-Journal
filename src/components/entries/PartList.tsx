@@ -50,12 +50,15 @@ export function PartList({
               />
             )}
             {photos === "large" && part.photo_path && (
-              <EntryPhoto
-                path={part.photo_path}
-                alt={`${partTitle(part, index, unit)} photo`}
-                lazy
-                className="mt-1.5 h-40 w-full rounded-[14px] sm:h-52"
-              />
+              // Named, so the Journal can open the day's card on this photo.
+              <span data-photo={part.photo_path} className="block">
+                <EntryPhoto
+                  path={part.photo_path}
+                  alt={`${partTitle(part, index, unit)} photo`}
+                  lazy
+                  className="mt-1.5 h-40 w-full rounded-[14px] sm:h-52"
+                />
+              </span>
             )}
           </span>
           {photos === "small" && part.photo_path && (

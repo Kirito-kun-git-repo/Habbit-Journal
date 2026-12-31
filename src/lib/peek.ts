@@ -21,6 +21,14 @@ export function peekPictures(entry: HabitEntry | undefined, cover?: string): str
   return photos.length > 0 || !cover ? photos : [cover];
 }
 
+/**
+ * Which of the day's pictures to show first: the one that was tapped, or the
+ * first when the tap was on none of them.
+ */
+export function pictureIndex(pictures: string[], tapped: string | undefined): number {
+  return Math.max(0, tapped ? pictures.indexOf(tapped) : 0);
+}
+
 export type PeekExercise = { name: string; sets: WorkoutSet[] };
 /** `label` is null for a habit with no splits. */
 export type PeekGroup = { label: string | null; exercises: PeekExercise[] };

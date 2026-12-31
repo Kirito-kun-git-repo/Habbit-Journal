@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { EntryPhoto } from "@/components/entries/EntryPhoto";
 import { NoteMarkdown } from "@/components/entries/NoteMarkdown";
 import { QuickAmount, QuickChip, amountUnit } from "@/components/entries/QuickControls";
@@ -17,7 +17,7 @@ import { haptic } from "@/lib/haptics";
 import { PartList } from "@/components/entries/PartList";
 import { dayCover, usesList } from "@/lib/items";
 import { partWord, usesParts } from "@/lib/parts";
-import { TALL_RATIO, peekPictures, peekSummary, peekWorkout, type PeekGroup } from "@/lib/peek";
+import { TALL_RATIO, peekPictures, peekSummary, peekWorkout, pictureIndex, type PeekGroup } from "@/lib/peek";
 import type { QuickChange } from "@/lib/quick";
 import { formatKg } from "@/lib/workout";
 
@@ -48,6 +48,7 @@ export function CellDialog({
   subtasks,
   exercises,
   origin,
+  picture,
   onQuick,
   onOpen,
   onClose,
@@ -59,6 +60,8 @@ export function CellDialog({
   exercises: Exercise[];
   /** The middle of the tapped cell, in viewport pixels. */
   origin?: { x: number; y: number };
+  /** The photo that was tapped, where the tap was on one: the card opens on it. */
+  picture?: string;
   onQuick: (habit: Habit, date: ISODate, change: QuickChange) => void;
   onOpen: (habitId: string, date: ISODate) => void;
   onClose: () => void;
@@ -70,7 +73,7 @@ export function CellDialog({
   const pictures = peekPictures(entry, dayCover(habit, entry, items));
   const longDate = formatLongDate(date);
 
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => pictureIndex(pictures, picture));
   const shown = Math.min(index, pictures.length - 1);
   const [folded, setFolded] = useState(false);
   const [, redraw] = useState(0);
@@ -273,6 +276,7 @@ export function CellDialog({
       paths={pictures}
       alt={`${habit.name} on ${longDate}`}
       fit={tall ? "cover" : "contain"}
+      start={pictureIndex(pictures, picture)}
       onIndex={setIndex}
       onSize={onSize}
       // A tall photo is under the panel: a tap moves the panel away. A wide one is in the clear.
@@ -414,6 +418,7 @@ function Pictures({
   paths,
   alt,
   fit,
+  start,
   onIndex,
   onSize,
   onTap,
@@ -422,14 +427,26 @@ function Pictures({
   paths: string[];
   alt: string;
   fit: "cover" | "contain";
+  /** The page the strip opens on. */
+  start: number;
   onIndex: (index: number) => void;
   /** The first picture's own size: the dialog takes its shape from it. */
   onSize: (width: number, height: number) => void;
   onTap: () => void;
   tapLabel: string;
 }) {
+  const strip = useRef<HTMLDivElement>(null);
+  // Before the first paint, so the card never shows the wrong photo.
+  useLayoutEffect(() => {
+    const el = strip.current;
+    if (el && start > 0) el.scrollLeft = start * el.clientWidth;
+    // Only where the card opens: after that the strip is the reader's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <div
+      ref={strip}
       className="no-scrollbar flex h-full w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
       onScroll={(event) => {
         const strip = event.currentTarget;
