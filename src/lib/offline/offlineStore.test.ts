@@ -41,6 +41,7 @@ function draft(habitId: string, change: Partial<EntryDraft> = {}): EntryDraft {
     amount: null,
     workout: [],
     items: [],
+    parts: [],
     ...change,
   };
 }
