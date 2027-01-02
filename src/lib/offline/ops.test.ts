@@ -38,6 +38,7 @@ function draft(change: Partial<EntryDraft> = {}): EntryDraft {
     amount: null,
     workout: [],
     items: [],
+    parts: [],
     ...change,
   };
 }

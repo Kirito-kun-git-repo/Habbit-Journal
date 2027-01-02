@@ -17,13 +17,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const habit = (id: string) => ({ id, name: id, has_list: false }) as Habit;
+// With the fields that a read fills in, so a copy reads back as it was written.
+const habit = (id: string) => ({ id, name: id, has_list: false, has_parts: false }) as Habit;
 
 function tick(userId: string, key: string): Op {
   return {
     type: "entry.put",
     key,
-    draft: { habit_id: key, date: "2026-12-18", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, amount: null, workout: [], items: [] },
+    draft: { habit_id: key, date: "2026-12-18", completed: true, completed_subtasks: [], note: null, photo_paths: [], subtask_photos: {}, amount: null, workout: [], items: [], parts: [] },
     editedAt: "2026-12-18T09:00:00.000Z",
     baseStamp: null,
     userId,
@@ -56,17 +57,20 @@ describe("snapshots", () => {
     expect((await db.getSnapshot("ben"))?.habits).toEqual([habit("swim")]);
   });
 
-  // As a build from before lists saved it: no `has_list` on the habit, no `items` on the entry.
+  // As a build from before lists and cards saved it: no `has_list` or `has_parts` on the habit, no `items` or `parts` on the entry.
   const saveOldCopy = () =>
     db.updateSnapshot("ana", (s) => ({ ...s, habits: [{ id: "gym" } as Habit], entries: [{ id: "e-1" } as HabitEntry] }));
-  const filled = { habits: [{ id: "gym", has_list: false }], entries: [{ id: "e-1", items: [] }] };
+  const filled = {
+    habits: [{ id: "gym", has_list: false, has_parts: false }],
+    entries: [{ id: "e-1", items: [], parts: [] }],
+  };
 
-  it("reads an old copy with the list fields filled in", async () => {
+  it("reads an old copy with the list and card fields filled in", async () => {
     await saveOldCopy();
     expect(await db.getSnapshot("ana")).toMatchObject(filled);
   });
 
-  it("hands a change the old copy with the list fields filled in", async () => {
+  it("hands a change the old copy with the list and card fields filled in", async () => {
     await saveOldCopy();
     let seen: unknown;
     const next = await db.updateSnapshot("ana", (s) => (seen = s) as typeof s);
